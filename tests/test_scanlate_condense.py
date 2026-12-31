@@ -205,6 +205,33 @@ def test_the_run_shortens_a_cramped_balloon_and_says_so(monkeypatch):
     assert "balloon" in notes[0][1] and "shortened" in notes[0][1]
 
 
+def test_a_balloon_trimmed_before_the_second_request_failed_is_still_named(monkeypatch):
+    from scanlate import scanlate_page_decode
+    from services import scanlate_run_service as run
+    monkeypatch.setattr(run.db, "get_page", lambda *a, **k: {})
+    monkeypatch.setattr(run.render_svc, "original_path", lambda *a, **k: "page.png")
+    monkeypatch.setattr(run.render_svc, "_custom_fonts", lambda drama_id: {})
+    monkeypatch.setattr(scanlate_page_decode, "decode_page", lambda path: object())
+    monkeypatch.setattr(scanlate_page_decode, "page_gray", lambda path, page: object())
+    monkeypatch.setattr(scanlate_render, "balloon_fitted_size",
+                        lambda *a, **k: scanlate_tuning.TYPESET_SMALLEST_PX - 1)
+    line = "I really never wanted to see you walk away from all of this again."
+    trimmed = "I never wanted to see you walk away from this again."
+    answers = [{"0": trimmed}]
+
+    def ask(*a, **k):
+        if not answers:
+            raise RuntimeError("busy")
+        return answers.pop()
+
+    monkeypatch.setattr(scanlate_condense, "ask_for_shorter", ask)
+    bubbles = [{"kind": "bubble", "translated_text": line}]
+    notes = []
+    run._condense_signs(1, 2, bubbles, object(), "claude", {"source_language": "ko"}, notes)
+    assert bubbles[0]["translated_text"] == trimmed
+    assert [text for _level, text in notes if "1 balloon text was shortened" in text]
+
+
 def test_a_balloon_that_would_need_more_than_a_trim_is_left_at_its_small_size():
     bubbles = [{"kind": "bubble", "translated_text": "So, what's the deal with the Manticores at the pass?"}]
     asked = []
@@ -212,6 +239,39 @@ def test_a_balloon_that_would_need_more_than_a_trim_is_left_at_its_small_size():
     assert asked == []
     scanlate_condense.condense_long_texts(bubbles, lambda b: 12, lambda wanted: asked.append(wanted) or {}, "bubble")
     assert len(asked) == 1 and asked[0]["0"][1] >= 0.6 * len(bubbles[0]["translated_text"])
+
+
+def test_a_balloon_whose_text_fits_at_no_size_is_trimmed_as_far_as_allowed():
+    line = "So, what's the deal with the Manticores at the pass?"
+    bubbles, asked = [{"kind": "bubble", "translated_text": line}], []
+    changed = scanlate_condense.condense_long_texts(
+        bubbles, lambda b: scanlate_tuning.TYPESET_SMALLEST_PX - 1,
+        lambda wanted: asked.append(wanted) or {"0": "What's the deal with the Manticores?"}, "bubble")
+    assert 0.6 * len(line) < asked[0]["0"][1] < 0.75 * len(line)
+    assert changed == bubbles and bubbles[0]["translated_text"] == "What's the deal with the Manticores?"
+
+
+def test_a_balloon_text_that_still_runs_out_is_trimmed_once_more_and_never_under_the_least_share():
+    line = "So, what's the deal with the Manticores at the pass?"
+    first, second = "So what's the deal with the Manticores up there?", "What's the deal with the Manticores?"
+    for last, kept in ((second, second), ("Manticores?", first)):
+        bubbles, asked, answers = [{"kind": "bubble", "translated_text": line}], [], [first, last]
+        changed = scanlate_condense.condense_long_texts(
+            bubbles, lambda b: scanlate_tuning.TYPESET_SMALLEST_PX - 1,
+            lambda wanted: asked.append(wanted) or {"0": answers[len(asked) - 1]}, "bubble")
+        assert [a["0"][0] for a in asked] == [line, first]
+        assert 0.6 * len(line) < asked[1]["0"][1] < asked[0]["0"][1]
+        assert changed == bubbles and bubbles[0]["translated_text"] == kept
+
+
+def test_floating_text_without_an_outline_is_shortened_only_when_it_runs_out_of_its_box():
+    pytest.importorskip("cv2")
+    page = np.full((400, 400), 128, np.uint8)
+    line = "Which side am I supposed to take here?"
+    sizes = [scanlate_render.balloon_fitted_size("unused", page, {
+        "x": 150, "y": 160, "w": w, "h": h, "kind": "bubble", "kind_rule": "light", "font_size": 14}, line)
+        for w, h in ((26, 60), (216, 44), (96, 100))]
+    assert sizes == [scanlate_tuning.TYPESET_SMALLEST_PX - 1, None, None]
 
 
 def test_a_balloon_answer_that_cuts_more_than_a_trim_keeps_the_full_text():

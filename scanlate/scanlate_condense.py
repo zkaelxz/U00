@@ -18,6 +18,12 @@ _KINDS = {"sign": ("signs", "a sign or notice", "the sign's band"),
 # line that would need more cut than that stays at the small size it fits at, and an answer that
 # cut more is not used.
 _MIN_KEPT_SHARE = {"sign": 0.0, "bubble": 0.6}
+# Speech that fits at no size runs out of its balloon, over the art or the next one, so it is trimmed
+# all the same. It is asked for with some room above the least share, or most answers would come back
+# just under it.
+_ASKED_SHARE_WHEN_IT_RUNS_OUT = 0.7
+# When the answer still runs out it is asked once more, close to the least share.
+_ASKED_SHARE_THE_SECOND_TIME = 0.63
 
 
 # A budget this small is a sound word or an exclamation ("Guh...") on a tiny band: there is
@@ -44,19 +50,35 @@ def condense_long_texts(bubbles: list, measure, ask, kind: str = "sign") -> list
         # readable size.
         budget = int(len(text) * (fitted / comfort) ** 2)
         if budget < _MIN_KEPT_SHARE[kind] * len(text):
-            continue
+            if fitted >= scanlate_tuning.TYPESET_SMALLEST_PX:
+                continue
+            budget = int(len(text) * _ASKED_SHARE_WHEN_IT_RUNS_OUT)
         if budget >= _SMALLEST_USEFUL_BUDGET:
             wanted[str(key)] = (text, budget)
     if not wanted:
         return []
+    full = {key: len(text) for key, (text, _budget) in wanted.items()}
+    changed = _shortened(bubbles, wanted, ask, full, kind)
+    # A model often trims less than it was asked to, and then the text still runs out of its balloon.
+    again = {key: (bubbles[int(key)]["translated_text"], round(full[key] * _ASKED_SHARE_THE_SECOND_TIME))
+             for key in changed if _MIN_KEPT_SHARE[kind]
+             and (measure(bubbles[int(key)]) or comfort) < scanlate_tuning.TYPESET_SMALLEST_PX}
+    again = {key: (text, budget) for key, (text, budget) in again.items() if len(text) > budget}
+    if again:
+        _shortened(bubbles, again, ask, full, kind)
+    return [bubbles[int(key)] for key in changed]
+
+
+def _shortened(bubbles: list, wanted: dict, ask, full: dict, kind: str) -> list:
+    """Puts the answers `ask` gives for `wanted` in place, and returns the keys of the usable ones. `full` is the length
+    of each whole translation, of which the least share is kept however often it is trimmed."""
     changed = []
     for key, short in (ask(wanted) or {}).items():
         short = short.strip() if isinstance(short, str) else ""
         # The floor is checked on the answer too: a model asked to trim can still cut whole clauses.
-        if (key in wanted and short and len(short) < len(wanted[key][0])
-                and len(short) >= _MIN_KEPT_SHARE[kind] * len(wanted[key][0])):
+        if key in wanted and short and _MIN_KEPT_SHARE[kind] * full[key] <= len(short) < len(wanted[key][0]):
             bubbles[int(key)]["translated_text"] = short
-            changed.append(bubbles[int(key)])
+            changed.append(key)
     return changed
 
 

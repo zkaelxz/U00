@@ -401,6 +401,10 @@ TYPESET_HYPHEN_GAIN = 1.25
 # is kept only if it reaches the comfortable size and its ink share (stretched) stays within the second value.
 TYPESET_SQUEEZE_FACTORS: tuple = (0.92, 0.85)
 TYPESET_SQUEEZE_MAX_FILL = 1.0
+# English that fits its balloon at no size ran on over the art below it. Small letters inside the balloon can be zoomed
+# in on; a text over the drawing spoils both. Sizes and width factors tried for it, in order.
+TYPESET_LAST_RESORT_PX = (8, 7, 6)
+TYPESET_LAST_RESORT_FACTORS = (0.92, 0.85, 0.75)
 # Halo behind lettering over art: how textured the cleaned area must be, the median luma
 # below which the lettering is light, and how strong the glow is.
 HALO_MIN_TEXTURE = 8.0
