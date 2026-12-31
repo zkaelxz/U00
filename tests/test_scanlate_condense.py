@@ -353,3 +353,37 @@ def test_a_neighbour_kept_from_an_earlier_run_is_seen_through_the_whole_page_lis
     new = {"translated_text": "Despite how I look,", "source_text": "こう見えて"}
     out = scanlate_condense.surroundings([new], ["0"], page=[kept, new])
     assert out["0"]["before"] == "Kept from an earlier run." and out["0"]["after"] == ""
+
+
+def test_the_run_gives_a_balloon_its_source_and_the_neighbour_kept_from_an_earlier_run(monkeypatch):
+    from scanlate import scanlate_page_decode
+    from services import scanlate_run_service as run
+    monkeypatch.setattr(run.db, "get_page", lambda *a, **k: {})
+    monkeypatch.setattr(run.render_svc, "original_path", lambda *a, **k: "page.png")
+    monkeypatch.setattr(run.render_svc, "_custom_fonts", lambda drama_id: {})
+    monkeypatch.setattr(scanlate_page_decode, "decode_page", lambda path: object())
+    monkeypatch.setattr(scanlate_render, "balloons_that_overflow", lambda *a, **k: {0})
+    seen = []
+    monkeypatch.setattr(scanlate_condense, "ask_for_shorter",
+                        lambda engine, source, wanted, usage, kind="sign", around=None: seen.append(around) or {})
+    kept = {"kind": "bubble", "translated_text": "Kept from an earlier run."}
+    new = {"kind": "bubble", "source_text": "好きだから怖いのよ", "translated_text": "It's scary because I love it, you know?"}
+    run._condense_signs(1, 2, [new], object(), "claude", {"source_language": "ja"}, [], page_bubbles=[kept, new])
+    assert seen[0]["0"] == {"source": "好きだから怖いのよ", "before": "Kept from an earlier run.", "after": ""}
+
+
+def test_without_the_page_list_a_copied_region_has_no_neighbours_and_nothing_fails():
+    page = [{"translated_text": "Before."}, {"translated_text": "Line", "source_text": "x"}]
+    copy_of_second = dict(page[1])
+    assert scanlate_condense.surroundings([copy_of_second], ["0"], page=page)["0"] == {
+        "source": "x", "before": "", "after": ""}
+
+
+def test_the_prompt_forbids_the_losses_the_owner_marked(monkeypatch):
+    prompts = []
+    monkeypatch.setattr("engine_backends.llm_tasks.call_llm_json",
+                        lambda engine, prompt, **k: prompts.append(prompt) or '{"shortened": {}}')
+    scanlate_condense.ask_for_shorter(object(), "Japanese", {"0": ("It's scary because I love it!", 20)},
+                                      kind="bubble", around={"0": {"source": "好きだから怖いのよ", "before": "", "after": ""}})
+    for rule in ("never drop the thing that is felt", "replace a question word", "return it unchanged"):
+        assert rule in prompts[0]

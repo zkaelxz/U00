@@ -130,8 +130,10 @@ def ask_for_shorter(engine, source_name: str, wanted: dict, usage_cb=None, kind:
             item.update({"source_text": around[k]["source"], "line_before": around[k]["before"],
                          "line_after": around[k]["after"]} if k in around else {})
         seen = (" Check each text against its source_text and keep what it says; make it read on from "
-                "line_before and into line_after. If it cannot be shortened without losing meaning, "
-                "return it unchanged.")
+                "line_before and into line_after. Cut filler and soft phrasing before any noun, verb or "
+                "adjective, and never drop the thing that is felt, wanted or feared, change who does what "
+                "to whom, turn a cause into its effect, or replace a question word. If it cannot be "
+                "shortened without losing meaning, return it unchanged.")
     payload = json.dumps(items, ensure_ascii=False)
     prompt = (f"These are English texts for {things} in a {source_name} comic. Each is too long for "
               f"{space}, so rewrite each to at most its max_chars characters." + _NOTE.format(tone=tone) + seen

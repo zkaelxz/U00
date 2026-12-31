@@ -1025,6 +1025,18 @@ def test_a_shortened_sign_still_gets_the_series_word_replacement(harness, monkey
     assert _texts(p1) == {"你好": "Myra, here"}
 
 
+def test_the_shortening_step_gets_the_whole_page_to_find_neighbours_in(harness, monkeypatch):
+    did = _series_drama()
+    p1 = _page(did, 0)
+    _detect_by_page(monkeypatch, {p1: [_region("你好", kind="sign"), _region("再见", kind="sign", y=300)]})
+    seen = []
+    monkeypatch.setattr(run_svc, "_condense_signs", lambda drama_id, page_id, regions, *a, page_bubbles=None, **k:
+                        seen.append((regions, page_bubbles)))
+    run_svc._run_job("j", did, "all", [p1], "mt", _MiraMT(), "auto")
+    regions, page = seen[0]
+    assert page is not None and all(any(r is b for b in page) for r in regions)
+
+
 def test_a_caption_joined_across_the_page_break_gets_the_series_word_replacement(harness, monkeypatch):
     did = _series_drama()
     p1, p2 = _page(did, 0), _page(did, 1)
