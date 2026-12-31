@@ -76,6 +76,38 @@ def test_the_faded_haze_at_the_edge_of_a_glow_goes_with_it():
     assert extra[30, 43]
 
 
+def _wide_fading_glow():
+    """White letters on a pale ground whose blue glow fades out 12 px from them, past the grown mask (6 px) and
+    past where it is still vivid, so the mask ends inside its faded rim."""
+    h, w = 120, 260
+    letters = np.zeros((h, w), np.uint8)
+    cv2.putText(letters, "AB", (60, 80), cv2.FONT_HERSHEY_SIMPLEX, 1.6, 255, 7)
+    far = cv2.distanceTransform((letters == 0).astype(np.uint8), cv2.DIST_L2, 5)
+    sat = np.clip(130 * (1 - far / 12), 0, 130)
+    hsv = np.dstack([np.full((h, w), 108), sat, np.full((h, w), 255)]).astype(np.uint8)
+    roi = cv2.cvtColor(hsv, cv2.COLOR_HSV2BGR)
+    roi[letters > 0] = (255, 255, 255)
+    found = cv2.dilate(letters, np.ones((13, 13), np.uint8)) > 0
+    return roi, found
+
+
+def test_the_faded_rim_a_wide_glow_leaves_past_the_grown_mask_goes_with_it():
+    roi, found = _wide_fading_glow()
+    erased = found | scanlate_glow_erase.glow_beyond(roi, found, (85, 108, 163))
+    outside = cv2.distanceTransform((~erased).astype(np.uint8), cv2.DIST_L2, 5)
+    tinted = cv2.cvtColor(roi, cv2.COLOR_BGR2HSV)[:, :, 1] >= 8
+    edge = (outside > 0) & (outside <= 2) & tinted
+    assert edge.sum() < 30
+    assert (tinted & ~erased & (outside > 0)).sum() < 150
+
+
+def test_a_pale_tint_of_the_glows_hue_far_from_the_lettering_stays():
+    roi, found = _wide_fading_glow()
+    roi[100:118, 200:250] = cv2.cvtColor(np.array([[[108, 20, 255]]], np.uint8), cv2.COLOR_HSV2BGR)[0, 0]
+    extra = scanlate_glow_erase.glow_beyond(roi, found, (85, 108, 163))
+    assert not extra[100:118, 200:250].any()
+
+
 def _caption_with_dots(dot_height: int = 8):
     page = np.full((160, 420, 3), GREY, np.uint8)
     letters = np.zeros(page.shape[:2], np.uint8)

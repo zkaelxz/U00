@@ -14,17 +14,31 @@ GLOW_FADE_MIN_SAT = 55
 GLOW_MIN_VALUE = 40
 
 
+# The grown mask can end inside the faded rim of a wide glow, where the ring is still this much more saturated
+# than the ground and the fill would carry that tint into the hole as a ghost of the lettering. The rim is
+# followed this far, only for lettering whose glow was sampled.
+_GLOW_RIM_SAT_GAP = 8
+_GLOW_RIM_REACH_PX = 6
+_GLOW_MIN_GROUND_PX = 40
+
+
 def glow_beyond(roi_bgr: np.ndarray, found: np.ndarray, glow_rgb: tuple) -> np.ndarray:
     """The pixels of `roi_bgr` to erase beyond `found` (the grown lettering mask): saturated pixels
-    of the sampled glow's hue within GLOW_REACH_PX of it, only those joined to it, so a drawing of the
-    same colour that does not touch the lettering's glow is left alone."""
+    of the sampled glow's hue within GLOW_REACH_PX of it, and its faded rim within _GLOW_RIM_REACH_PX, only
+    those joined to it, so a drawing of the same colour that does not touch the lettering's glow is left alone."""
     import cv2
     hsv = cv2.cvtColor(roi_bgr, cv2.COLOR_BGR2HSV)
     glow_hue = int(cv2.cvtColor(np.array([[glow_rgb[::-1]]], np.uint8), cv2.COLOR_BGR2HSV)[0, 0, 0])
     hue_gap = np.abs(hsv[:, :, 0].astype(np.int16) - glow_hue)
     hue_gap = np.minimum(hue_gap, 180 - hue_gap)
-    tinted = (hsv[:, :, 1] >= GLOW_FADE_MIN_SAT) & (hue_gap <= GLOW_HUE_TOLERANCE)
+    on_hue = hue_gap <= GLOW_HUE_TOLERANCE
+    tinted = (hsv[:, :, 1] >= GLOW_FADE_MIN_SAT) & on_hue
     reach = cv2.dilate(found.astype(np.uint8), np.ones((2 * GLOW_REACH_PX + 1,) * 2, np.uint8)) > 0
+    away = cv2.distanceTransform((~found).astype(np.uint8), cv2.DIST_L2, 5)
+    ground = away > GLOW_REACH_PX
+    if int(ground.sum()) >= _GLOW_MIN_GROUND_PX:
+        floor = float(np.median(hsv[:, :, 1][ground]))
+        tinted |= (hsv[:, :, 1] >= floor + _GLOW_RIM_SAT_GAP) & on_hue & (away <= _GLOW_RIM_REACH_PX)
     candidates = tinted & reach & ~found
     count, labels = cv2.connectedComponents((candidates | found).astype(np.uint8), connectivity=8)
     touching = np.zeros(count, bool)
