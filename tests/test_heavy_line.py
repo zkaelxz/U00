@@ -79,3 +79,41 @@ def test_wrapper_gives_up_when_line_stays_busy(tmp_path):
         child.kill()
         child.wait()
     assert code == heavy_wait.NO_TURN_EXIT
+
+
+def test_stale_guard_from_a_dead_process_is_cleared(tmp_path):
+    guard = tmp_path / "heavy-line.guard"
+    guard.write_text("")
+    old = os.path.getmtime(guard) - 60
+    os.utime(guard, (old, old))
+    assert heavy_line.try_take(str(tmp_path), "a", 1000) is None
+
+
+def test_waiters_cannot_both_take_a_dead_holders_line(tmp_path):
+    done = subprocess.Popen([sys.executable, "-c", "pass"])
+    done.wait()
+    _write(tmp_path, [{"pid": done.pid, "token": None}])
+    results = []
+    import threading
+
+    def go(name):
+        results.append(heavy_line.try_take(str(tmp_path), name, 1))
+
+    # Same pid for both threads, so the second sees the first's claim as its own process alive.
+    threads = [threading.Thread(target=go, args=(n,)) for n in ("x", "y")]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(r is None for r in results) == [False, True]
+
+
+def test_attach_refuses_when_line_is_not_held_by_this_job(tmp_path):
+    with pytest.raises(RuntimeError):
+        heavy_line.attach_command(str(tmp_path), "nobody", os.getpid())
+
+
+def test_unreadable_line_file_is_not_junk(tmp_path, monkeypatch):
+    heavy_line.try_take(str(tmp_path), "a", 1)
+    monkeypatch.setattr(heavy_line, "_read", lambda path: (_ for _ in ()).throw(PermissionError()))
+    assert "waiting" in heavy_line.try_take(str(tmp_path), "b", 1)

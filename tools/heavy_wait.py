@@ -48,7 +48,12 @@ def run(folder, name, need_gb, keep_free_gb, max_wait_minutes, command, *, poll=
         time.sleep(poll)
     try:
         child = subprocess.Popen(command)
-        heavy_line.attach_command(folder, name, child.pid)
+        try:
+            heavy_line.attach_command(folder, name, child.pid)
+        except Exception:
+            child.kill()  # never leave a command running that the line does not know about
+            child.wait()
+            raise
         try:
             return child.wait()
         except KeyboardInterrupt:
