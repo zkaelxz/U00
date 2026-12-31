@@ -49,14 +49,16 @@ log = logging.getLogger(__name__)
 _MAX_MEMBER_BYTES = lrs.MAX_RESTORE_MEMBER_BYTES
 
 
-# Every table with a drama_id foreign key to dramas(id), in insert order,
-# except those in _SKIPPED_TABLES. tests/test_auto_backup_restore.py
-# checks this against the live schema, so a new child table fails a test
-# until it is listed in one or the other.
+# Every table with a drama_id column, in insert order, except those in
+# _SKIPPED_TABLES and title_glossary_series (relinked by _relink_own_glossary).
+# tests/test_auto_backup_restore.py checks this against the live schema,
+# foreign key or not (line_provenance has none), so a new child table fails
+# a test until it is listed in one or the other.
 CHILD_TABLES = ("lines", "pages", "characters", "translation_notes", "line_emotions",
                  "consistency_issues", "vocab_lookups", "line_history", "translation_versions",
                  "bug_reports", "wiki_entries", "edit_samples", "source_edits", "voice_suggestion_dismissals",
-                 "misheard_keeps", "progress", "personal_notes", "reading_history", "chapter_marks", "watch_bookmarks", "metadata_field_provenance")
+                 "misheard_keeps", "progress", "personal_notes", "reading_history", "chapter_marks", "watch_bookmarks", "metadata_field_provenance",
+                 "line_provenance")
 _SKIPPED_TABLES = {
     "usage_log": "ON DELETE SET NULL: the spending rows survive a delete, so restoring them "
                  "would count the cost twice",
@@ -72,7 +74,9 @@ _SKIPPED_TABLES = {
                                  "restored",
 }
 _LINE_REF_TABLES = ("translation_notes", "line_emotions", "reading_history", "bug_reports",
-                    "edit_samples", "source_edits")
+                    "edit_samples", "source_edits", "line_provenance")
+# Rows that mean nothing without their line; the other line refs keep the row with no line.
+_LINE_OWNED_TABLES = ("line_emotions", "line_provenance")
 _FIRST_SEEN_TABLES = ("vocab_lookups", "wiki_entries")
 _PROFILE_TABLES = ("progress", "personal_notes", "reading_history")
 _ACCOUNT_TABLES = ("chapter_marks", "watch_bookmarks")
@@ -562,13 +566,13 @@ def _note_copied_line(line_map, line_by_idx, line, old, new):
 
 def _remap_line_ref(table, child, line_map, line_by_idx) -> bool:
     """Points a copied row at its line's new id. False when the row must be
-    skipped (an emotion tag whose line wasn't copied)."""
+    skipped (an emotion tag or provenance row whose line wasn't copied)."""
     if "line_id" not in child:
         # A copy from before lines had ids points at a line by position.
         child["line_id"] = line_by_idx.get(child.get("line_idx"))
     if child.get("line_id") is not None:
         child["line_id"] = line_map.get(child["line_id"])
-        if child["line_id"] is None and table == "line_emotions":
+        if child["line_id"] is None and table in _LINE_OWNED_TABLES:
             return False
     return True
 

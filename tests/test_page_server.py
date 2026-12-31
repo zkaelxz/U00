@@ -256,6 +256,14 @@ class TestTheEndpointRefusesWhatItShould:
         assert handler.status == 200
         assert len(handler.payload["pages"]) == page_server.MAX_IMAGES_PER_REQUEST
 
+    def test_a_read_page_starts_the_readers_idle_release(self, token, fake_pipeline, monkeypatch):
+        noted = []
+        monkeypatch.setattr(page_server, "_note_read_done", lambda: noted.append(1))
+        handler = _post(token, {"images": [{"data": _b64(_png_bytes()), "content_type": "image/png"}],
+                                "store": False, "filter_pages": False}, path="/pages")
+        assert handler.status == 200
+        assert noted == [1]
+
     def test_sequential_batches_are_stored_in_send_order(self, token, fake_pipeline,
                                                          isolated_db):
         # The extension sends a long chapter as sequential batches in DOM
@@ -1872,12 +1880,15 @@ def test_a_page_read_without_the_ml_detector_downloaded_says_so(monkeypatch):
     assert page_server._detect_notes([], False, "auto") == []
 
 
-@pytest.mark.parametrize("pick, backend", [("auto", "auto"), ("live", "auto"), ("koharu_highres", "koharu")])
-def test_quick_read_reads_with_the_detector_picked_in_settings(token, fake_pipeline, monkeypatch, pick, backend):
+@pytest.mark.parametrize("pick, language, backend", [
+    ("auto", "ja", "auto"), ("live", "ja", "auto"), ("koharu_highres", "ja", "koharu"),
+    ("koharu_highres", "ko", "auto"), ("koharu_highres", "", "auto"),
+])
+def test_quick_read_reads_with_the_detector_picked_in_settings(token, fake_pipeline, monkeypatch, pick, language, backend):
     from tests.saved_settings import patch_setting
     patch_setting(monkeypatch, "scanlate_detector", pick)
     handler = _post(token, {"images": [{"data": _b64(_png_bytes()), "content_type": "image/png"}],
-                            "store": False})
+                            "store": False, "source_language": language})
     assert handler.status == 200
     assert fake_pipeline["detect"][0]["kwargs"]["detect_backend"] == backend
 

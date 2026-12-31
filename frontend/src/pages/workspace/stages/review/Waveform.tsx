@@ -321,7 +321,7 @@ export default function Waveform({ dramaId, lines, active, player, hasVideo = fa
   // "," and "." step the playhead to the previous and next found cut; the
   // window follows when the cut is off screen.
   useShortcut((combo, { inText, event }) => {
-    if ((combo !== ',' && combo !== '.') || inText || shots.cuts.length === 0) return false
+    if ((combo !== ',' && combo !== '.') || inText || shots.cuts.length === 0 || document.querySelector('dialog[open]')) return false
     const target = event.target as HTMLElement
     if (target !== document.body && !target.closest?.('.review-line, .review-wave')) return false
     const cut = neighbourCut(shots.cuts, player.current?.getTime() ?? 0, combo === '.' ? 1 : -1)

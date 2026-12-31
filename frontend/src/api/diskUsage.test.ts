@@ -4,7 +4,7 @@ import { cleanTempFiles, emptyTrash, listTrash, listUnusedVoiceClips, trashUnuse
 import { resetPcModeForTests } from './pcOnly'
 
 function reply(body: unknown = {}) {
-  const mock = vi.fn().mockResolvedValue(new Response(JSON.stringify(body), { status: 200 }))
+  const mock = vi.fn().mockImplementation(async () => new Response(JSON.stringify(body), { status: 200 }))
   return { mock, f: mock as unknown as typeof fetch }
 }
 const header = (init: RequestInit, name: string) => new Headers(init.headers).get(name)

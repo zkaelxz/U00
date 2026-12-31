@@ -5,6 +5,7 @@
  * the site profile used, the access facts, and why a page failed. Shown on
  * the Activity tab of Manage sources. Links are scheme+host+path only.
  */
+import { ConfirmButton } from '../../components/ConfirmButton'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { buttonClass } from '../../components/uiClasses'
 import type { SourceExtraction } from '../../types/sourcesTools'
@@ -14,7 +15,7 @@ import { extractionAccess, extractionMeta, whenText } from './sourcesToolsFormat
 import './sources-tools.css'
 
 /** The list itself; the Activity tab shows its own empty message when there are no rows. */
-export function RecentExtractions({ rows, error, busy, load, clearError }: Extractions & { rows: SourceExtraction[] }) {
+export function RecentExtractions({ rows, error, busy, load, clearError, remove }: Extractions & { rows: SourceExtraction[] }) {
   return (
     <ManageCard tab="activity" card="imports" title="Imported from links" count={rows.length}>
       <div className="actions">
@@ -47,6 +48,16 @@ export function RecentExtractions({ rows, error, busy, load, clearError }: Extra
                 </ul>
               </details>
             )}
+            {a.id != null && (
+              <ConfirmButton
+                name={a.url || 'this entry'}
+                ariaLabel={`Delete ${a.url || 'entry'} from this list`}
+                busy={busy}
+                size="sm"
+                onConfirm={() => remove(a.id as number)}
+              />
+            )}
+            {a.id != null && <span className="muted">Removes only this entry. Nothing that was imported is deleted.</span>}
           </li>
         ))}
       </ol>

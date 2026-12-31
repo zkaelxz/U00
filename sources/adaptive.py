@@ -700,6 +700,13 @@ def recent_extractions(limit: int = 30) -> list:
             if a.get("kind") == "extraction"][:limit]
 
 
+def delete_extraction_attempt(attempt_id: int) -> bool:
+    """Drops one row of the extraction log; the imported title, if any, is untouched."""
+    kind_ok = any(a.get("attempt_id") == attempt_id and a.get("kind") == "extraction"
+                  for a in store.recent_attempts(GENERIC_SOURCE, limit=10_000))
+    return kind_ok and store.delete_attempt(attempt_id, GENERIC_SOURCE)
+
+
 def describe_profile(p: dict) -> str:
     if not p:
         return "Site profile: not applicable."

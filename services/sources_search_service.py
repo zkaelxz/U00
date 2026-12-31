@@ -21,8 +21,10 @@ Results live only in this process's in-memory job table
 another process, `get_job_result` answers 404.
 """
 
+import dataclasses
 import threading
 
+import applog
 import background_jobs
 from jobs import job_launch
 from services import ownership_service, sources_cover_service, sources_list_cache, title_alias_service
@@ -38,6 +40,10 @@ from sources.http_transport import Cancelled, ResponseRefused
 from sources.models import (ChallengeDetected, ContentHidden, FailureReason, NotSupportedError,
                             SourceError, SourceUnavailable, TermsProhibited)
 
+# One quick retry for a dropped connection, and a shorter wait for an answer than the 20 s of a download.
+BROWSE_MAX_RETRIES = 1
+BROWSE_BACKOFF = 1.0
+BROWSE_TIMEOUT = 8
 SEARCH_JOB_ID = "sources_search"
 # A source's Popular or Latest list, one at a time in the process like search.
 BROWSE_JOB_ID = "sources_browse"
@@ -158,6 +164,8 @@ def error_view(exc, source: str | None = None) -> dict:
 _CLASS_BY_STATUS: dict[object, type[ServiceError]] = {
     400: UnsupportedOperationError, 404: NotFoundError, 409: ConflictError,
     422: InvalidInputError, 429: RateLimitedError, 503: DependencyUnavailableError}
+_EMPTY_FIRST_PAGE = ("Nothing could be read from this list: the site may have blocked the request, moved "
+                     "or changed its layout. Try again later.")
 _RATE_LIMITED = "The site is limiting requests right now. Try again in a few minutes."
 # By health category (sources.health): a plain reason for each failure kind.
 _FIXED_TEXT = {
@@ -205,7 +213,7 @@ def clean_series_id(value) -> str:
 def enabled_source(name: str):
     cls = require_source(name)
     if not registry.is_enabled(name):
-        raise UnsupportedOperationError("That source is switched off.")
+        raise UnsupportedOperationError(registry.off_message(name))
     require_not_extension_only(name)
     return cls
 
@@ -323,6 +331,11 @@ def _search_job(job_id: str, query: str, names):
     })
 
 
+def _http_status(exc):
+    attempt = exc.attempt if isinstance(exc, SourceError) else None
+    return attempt.http_status if attempt else None
+
+
 def start_search(query, sources=None) -> dict:
     """Starts the fixed-id `sources_search` job. 409 if one is running; a
     finished one is replaced. `sources` (names) limits the search to
@@ -344,6 +357,11 @@ def _browse_job(job_id: str, name: str, kind: str, page: int, filters: dict | No
     cancelled = lambda: background_jobs.is_cancel_requested(job_id)  # noqa: E731
     adapter = registry.get_adapter(name, cancel_check=cancelled)
     adapter.allow_browser = False  # a list is read over plain HTTP; a browser tier is for what the person opens
+    # The person watches a bare "Loading the list..." with nothing to do but wait, so a dead site must fail in
+    # seconds, not after the usual 3 retries with 2, 4 and 8 s waits. The gap between requests is not touched.
+    adapter.client.policy = dataclasses.replace(adapter.client.policy, max_retries=BROWSE_MAX_RETRIES,
+                                                backoff_base=BROWSE_BACKOFF)
+    adapter.client.timeout = BROWSE_TIMEOUT
     try:
         ladder.check_terms(name, adapter.capabilities())
         background_jobs.update_progress(job_id, 0.2, "Loading the list...")
@@ -352,9 +370,16 @@ def _browse_job(job_id: str, name: str, kind: str, page: int, filters: dict | No
         rows = sources_list_cache.get(key)
         if rows is None:
             rows = row_fn(page, filters=filters) if filters and adapter.filter_schema() else row_fn(page)
+            if not rows and page == 1 and not filters:
+                # A first page with nothing on it is a block page, a moved address or a changed layout,
+                # not "the end of the list"; it also must not be kept in the list cache.
+                raise SourceError(_EMPTY_FIRST_PAGE, FailureReason.LAYOUT_CHANGED)
             sources_list_cache.put(key, rows, _LIST_KEEP_SECONDS)
     except Exception as e:
         err = error_view(e, name)
+        # The error view hides the cause from the person; the log keeps its kind (never the address).
+        applog.get_logger().warning("Browse %s %s failed: %s, reason %s, HTTP %s", name, kind, type(e).__name__,
+                                    err["details"] and err["details"].get("reason"), _http_status(e))
         background_jobs.set_result(job_id, {"kind": "browse", "source": name, "list": kind, "page": page, "error": err})
         raise JobFailed(err["message"]) from None
     owner = sources_cover_service.owner_key((background_jobs.get_status(job_id) or {}).get("owner_user_id"))

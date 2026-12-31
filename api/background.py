@@ -103,6 +103,11 @@ def start_gpu_queue_poller(interval: float | None = None) -> bool:
                     device_token_service.periodic_tick()
                 except Exception as exc:
                     log_warning("remote access key expiry check failed: %s", exc)
+                try:
+                    from services import quick_video_service
+                    quick_video_service.periodic_tick()
+                except Exception as exc:
+                    log_warning("watch-once sweep failed: %s", exc)
 
         thread = threading.Thread(target=loop, daemon=True, name="api-gpu-queue-poller")
         _gpu_poller = (thread, stop)
@@ -399,8 +404,6 @@ def start_background_services(features_off=frozenset()) -> dict:
                 log_warning("browser-extension engine was not set: %s", exc)
             page_server.ensure_server_started()
             state["page_server"] = page_server.server_running()
-            if state["page_server"]:
-                page_server.warm_models_soon()
     except Exception as exc:
         log_warning("browser-extension endpoint did not start: %s", exc)
     _started = state

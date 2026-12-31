@@ -4,10 +4,12 @@ import {
   confirmDomainProposal,
   dismissDomainProposal,
   isMissingRoute,
+  keepAutoDomain,
   listDomainProposals,
   listSourceDomains,
   resetSourceDomains,
   saveSourceDomains,
+  undoAutoDomain,
 } from '../../api/sourceDomains'
 import { Badge } from '../../components/Badge'
 import { ConfirmButton } from '../../components/ConfirmButton'
@@ -145,6 +147,8 @@ function DomainRow({
       onEntry(await confirmDomainProposal(entry.source, host))
       await onRefresh()
     })
+  const keepAuto = () => run(async () => onEntry(await keepAutoDomain(entry.source)))
+  const undoAuto = () => run(async () => onEntry(await undoAutoDomain(entry.source)))
   const dismiss = (host: string) =>
     run(async () => {
       await dismissDomainProposal(entry.source, host)
@@ -159,6 +163,24 @@ function DomainRow({
         {entry.pending_proposals > 0 && <Badge tone="warn">{`${entry.pending_proposals} possible new`}</Badge>}
       </div>
       <ErrorBanner error={error} onDismiss={() => setError(null)} describe={DESCRIBE} />
+
+      {entry.auto_applied && (
+        <div role="status" className="source-domain-proposals">
+          <p>
+            {`The site moved, so ${entry.display_name} now uses `}
+            <code>{entry.auto_applied.host}</code>
+            {'. It was checked first: the old address sent us there and the page is the same site.'}
+          </p>
+          <span className="actions">
+            <button type="button" className={buttonClass('primary', 'sm')} disabled={busy} onClick={keepAuto}>
+              Keep
+            </button>
+            <button type="button" className={buttonClass('secondary', 'sm')} disabled={busy} onClick={undoAuto}>
+              Undo
+            </button>
+          </span>
+        </div>
+      )}
 
       <ol className="sources-rows source-domain-list" aria-label={`${entry.display_name} hosts, tried in this order`}>
         {draft.map((host, i) => (

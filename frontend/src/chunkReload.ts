@@ -38,18 +38,25 @@ export async function serverReachable(): Promise<boolean> {
   }
 }
 
+// Every automatic reload for a failed page download goes through here, so they all share one loop guard.
+export function reloadForChunk(win: Window = window): boolean {
+  let storage: Storage | null = null
+  try {
+    storage = win.sessionStorage
+  } catch {
+    storage = null
+  }
+  if (!shouldReloadForChunk(storage, Date.now())) return false
+  win.location.reload()
+  return true
+}
+
 export function installChunkReload(win: Window = window) {
   win.addEventListener('vite:preloadError', () => {
-    let storage: Storage | null = null
-    try {
-      storage = win.sessionStorage
-    } catch {
-      storage = null
-    }
     // Not swallowed: with Baihe stopped the import fails and the error boundary says it could not be reached. With it
     // running, the page is stale and the reload below replaces it.
     void serverReachable().then((up) => {
-      if (up && shouldReloadForChunk(storage, Date.now())) win.location.reload()
+      if (up) reloadForChunk(win)
     })
   })
 }

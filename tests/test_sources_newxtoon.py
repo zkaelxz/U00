@@ -160,15 +160,18 @@ class TestChapters:
         assert [c.chapter_id for c in chapters] == [str(i) for i in range(1, 278)]
         assert len(t.calls) == 1 + len(pages)
 
-    def test_a_list_that_never_ends_is_a_layout_change_not_a_silent_cut(self, monkeypatch):
+    def test_a_list_longer_than_the_page_cap_keeps_what_was_read_and_says_so(self, monkeypatch):
         monkeypatch.setattr(newxtoon, "MAX_LIST_PAGES", 3)
         marker = '<div data-chapters-url="/comics/12/chapters"></div>'
         a, _ = _adapter({
             f"{BASE}/comics/12": html(_series_page([1], marker)),
             f"{BASE}/comics/12/chapters?page=2": html(_chapters_json([(2, "Ep 2")], True)),
             f"{BASE}/comics/12/chapters?page=3": html(_chapters_json([(3, "Ep 3")], True))})
-        with pytest.raises(newxtoon.LayoutChanged):
-            a.get_chapters("12")
+        chapters = a.get_chapters("12")
+        assert [c.chapter_id for c in chapters] == ["1", "2", "3", "999"]
+        assert "first 3 pages" in a.chapter_notice
+        a.get_chapters("12")
+        assert "first 3 pages" in a.chapter_notice
 
     def test_a_json_list_without_chapters_is_a_layout_change(self):
         marker = '<div data-chapters-url="/comics/12/chapters"></div>'

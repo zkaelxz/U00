@@ -9,6 +9,10 @@ import { settingsCardStartsOpen, settingsCardKey, tabOfCard, type SettingsTab } 
 const VisibleCardsContext = createContext<ReadonlySet<string> | null>(null)
 export const VisibleCardsProvider = VisibleCardsContext.Provider
 
+// The cards a search holds open while it lasts; they fold back to the person's own state when it is cleared.
+const SearchOpenContext = createContext<ReadonlySet<string> | null>(null)
+export const SearchOpenProvider = SearchOpenContext.Provider
+
 // Why the cards open or close without a click on them. Each number only goes up, and a card reacts to a
 // change in its own number, so a card is never opened by a signal that was meant for another one.
 export type FoldSignals = {
@@ -33,6 +37,7 @@ export const CardChangesProvider = ChangesContext.Provider
  */
 export function SettingsCard({ id, summary, children }: { id: string; summary?: string; children: ReactNode }) {
   const visible = useContext(VisibleCardsContext)
+  const searchOpen = useContext(SearchOpenContext)
   const signals = useContext(FoldSignalsContext)
   const { changes, seen } = useContext(ChangesContext)
   const change = changes[id]
@@ -42,8 +47,8 @@ export function SettingsCard({ id, summary, children }: { id: string; summary?: 
   const expand = bulk?.expand ?? 0
   const close = bulk?.collapse ?? 0
   const fold = useMemo(
-    () => ({ storageKey: settingsCardKey(id), defaultOpen: settingsCardStartsOpen(id), summary, openSignal: open, expandSignal: expand, closeSignal: close }),
-    [id, summary, open, expand, close],
+    () => ({ storageKey: settingsCardKey(id), defaultOpen: settingsCardStartsOpen(id), summary, openSignal: open, expandSignal: expand, closeSignal: close, forceOpen: searchOpen?.has(id) ?? false }),
+    [id, summary, open, expand, close, searchOpen],
   )
   return (
     // Any click inside counts as having looked: the summary click that opens the card, or one in an open card.

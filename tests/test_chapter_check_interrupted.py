@@ -8,7 +8,7 @@ import background_jobs
 import db
 from services import chapter_check_service, sources_import_service, sources_save_service
 from services import sources_tracking_service as tracking
-from sources import pipeline, store
+from sources import pipeline, registry, store
 from sources.models import ChapterInfo
 from tests.job_helpers import wait_for_job
 from tests.test_sources_tracked_link_staleness import (  # noqa: F401  (env is a fixture)
@@ -442,3 +442,96 @@ def test_a_site_with_ids_of_its_own_goes_by_them_alone(env):
     _now_lists(env, "Dawn", "Noon", "A completely different title")
     _cycle_then_wait(did)
     assert _announced() == [] and _waiting(did) == []
+
+
+# ---------------------------------------------------------------------------
+# Chapters still owed a save or an import when the site lists them differently
+# ---------------------------------------------------------------------------
+
+def _owed_saves(env, monkeypatch, tmp_path):
+    """A followed comic series that saves as CBZ and still owes c2 and c3."""
+    db.set_app_setting("comic_save", {"folder": str(tmp_path)})
+    env["alpha"] = _make("alpha", comic=True)
+    _track("alpha")
+    store.set_tracked_save("alpha", SERIES, True)
+    with monkeypatch.context() as m:
+        m.setattr(sources_save_service, "save_series_chapters", _closes)
+        with pytest.raises(_AppClosed):
+            chapter_check_service.run_check_cycle()
+    assert store.save_pending_ids(_row("alpha")) == ["c2", "c3"]
+
+
+def _short_listing(cls):
+    """Makes an adapter class read only the first part of its list, as a site does when a later page fails."""
+    def get_chapters(self, series_id):
+        self.chapter_notice = "Only the first page of this chapter list was read."
+        return [ChapterInfo(cls.name, series_id, "c1", "Chapter c1", f"{HOST}/c/c1")]
+    cls.get_chapters = get_chapters
+
+
+def _saved_now(ids):
+    rows, _ = sources_save_service.save_series_chapters(registry.get_adapter("alpha"), "alpha", SERIES, ids)
+    sources_save_service.settle_owed("alpha", SERIES, None, rows)
+    return rows
+
+
+def test_a_short_list_leaves_owed_saves_owed(env, monkeypatch, tmp_path):
+    _owed_saves(env, monkeypatch, tmp_path)
+    read = env["alpha"].get_chapters
+    _short_listing(env["alpha"])
+    rows = _saved_now(["c2", "c3"])
+    assert {r["outcome"] for r in rows} == {"not_attempted"}
+    assert store.save_pending_ids(_row("alpha")) == ["c2", "c3"]
+    env["alpha"].get_chapters = read
+    assert chapter_check_service.run_check_cycle()["saved"] == ["Series T"]
+    assert len(list(tmp_path.rglob("*.cbz"))) == 2 and store.save_pending_ids(_row("alpha")) == []
+
+
+def test_an_owed_save_is_made_from_the_copy_the_site_lists_now(env, monkeypatch, tmp_path):
+    _owed_saves(env, monkeypatch, tmp_path)
+    env["alpha"].chapter_ids_change = True
+    _listing(env["alpha"], ("c1", "Chapter c1"), ("c2b", "Chapter c2"), ("c3", "Chapter c3"))
+    assert chapter_check_service.run_check_cycle()["saved"] == ["Series T"]
+    assert len(list(tmp_path.rglob("*.cbz"))) == 2 and store.save_pending_ids(_row("alpha")) == []
+    assert "c2b" in env["alpha"].calls
+
+
+def _owed_imports(env, monkeypatch):
+    """A followed novel linked to a title, with c2 and c3 waiting in its retry list."""
+    did = _linked(env)
+    with monkeypatch.context() as m:
+        m.setattr(pipeline, "start_import", _closes)
+        with pytest.raises(_AppClosed):
+            chapter_check_service.run_check_cycle()
+    assert _waiting(did) == [("c2", "not_attempted"), ("c3", "not_attempted")]
+    return did
+
+
+def _retried(did, ids):
+    started = sources_import_service.start_chapter_import("alpha", SERIES, ids, did)
+    return wait_for_job(started["job_id"])
+
+
+def test_a_short_list_leaves_waiting_imports_waiting(env, monkeypatch):
+    did = _owed_imports(env, monkeypatch)
+    _short_listing(env["alpha"])
+    _retried(did, ["c2", "c3"])
+    assert _waiting(did) == [("c2", "not_attempted"), ("c3", "not_attempted")]
+    assert [r["title"] for r in store.import_retry_rows("alpha", SERIES, did)] == ["Chapter c2", "Chapter c3"]
+
+
+def test_a_waiting_import_is_made_from_the_copy_the_site_lists_now(env, monkeypatch):
+    did = _owed_imports(env, monkeypatch)
+    env["alpha"].chapter_ids_change = True
+    _listing(env["alpha"], ("c1", "Chapter c1"), ("c2b", "Chapter c2"), ("c3", "Chapter c3"))
+    chapter_check_service.run_check_cycle()
+    _retried(did, ["c2", "c3"])
+    assert _waiting(did) == [] and sorted(env["alpha"].calls) == ["c2b", "c3"]
+
+
+def test_a_title_two_listed_chapters_share_finds_neither(env, monkeypatch):
+    did = _owed_imports(env, monkeypatch)
+    env["alpha"].chapter_ids_change = True
+    _listing(env["alpha"], ("c1", "Chapter c1"), ("c2b", "Chapter c2"), ("c2x", "Chapter c2"), ("c3", "Chapter c3"))
+    _retried(did, ["c2", "c3"])
+    assert env["alpha"].calls == ["c3"] and _waiting(did) == []

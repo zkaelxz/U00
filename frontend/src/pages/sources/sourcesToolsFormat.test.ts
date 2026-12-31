@@ -59,7 +59,7 @@ describe('identify media', () => {
 
 describe('extractions', () => {
   const row: SourceExtraction = {
-    url: 'https://a.example/b', created_at: 1000, content_type: 'novel', headline: 'Worked', tier: null,
+    id: 1, url: 'https://a.example/b', created_at: 1000, content_type: 'novel', headline: 'Worked', tier: null,
     extraction_tier: 'deterministic', llm_calls: 1, cache_hit: true, profile: '', confidence: 'HIGH',
     access: { authentication: 'none', entitlement: null, technical_protection: 'none', protection_detail: ['x'] },
     resource_types: [], reason: '', lines: [],

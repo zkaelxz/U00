@@ -878,13 +878,13 @@ def _manga_ocr_ar_loaded():
 # -- PaddleOCR-VL 1.8 manga fine-tune (slow reader for Korean, Japanese and Chinese crops) --
 
 PADDLE_VL_18_REPO = "sorryhyun/paddleocr-vl-1.8-manga-ft"
-PADDLE_VL_18_SUBFOLDER = "v1.1"
-# Byte sizes at the pinned revision of the v1.1 folder, the only one loaded.
+PADDLE_VL_18_SUBFOLDER = "v1.2"
+# Byte sizes at the pinned revision of the v1.2 folder, the only one loaded.
 PADDLE_VL_18_FILES = {
-    "v1.1/config.json": 2391, "v1.1/generation_config.json": 133, "v1.1/chat_template.jinja": 1474,
-    "v1.1/model.safetensors": 1636208082, "v1.1/processor_config.json": 773,
-    "v1.1/tokenizer.json": 11323366, "v1.1/tokenizer_config.json": 951}
-PADDLE_VL_18_PATTERNS = ["v1.1/*"]
+    "v1.2/config.json": 2391, "v1.2/generation_config.json": 133, "v1.2/chat_template.jinja": 1474,
+    "v1.2/model.safetensors": 1636208082, "v1.2/processor_config.json": 773,
+    "v1.2/tokenizer.json": 11379657, "v1.2/tokenizer_config.json": 951}
+PADDLE_VL_18_PATTERNS = ["v1.2/*"]
 # Japanese ruby comes back as <rt>reading</rt> after its kanji; the line itself is the text.
 _RUBY_TAG = re.compile(r"<rt>.*?</rt>", re.DOTALL)
 

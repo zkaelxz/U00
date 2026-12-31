@@ -65,3 +65,16 @@ def post_domains(body: SourceDomainsUpdate, name: str = _NAME):
              summary="PC only: back to the adapter's own domain list", responses=_ERRS)
 def post_reset(name: str = _NAME):
     return svc.reset_domains(name)
+
+
+@router.post("/{name}/keep-auto", dependencies=[local_only()], response_model=SourceDomainList,
+             summary="PC only: keep an address the app added by itself (clears the notice)",
+             responses=_ERRS)
+def post_keep_auto(name: str = _NAME):
+    return svc.keep_auto_applied(name)
+
+
+@router.post("/{name}/undo-auto", dependencies=[local_only()], response_model=SourceDomainList,
+             summary="PC only: undo an address the app added by itself", responses=_ERRS)
+def post_undo_auto(name: str = _NAME):
+    return svc.undo_auto_applied(name)

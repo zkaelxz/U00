@@ -113,14 +113,15 @@ def _drop_retry_rows(conn, source: str, series_id: str, drama_id: int, chapter_i
 
 def _put_retry_rows(conn, source: str, series_id: str, drama_id: int, pending, failures: dict,
                     asked_for: bool) -> None:
-    """`asked_for`: a person asked for these chapters, so one that kept failing counts from one again."""
+    """`asked_for`: a person asked for these chapters, so one that kept failing counts from one again.
+    An empty title keeps the stored one: a chapter missing from a short list has no title to give."""
     now = time.time()
     key = (source, str(series_id), int(drama_id))
     conn.executemany(
         "INSERT INTO import_retry(source, series_id, drama_id, chapter_id, title, status, "
         "error, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(source, series_id, "
-        "drama_id, chapter_id) DO UPDATE SET title=excluded.title, status=excluded.status, "
-        "error=excluded.error, updated_at=excluded.updated_at, error_kind=NULL",
+        "drama_id, chapter_id) DO UPDATE SET title=COALESCE(NULLIF(excluded.title, ''), import_retry.title), "
+        "status=excluded.status, error=excluded.error, updated_at=excluded.updated_at, error_kind=NULL",
         [(*key, str(cid), title or "", status, stored_text(error) or "", now)
          for cid, title, status, error in pending if status in MANIFEST_STATUSES])
     conn.executemany(

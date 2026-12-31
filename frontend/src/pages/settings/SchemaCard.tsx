@@ -38,6 +38,7 @@ type SchemaCardProps = {
   title: string
   summary: string
   openSignal?: number
+  forceOpen?: boolean
   sideBySide?: boolean // short fields (caps) sit two to a row on wide screens
   // Shown above / below the fields, inside the form.
   before?: ReactNode
@@ -71,7 +72,7 @@ function choiceLabel(row: SettingsSchemaRow, value: string): string {
 }
 
 export function SchemaCard(props: SchemaCardProps) {
-  const { schema, settings, onSettings, section, keys, as = 'section', title, summary, openSignal } = props
+  const { schema, settings, onSettings, section, keys, as = 'section', title, summary, openSignal, forceOpen } = props
   const developerMode = useDeveloperMode()
   const rows = rowsFor(schema, section, keys, developerMode)
   const fromSettings = (s: SettingsOverview): Draft =>
@@ -143,7 +144,7 @@ export function SchemaCard(props: SchemaCardProps) {
   }
 
   return (
-    <Block as={as} openSignal={openSignal} title={title} summary={summary}>
+    <Block as={as} openSignal={openSignal} forceOpen={forceOpen} title={title} summary={summary}>
       <div style={grid} className={props.sideBySide ? 'schema-side-by-side' : undefined}>
         <ErrorBanner error={error} onDismiss={() => setError(null)} describe={{ pcOnly: true }} />
         {props.before}
@@ -227,7 +228,7 @@ function SchemaField({ row, props, value, onChange, onLeave }: { row: SettingsSc
 }
 
 // A Card (always open; the summary is its meta line) or a Section fold.
-function Block({ as, openSignal, title, summary, children }: { as: 'card' | 'section'; openSignal?: number; title: string; summary: string; children: ReactNode }) {
+function Block({ as, openSignal, forceOpen, title, summary, children }: { as: 'card' | 'section'; openSignal?: number; forceOpen?: boolean; title: string; summary: string; children: ReactNode }) {
   if (as === 'card')
     return (
       <Card title={title} meta={summary} aria-label={title}>
@@ -235,7 +236,7 @@ function Block({ as, openSignal, title, summary, children }: { as: 'card' | 'sec
       </Card>
     )
   return (
-    <Section title={title} summary={summary} openSignal={openSignal}>
+    <Section title={title} summary={summary} openSignal={openSignal} forceOpen={forceOpen}>
       {children}
     </Section>
   )
