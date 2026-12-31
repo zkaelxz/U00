@@ -1,5 +1,4 @@
 """Owns the fixes to what the erase takes for text on art beyond the model's own mask: the glow that hugs light lettering, the trailing dots a tight box leaves outside, and drawn marks of another colour the mask caught."""
-import cv2
 import numpy as np
 
 from scanlate import scanlate_tuning
@@ -19,6 +18,7 @@ def glow_beyond(roi_bgr: np.ndarray, found: np.ndarray, glow_rgb: tuple) -> np.n
     """The pixels of `roi_bgr` to erase beyond `found` (the grown lettering mask): saturated pixels
     of the sampled glow's hue within GLOW_REACH_PX of it, only those joined to it, so a drawing of the
     same colour that does not touch the lettering's glow is left alone."""
+    import cv2
     hsv = cv2.cvtColor(roi_bgr, cv2.COLOR_BGR2HSV)
     glow_hue = int(cv2.cvtColor(np.array([[glow_rgb[::-1]]], np.uint8), cv2.COLOR_BGR2HSV)[0, 0, 0])
     hue_gap = np.abs(hsv[:, :, 0].astype(np.int16) - glow_hue)
@@ -28,8 +28,8 @@ def glow_beyond(roi_bgr: np.ndarray, found: np.ndarray, glow_rgb: tuple) -> np.n
     candidates = tinted & reach & ~found
     count, labels = cv2.connectedComponents((candidates | found).astype(np.uint8), connectivity=8)
     touching = np.zeros(count, bool)
-    touching[np.unique(labels[found])] = True
-    return candidates & touching[labels]
+    touching[np.unique(labels[found]).astype(np.intp)] = True
+    return candidates & touching[labels.astype(np.intp)]
 
 
 # A haze is what the grown lettering mask leaves of a glow: a ring round it that is this much more saturated
@@ -45,6 +45,7 @@ _HAZE_HUE_SPREAD = 10   # median distance in OpenCV hue (0..179) from the ring's
 def haze_beyond(roi_bgr: np.ndarray, found: np.ndarray) -> np.ndarray:
     """The pixels to erase beyond `found` (the grown lettering mask) of a glow whose strong part that mask
     already took. Too pale for `sample_glow`, what is left still tints whatever the hole is filled from."""
+    import cv2
     none = np.zeros(found.shape, bool)
     hsv = cv2.cvtColor(roi_bgr, cv2.COLOR_BGR2HSV)
     away = cv2.distanceTransform((~found).astype(np.uint8), cv2.DIST_L2, 5)
@@ -72,8 +73,8 @@ def haze_beyond(roi_bgr: np.ndarray, found: np.ndarray) -> np.ndarray:
     haze = (sat >= floor + _HAZE_RIM_SAT_GAP) & (gap <= GLOW_HUE_TOLERANCE) & (away <= GLOW_REACH_PX) & ~found
     count, labels = cv2.connectedComponents((haze | found).astype(np.uint8), connectivity=8)
     touching = np.zeros(count, bool)
-    touching[np.unique(labels[found])] = True
-    return haze & touching[labels]
+    touching[np.unique(labels[found]).astype(np.intp)] = True
+    return haze & touching[labels.astype(np.intp)]
 
 
 # A trailing dot (the end of "...") is a small, squarish mark of the lettering's own colour in line with the
@@ -90,6 +91,7 @@ def trailing_dots(page_bgr: np.ndarray, box: dict, letters: np.ndarray) -> list:
     a tight `box`, in the grey of its lettering (the page pixels of the mask `letters`), so the erase
     takes them with the text. Nothing for a mark that touches the edge of what is looked at, which is art
     running on."""
+    import cv2
     height, width = page_bgr.shape[:2]
     x0, y0 = max(0, int(box["x"])), max(0, int(box["y"]))
     x1, y1 = min(width, int(box["x"] + box["w"])), min(height, int(box["y"] + box["h"]))
@@ -130,6 +132,7 @@ def drawn_marks(page_bgr: np.ndarray, letters: np.ndarray, box: dict) -> np.ndar
     """A bool mask, the shape of `letters`, of the marks in `letters` that touch `box` and are drawing
     rather than lettering: they run on outside the box and are of another colour than the lettering inside
     it. Letters that touch a balloon's edge are the lettering's own colour, so they stay."""
+    import cv2
     height, width = letters.shape[:2]
     x0, y0 = max(0, int(box["x"])), max(0, int(box["y"]))
     x1, y1 = min(width, int(box["x"] + box["w"])), min(height, int(box["y"] + box["h"]))

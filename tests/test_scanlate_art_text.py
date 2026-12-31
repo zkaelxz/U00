@@ -356,6 +356,16 @@ class TestMaskAndStyle:
         ink = np.ones((300, 40), bool)
         assert art._line_layout(ink, {"x": 0, "y": 0, "w": 40, "h": 300}) == (40, "center")
 
+    @pytest.mark.parametrize("w, h, text, size", [
+        (60, 140, "\u3042\u3044\u3046\u3048", 35),                          # one column with furigana beside it
+        (80, 160, "\u3042\u3044\u3046\u3048\u3042\u3044\u3046\u3048", 40),  # two columns read as one line
+        (80, 160, "\u3042\u3044\u3046\u3048\n\u3042\u3044", 40),
+        (30, 160, "\u3042\u3044", 30),                                      # never wider than the box
+    ])
+    def test_the_size_of_a_column_comes_from_its_letters(self, w, h, text, size):
+        box = {"x": 0, "y": 0, "w": w, "h": h, "source_text": text}
+        assert art._line_layout(np.ones((h, w), bool), box) == (size, "center")
+
 
 class TestStrokeWeight:
     @staticmethod
@@ -432,6 +442,19 @@ class TestDrawCaption:
         cols = np.argwhere(np.array(img).max(axis=2) > 200)[:, 1]
         assert cols.min() < box["x"] and cols.max() > box["x"] + box["w"]
 
+    def test_a_translation_with_nothing_to_draw_does_not_stop_the_page(self):
+        img = Image.new("RGB", (400, 300), (0, 0, 0))
+        art.draw_caption(img, {"x": 170, "y": 60, "w": 60, "h": 140}, "\U0001f600",
+                         {"fill": (255, 255, 255), "glow": None})
+        assert img.size == (400, 300)
+
+    def test_a_few_words_go_down_the_column_and_not_across_the_art_beside_it(self):
+        img = Image.new("RGB", (400, 300), (0, 0, 0))
+        art.draw_caption(img, {"x": 170, "y": 60, "w": 60, "h": 140}, "But if he",
+                         {"fill": (255, 255, 255), "glow": None, "line_h": 35, "align": "center"})
+        cols = np.argwhere(np.array(img).max(axis=2) > 200)[:, 1]
+        assert cols.min() > 155 and cols.max() < 245
+
 
 class TestDetectAndOcrWithCaptions:
     @pytest.fixture
@@ -462,7 +485,7 @@ class TestDetectAndOcrWithCaptions:
     def test_on_it_returns_caption_regions_that_need_translating(self, page_file, monkeypatch):
         monkeypatch.setattr(art, "find_art_captions", lambda *a, **k: [
             {"x": 10, "y": 20, "w": 200, "h": 50, "source_text": "世界破裂"},
-            {"x": 10, "y": 100, "w": 40, "h": 150, "source_text": "魔王"}])
+            {"x": 10, "y": 100, "w": 30, "h": 150, "source_text": "魔王"}])
         bubbles, notes = scanlate.detect_and_ocr_page(page_file, "zh", art_captions=True)
         assert [b["kind"] for b in bubbles] == ["caption", "caption"]
         assert [b["source_text"] for b in bubbles] == ["世界破裂", "魔王"]

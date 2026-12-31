@@ -769,6 +769,23 @@ def test_redo_where_nothing_gets_translated_keeps_the_page(client, monkeypatch):
 
 
 @needs_cv2
+@pytest.mark.parametrize("read, kept", [
+    ([_region(1, "夏日祭", kind="sign", skip=True)], [""]),
+    ([_region(1, "夏日祭", kind="sign", skip=True, y=900)], ["Summer Fair"]),
+], ids=["the title is read as one to leave", "the box left as drawn is another one"])
+def test_redo_of_a_page_whose_only_text_is_now_left_as_drawn(client, monkeypatch, read, kept):
+    did = _drama()
+    pid = _page(did)
+    db.save_bubbles(pid, [_region(1, "夏日祭", translated_text="Summer Fair")])
+    monkeypatch.setattr(scanlate, "detect_and_ocr_page", lambda *a, **k: (read, []))
+    _run(client, did, mode="page", page_id=pid, engine="fake")
+    wait_for_job(f"scanlate_{did}", timeout=20)
+    assert [b["translated_text"] for b in db.load_bubbles(pid)] == kept
+    if kept == [""]:
+        assert not db.get_page(pid)["rendered_filename"]
+
+
+@needs_cv2
 def test_redo_keeps_the_page_when_one_chunk_of_a_dense_page_is_rejected(client, monkeypatch):
     did = _drama()
     pid = _page(did)
@@ -1901,7 +1918,7 @@ def _lettered_page(path):
     boxes = [("bubble", 60, 80, 240, 160), ("bubble", 525, 80, 70, 240), ("bubble", 170, 370, 260, 160),
              ("caption", 80, 680, 500, 90)]
     return [{"id": 11 + i, "x": x, "y": y, "w": w, "h": h, "kind": kind, "font_size": 26, "font_category": "bold",
-             "source_text": "你好", "translated_text": "Did you hear what they said yesterday?", "kind_confidence": 0.9}
+             "source_text": "你听说了吗", "translated_text": "Did you hear what they said yesterday?", "kind_confidence": 0.9}
             for i, (kind, x, y, w, h) in enumerate(boxes)]
 
 
@@ -1996,6 +2013,14 @@ def _lettered_drama():
          "font_size": 14, "skip": False, "font_category": "regular"}
         for x, w, h, text in ((10, 90, 50, "Hello"), (120, 40, 30, "Far too many words for a box this small"))])
     return did, pid
+
+
+def test_many_tiny_texts_make_one_note():
+    notes = []
+    regions = [_region(i, reading_order=i) for i in range(4)]
+    scanlate_render._note_tiny_text(notes, regions, [6, 30, 8, 7])
+    assert [m for _level, m in notes] == ["Region 1, Region 3, Region 4 text fits only at 6 to 8px — may be illegible. "
+                                          "Review manually."]
 
 
 def test_a_render_note_names_the_box_by_the_page_views_number_and_says_nothing_of_opencv(isolated_db, monkeypatch):

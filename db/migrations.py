@@ -157,6 +157,12 @@ def _add_run_summary_column(conn):
         db._safe_alter(conn, "ALTER TABLE dramas ADD COLUMN episode_summary_by_run TEXT")
 
 
+# 1 once the owner gave the title an engine (a profile, tier, series default or bulk run);
+# 0 for the everyday engine stamped when it was made, which the stored name alone can't
+# tell apart from a choice. NULL: made before this was recorded.
+_ENGINE_CHOSEN_COLUMN = ("translation_engine_chosen", "INTEGER")
+
+
 def _migrate_drama_columns(conn):
     drama_cols = {r[1] for r in conn.execute("PRAGMA table_info(dramas)").fetchall()}
     if "whisper_repeat_guard" not in drama_cols and "hallucination_silence_sec" in drama_cols:
@@ -250,7 +256,7 @@ def _migrate_drama_columns(conn):
                           # detection, speaker counts, extra names, prompt override).
                           ("transcribe_start_json", "TEXT"),
                           # JSON: an imported ASS file's styles and canvas, for ASS export.
-                          ("ass_styles", "TEXT"), ("episode_brief", "TEXT"), ("created_by_user_id", "INTEGER"), ("added_via", "TEXT")]:
+                          ("ass_styles", "TEXT"), ("episode_brief", "TEXT"), ("created_by_user_id", "INTEGER"), ("added_via", "TEXT"), _ENGINE_CHOSEN_COLUMN]:
         if col not in drama_cols:
             db._safe_alter(conn, f"ALTER TABLE dramas ADD COLUMN {col} {coltype}")
     # Here, not with the other indexes: an old library gets these columns
@@ -423,6 +429,9 @@ def _migrate_scanlate_columns(conn):
     if "effects" not in bubble_cols:
         # JSON of the shadow, gradient and stretch set by hand (scanlate_effects.canonical); NULL is plain lettering.
         db._safe_alter(conn, "ALTER TABLE bubbles ADD COLUMN effects TEXT")
+    if "size_by_hand" not in bubble_cols:
+        # 1 = font_size was typed in the comic editor, so the render keeps it off the page's size steps.
+        db._safe_alter(conn, "ALTER TABLE bubbles ADD COLUMN size_by_hand INTEGER DEFAULT 0")
     page_cols = {r[1] for r in conn.execute("PRAGMA table_info(pages)").fetchall()}
     if "rev" not in page_cols:
         # rev is bumped by every id-preserving region write

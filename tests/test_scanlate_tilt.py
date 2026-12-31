@@ -30,6 +30,12 @@ def test_tilted_single_line_is_measured(angle):
     assert scanlate_tilt.estimate_text_angle(_page_with_blocks(angle), BOX) == pytest.approx(angle, abs=4)
 
 
+@pytest.mark.parametrize("source, tilted", [("?", False), ("え ?", False), ("こっち", True), ("", True)])
+def test_one_or_two_characters_have_no_angle_of_their_own(source, tilted):
+    box = {**BOX, "source_text": source}
+    assert bool(scanlate_tilt.estimate_text_angle(_page_with_blocks(30), box)) is tilted
+
+
 def test_level_line_has_no_angle():
     assert scanlate_tilt.estimate_text_angle(_page_with_blocks(7), BOX) == 0.0
 

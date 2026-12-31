@@ -226,12 +226,12 @@ def create_drama(*, source_language, title_en="", title_zh="", author="", studio
     # Settings > Defaults for new dramas (the column's own default is
     # claude, so an unstamped drama would never see the setting); a profile's
     # settings replace it, except what doesn't suit the title's language.
-    fields["translation_engine"] = settings_service.get("default_engine")
+    fields.update(translation_engine=settings_service.get("default_engine"), translation_engine_chosen=0)
     profile_plan = None
     if preset:
         from services import profile_service   # a top-level import would make a cycle (see library_service.list_presets)
         profile_plan = profile_service.plan(preset, {"source_language": source_language})
-        fields.update(profile_plan["columns"])
+        fields.update(profile_plan["columns"], translation_engine_chosen=int("translation_engine" in profile_plan["columns"]))
     try:
         new_id = db.create_drama(**fields)
     except db.DramaFolderConflict as exc:

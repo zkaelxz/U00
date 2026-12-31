@@ -37,6 +37,8 @@ class ComicRegionFields(BaseModel):
     kind: Optional[str] = Field(None, min_length=1, max_length=20)
     text_color: Optional[str] = Field(None, pattern=r"^#[0-9A-Fa-f]{6}$")
     locked: Optional[bool] = None
+    # True leaves the box as drawn: neither erased nor lettered.
+    skip: Optional[bool] = None
     align: Optional[Literal["left", "center", "right"]] = None
     outline: Optional[Literal["on", "off"]] = None
     line_spacing: Optional[float] = Field(None, ge=0.7, le=1.6)

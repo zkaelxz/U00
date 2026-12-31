@@ -831,6 +831,14 @@ def _read_would_lose_work(existing: list, bubbles: list, notes: list | tuple) ->
             and not any(b.get("kind") == "caption" and _has_text(b) for b in bubbles))
 
 
+def _is_now_left_as_drawn(existing: list, bubbles: list) -> bool:
+    """Whether every box that has English was read again as one to leave as drawn: a title or credits page
+    translated before they were left alone. Its redo is complete although it holds no English."""
+    from scanlate.scanlate_box_merge import _contained_share
+    return all(any(b.get("skip") and _contained_share(old, b) >= _LOCKED_COVER_SHARE for b in bubbles)
+               for old in _unlocked(existing) if (old.get("translated_text") or "").strip())
+
+
 def _redo_would_lose_work(existing: list, bubbles: list, translated_ok: bool,
                           notes: list | tuple = ()) -> bool:
     """A redo replaces the page's regions. It must not swap translated
@@ -842,8 +850,10 @@ def _redo_would_lose_work(existing: list, bubbles: list, translated_ok: bool,
         return True
     if not any((b.get("translated_text") or "").strip() for b in _unlocked(existing)):
         return False
-    return not translated_ok or not any((b.get("translated_text") or "").strip()
-                                        for b in _unlocked(bubbles))
+    if not translated_ok:
+        return True
+    return (not any((b.get("translated_text") or "").strip() for b in _unlocked(bubbles))
+            and not _is_now_left_as_drawn(existing, bubbles))
 
 
 def _detect_stage(drama_id: int, drama: dict, page_id: int, mode: str, detect_kwargs: dict,
