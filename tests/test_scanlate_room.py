@@ -293,3 +293,18 @@ def test_a_caption_that_is_already_readable_keeps_its_room():
     page = np.full((300, 400), 230, np.uint8)
     room = {"x": 100, "y": 100, "w": 200, "h": 100}
     assert _caption_room(page, room, text="Hm") == room
+
+
+def test_asterisks_round_a_sound_word_are_not_drawn():
+    assert scanlate_render._without_stage_marks("*hesitates*") == "hesitates"
+    assert scanlate_render._without_stage_marks("Sob") == "Sob"
+    assert scanlate_render._without_stage_marks("**") == "**"
+
+
+def test_a_signs_white_lettering_gets_an_outline_when_part_of_its_box_is_white():
+    box = {"x": 20, "y": 20, "w": 200, "h": 60}
+    dark = Image.fromarray(np.full((100, 260, 3), (70, 90, 170), np.uint8))
+    assert not scanlate_render._fill_lost_on_part_of_ground(dark, box, (255, 255, 255))
+    page = np.full((100, 260, 3), (70, 90, 170), np.uint8)
+    page[:, 150:] = 250                                  # a white drawing the English runs onto
+    assert scanlate_render._fill_lost_on_part_of_ground(Image.fromarray(page), box, (255, 255, 255))

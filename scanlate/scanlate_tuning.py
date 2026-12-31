@@ -731,3 +731,8 @@ CAPTION_READABLE_PX = 16
 CAPTION_ROOM_MIN_GAIN = 1.25
 # What surrounds the room on the copy a trial lettering is drawn on.
 CAPTION_TRIAL_PAD_PX = 8
+
+# Lettering of a sign set along its band gets an outline when this share of its box is within this much of the
+# lettering's own brightness: there it would not show.
+FILL_LOST_CONTRAST = 40
+FILL_LOST_SHARE = 0.08

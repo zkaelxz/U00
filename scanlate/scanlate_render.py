@@ -496,9 +496,16 @@ def _render_captions(pil_img, captions, caption_styles, caption_rooms, font_path
         style, report = _readable_caption_style(pil_img, b, style, room), _placing(placed, b)
         if gray is None:
             gray = np.asarray(pil_img.convert("L"))
-        room = _roomier_caption(pil_img, gray, room, b["translated_text"], style, font_path, [*others, *used])
+        text = _without_stage_marks(b["translated_text"])
+        room = _roomier_caption(pil_img, gray, room, text, style, font_path, [*others, *used])
         used.append(room)
-        scanlate_art_text.draw_caption(pil_img, room, b["translated_text"], style, font_path=font_path, report=report)
+        scanlate_art_text.draw_caption(pil_img, room, text, style, font_path=font_path, report=report)
+
+
+def _without_stage_marks(text: str) -> str:
+    """`text` without the asterisks the translator puts round a sound word ("*hesitates*"): drawn on the art
+    they read as quotation marks."""
+    return text.strip().strip("*").strip() or text
 
 
 def _caption_size(pil_img, room: dict, text: str, style: dict, font_path) -> int:
@@ -1049,6 +1056,19 @@ def _splits(lines) -> int:
     return sum(line["text"].endswith("-") for line in lines)
 
 
+def _fill_lost_on_part_of_ground(pil_img, b: dict, fill) -> bool:
+    """Whether a sign's lettering, set along its band with no outline, would vanish on part of its box: the English
+    runs longer than the original line and reaches ground of its own colour (white lettering onto a white drawing)."""
+    if not isinstance(fill, tuple):
+        return False
+    x, y = max(0, b["x"]), max(0, b["y"])
+    ground = np.asarray(pil_img.crop((x, y, b["x"] + b["w"], b["y"] + b["h"])).convert("L"), float)
+    if not ground.size:
+        return False
+    alike = np.abs(ground - sum(fill[:3]) / 3) < scanlate_tuning.FILL_LOST_CONTRAST
+    return float(alike.mean()) >= scanlate_tuning.FILL_LOST_SHARE
+
+
 def _letter_turned_or_effected(pil_img, gray, b, m, size, ink, angle, line, report, notes,
                                style, font_path, custom_fonts, rect_layout) -> bool:
     """Letters a box that is tilted or has hand-set effects; True when it did, so the halo and plain
@@ -1065,6 +1085,8 @@ def _letter_turned_or_effected(pil_img, gray, b, m, size, ink, angle, line, repo
     outlined = (effects or not line or b.get("tilt") is not None) and b.get("outline") != "off" and not box_style.stroke
     if outlined and style.halo and _floats(b, m, pil_img) \
             and scanlate_halo.over_art(pil_img, _lettering_box(gray, b) if b.get("kind") == "sfx" else b):
+        box_style = box_style.outlined()
+    if line and b.get("outline") != "off" and not box_style.stroke and _fill_lost_on_part_of_ground(pil_img, b, fill):
         box_style = box_style.outlined()
     turned = bool(angle or line)
 

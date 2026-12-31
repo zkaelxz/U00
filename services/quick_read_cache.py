@@ -61,8 +61,9 @@ def _dir() -> str:
 # "10" (READ_VERSION only): a story caption on a guessed cover page is translated; titles and logos stay as drawn.
 # "17" (DRAW_VERSION only): the faded rim of a wide glow past the grown mask is erased, so no blurred ghost of the lettering stays.
 # "18" (DRAW_VERSION only): light lettering with a glow gets a thin edge in the glow colour, and a tiny caption may use the blank ground round its box.
+# "19" (DRAW_VERSION only): a sign's light lettering gets an outline where it runs onto ground of its own colour, and sound words lose their asterisks.
 READ_VERSION = "10"
-DRAW_VERSION = "18"
+DRAW_VERSION = "19"
 # Path prefixes of that code; tools/check_change.py reads this tuple (by AST) to hint at a bump.
 # One tuple: scanlate/ holds both the read and the draw code, so splitting it would only mislead.
 PIPELINE_PATHS = ("image_ocr/", "comic/page_turns.py", "scanlate/", "engine_backends/", "translate/translation_guide.py")
