@@ -347,3 +347,19 @@ def test_the_cut_runs_from_the_notch_on_one_side_to_the_notch_on_the_other():
 
 def test_a_text_that_shrinks_to_nothing_in_the_small_copy_does_not_stop_the_cut():
     assert len(_notch_cut(_deep_pair, DEEP_UPPER, DEEP_LOWER, (150, 200, 0, 20))) == 2
+
+
+def test_a_caption_read_twice_in_nested_boxes_is_one_region():
+    from scanlate.scanlate_box_merge import without_same_read_twice
+    big = {"x": 141, "y": 431, "w": 441, "h": 241, "source_text": "얼마지나지않아\n언니는세상을떠났다"}
+    small = {"x": 192, "y": 480, "w": 324, "h": 117, "source_text": "얼마지나지않아\n언니는세상을 떠났다."}
+    assert without_same_read_twice([big, small]) == [big]
+    assert without_same_read_twice([small, big]) == [big]
+
+
+def test_nested_boxes_with_different_text_are_both_kept():
+    from scanlate.scanlate_box_merge import without_same_read_twice
+    outer = {"x": 0, "y": 0, "w": 400, "h": 400, "source_text": "안녕하세요 여러분"}
+    inner = {"x": 100, "y": 100, "w": 100, "h": 100, "source_text": "네?"}
+    short = {"x": 120, "y": 120, "w": 50, "h": 50, "source_text": "안녕"}
+    assert without_same_read_twice([outer, inner, short]) == [outer, inner, short]

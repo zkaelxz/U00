@@ -425,3 +425,29 @@ def merge_fragment_boxes(boxes: list, gray=None) -> list:
             joined["member_labels"] = _member_labels(group)
         merged.append((members[0], joined))
     return [b for _, b in sorted(merged, key=lambda t: t[0])]
+
+
+_SAME_READ_CONTAINED = 0.85
+_SAME_READ_MIN_CHARS = 4
+
+
+def without_same_read_twice(bubbles: list) -> list:
+    """`bubbles` without a region that sits inside a larger one and read the same text. Two
+    "balloon" boxes of different sizes on one caption stay apart in the box merge (nested balloons
+    are separate balloons), and then both were erased and lettered, one English over the other.
+    Different text in nested boxes is a real nested balloon and is kept."""
+    def key(b):
+        return "".join(ch for ch in (b.get("source_text") or "") if ch.isalnum())
+
+    drop = set()
+    for i, small in enumerate(bubbles):
+        text = key(small)
+        if len(text) < _SAME_READ_MIN_CHARS:
+            continue
+        for j, big in enumerate(bubbles):
+            if i == j or j in drop or big["w"] * big["h"] <= small["w"] * small["h"]:
+                continue
+            if key(big) == text and _contained_share(small, big) >= _SAME_READ_CONTAINED:
+                drop.add(i)
+                break
+    return [b for i, b in enumerate(bubbles) if i not in drop]

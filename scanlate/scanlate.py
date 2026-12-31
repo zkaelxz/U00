@@ -34,7 +34,7 @@ from memory_headroom import HeadroomError
 from image_ocr.ocr import auto_ocr_backend, take_read_confidence
 
 from scanlate import scanlate_censor
-from scanlate.scanlate_box_merge import merge_fragment_boxes
+from scanlate.scanlate_box_merge import merge_fragment_boxes, without_same_read_twice
 from scanlate.scanlate_joined_balloons import split_joined_balloons
 from scanlate.scanlate_detect import BubbleModelUnavailable, detect_bubbles, detect_bubbles_cv, inset_box_for_ocr
 from scanlate.scanlate_page_decode import decode_page, page_gray
@@ -452,8 +452,7 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
         b.update(translated_text="", font_size=suggest_font_size(gray, b), skip=bool(b.get("skip")),
                  include_sfx=False)
         bubbles.append(b)
-    for order, b in enumerate(bubbles):
-        b["reading_order"] = order
+    bubbles = _in_reading_order(bubbles)
     if left_out:
         notes.append(("info", "Left out 1 area that does not look like text." if left_out == 1
                       else f"Left out {left_out} areas that do not look like text."))
@@ -471,6 +470,14 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
         notes.append(("error", f"OCR failed on {ocr_failed} of {len(bubbles)} regions. Check "
                                "that the OCR backend is installed (Diagnostics)."))
     return bubbles, notes
+
+
+def _in_reading_order(bubbles: list) -> list:
+    """The read regions, each caption once, numbered in the order they were found."""
+    bubbles = without_same_read_twice(bubbles)
+    for order, b in enumerate(bubbles):
+        b["reading_order"] = order
+    return bubbles
 
 
 def _detected_boxes(image_path: str, detect_backend: str, hf_token, page, notes: list) -> list:
