@@ -1006,6 +1006,15 @@ def test_a_letter_that_a_panels_edge_cuts_off_is_erased_with_what_the_model_miss
     assert (page[160:163, 120:] == 0).all()  # where the tail ends on it
 
 
+def test_a_letter_on_a_panels_edge_just_past_its_tight_box_is_erased():
+    page, mask, inside, box = _letter_cut_by_a_panel(np.s_[126:160, 137:139])
+    box["h"] = 100
+    inside[:12, :12] = False  # the balloon's round corner
+    assert tm.erase_region(page, box, mask, inside[:100])
+    assert page[118:150, 78:142].min() >= 250
+    assert (page[160:163, 142:] == 0).all()
+
+
 def test_a_drawing_that_a_letter_stands_on_is_not_taken_for_a_part_of_it():
     page, mask, inside, box = _letter_cut_by_a_panel(np.s_[140:160, 137:178])
     before = page.copy()
@@ -1023,24 +1032,25 @@ def test_a_sound_effect_that_runs_over_a_balloons_outline_is_not_erased_with_its
 
 
 def test_text_whose_letters_all_lie_outside_the_traced_balloon_is_floating_text_at_its_letters():
+    page = np.full((300, 300, 3), 255, np.uint8)
     mask = np.zeros((300, 300), bool)
     mask[220:230, 100:190] = True
     box = {"x": 60, "y": 60, "w": 160, "h": 200, "kind": "bubble", "kind_rule": "detector"}
     drawing = np.zeros((200, 160), bool)
     drawing[10:120, 10:150] = True
-    moved = tm.at_its_letters(mask, box, drawing)
+    moved = tm.at_its_letters(page, mask, box, drawing)
     assert moved["kind_rule"] == "light"
     assert (moved["x"], moved["y"], moved["w"], moved["h"]) == (94, 214, 102, 22)
     drawing[160:172, 40:60] = True  # some of the letters are on it: a balloon with art in it
-    assert tm.at_its_letters(mask, box, drawing) is box
-    assert tm.at_its_letters(mask, box, None) is box
+    assert tm.at_its_letters(page, mask, box, drawing) is box
+    assert tm.at_its_letters(page, mask, box, None) is box
     for by_hand in ({"locked": True}, {"kind_confidence": None}):
         placed = {**box, **by_hand}
-        assert tm.at_its_letters(mask, placed, np.zeros_like(drawing)) is placed
+        assert tm.at_its_letters(page, mask, placed, np.zeros_like(drawing)) is placed
     # Missed by the mask, its own text can stand on the balloon with a neighbour's letter in the corner.
     stray = np.zeros_like(mask)
     stray[62:90, 62:110] = True
-    assert tm.at_its_letters(stray, box, np.zeros_like(drawing)) is box
+    assert tm.at_its_letters(page, stray, box, np.zeros_like(drawing)) is box
 
 
 def test_a_drawing_above_a_sign_is_not_erased_or_lettered_as_its_balloon(monkeypatch, tmp_path):
@@ -1061,3 +1071,224 @@ def test_a_drawing_above_a_sign_is_not_erased_or_lettered_as_its_balloon(monkeyp
     out = cv2.imread(str(tmp_path / "o.png"))
     assert (out[60:235] == before[60:235]).all()
     assert (out[250:290, 90:310] != before[250:290, 90:310]).any()
+
+
+def _column(page, mask, x, tops, side=20):
+    for top in tops:
+        page[top:top + side, x:x + side] = 0
+        mask[top:top + side, x:x + side] = True
+
+
+def test_a_column_that_runs_on_off_the_traced_balloon_is_moved_to_its_letters_as_a_whole():
+    page = np.full((300, 200, 3), 200, np.uint8)
+    mask = np.zeros(page.shape[:2], bool)
+    _column(page, mask, 90, range(40, 230, 26))
+    box = {"x": 60, "y": 20, "w": 80, "h": 240, "kind": "bubble", "kind_rule": "detector"}
+    sky = np.zeros((240, 80), bool)
+    sky[10:130, 5:75] = True  # the light sky ends between two letters, further ones stand on the drawing
+    sky[118:122, 5:75] = False
+    sky[122:140, 5:75] = True
+    moved = tm.at_its_letters(page, mask, box, sky)
+    assert moved["no_balloon"] and moved["kind_rule"] == "light"
+    assert moved["y"] <= 40 and moved["y"] + moved["h"] >= 242
+    whole = np.zeros_like(sky)
+    whole[5:235, 5:75] = True
+    assert tm.at_its_letters(page, mask, box, whole) is box
+
+
+def test_a_mark_of_another_colour_past_the_edge_does_not_make_a_balloons_text_loose():
+    page = np.full((300, 200, 3), 200, np.uint8)
+    mask = np.zeros(page.shape[:2], bool)
+    _column(page, mask, 90, range(40, 230, 26))
+    page[144:240, 90:110][mask[144:240, 90:110]] = (0, 0, 230)
+    box = {"x": 60, "y": 20, "w": 80, "h": 240, "kind": "bubble", "kind_rule": "detector"}
+    balloon = np.zeros((240, 80), bool)
+    balloon[10:130, 5:75] = True
+    assert tm.at_its_letters(page, mask, box, balloon) is box
+
+
+def test_the_light_ground_beside_a_figure_is_no_balloon_but_a_round_one_is():
+    ground = np.ones((150, 100), np.uint8)
+    cv2.fillPoly(ground, [np.array([(0, 20), (70, 60), (0, 100)])], 0)
+    assert tm._open_beside_a_figure(ground > 0)
+    round_one = np.zeros((150, 100), np.uint8)
+    cv2.ellipse(round_one, (50, 75), (48, 73), 0, 0, 360, 1, -1)
+    assert not tm._open_beside_a_figure(round_one > 0)
+
+
+def test_a_hole_that_a_letter_leaves_in_its_balloon_is_erased_and_art_in_it_is_not():
+    inside = np.ones((100, 100), bool)
+    inside[20:30, 20:30] = inside[60:70, 60:70] = inside[95:, :] = False
+    letters = np.zeros_like(inside)
+    letters[15:32, 15:32] = letters[90:, 40:60] = True
+    holes = tm._holes_in_letters(letters, inside)
+    assert holes[20:30, 20:30].all() and holes.sum() == 100
+
+
+def _closed_by(text, marks=((104, 6), (116, 6), (128, 6)), shade=0):
+    page = np.full((200, 120, 3), 255, np.uint8)
+    mask = np.zeros(page.shape[:2], bool)
+    _column(page, mask, 50, (20, 46, 72))
+    for top, side in marks:
+        page[top:top + side, 57:57 + side] = shade
+    return tm._unread_end(page, mask, {"x": 45, "y": 15, "w": 30, "h": 130, "source_text": text})
+
+
+def test_the_dots_that_close_a_column_are_erased_with_it_when_the_mask_missed_them():
+    end = _closed_by("abc...")
+    assert end[89:95, 12:18].all() and end[113:119, 12:18].all() and end.sum() == 3 * 36
+
+
+@pytest.mark.parametrize("case", [dict(text="abc"), dict(text="abc."), dict(text="abc...", shade=120),
+                                  dict(text="abc...", marks=((100, 40),))])
+def test_marks_under_a_column_that_do_not_close_it_stay(case):
+    assert not _closed_by(**case).any()
+
+
+def test_a_sound_word_the_model_has_only_specks_of_is_erased_whole(tmp_path):
+    page = np.full((200, 200, 3), 255, np.uint8)
+    for x, y in ((70, 50), (100, 80), (80, 110)):
+        cv2.line(page, (x, y), (x + 30, y + 18), (0, 0, 0), 7)
+    mask = np.zeros(page.shape[:2], bool)
+    mask[50:56, 70:76] = True
+    box = {"x": 55, "y": 35, "w": 95, "h": 110, "kind": "bubble", "kind_rule": "light",
+           "source_text": "\u307a\u305f\u3063"}
+    out = page.copy()
+    scanlate_render.erase_lettering("", box, out, out[:, :, 0].copy(), text_mask=mask)
+    assert out[35:145, 55:150].min() > 200
+
+
+def test_a_dash_read_in_a_guessed_balloon_without_lettering_is_a_line_of_the_drawing():
+    from scanlate import scanlate_tuning
+    box = {"x": 10, "y": 10, "w": 50, "h": 50, "kind": "bubble", "source_text": "\u30fc",
+           "kind_confidence": scanlate_tuning.GUESSED_OUTLINE_CONFIDENCE}
+    empty, found = np.zeros((80, 80), bool), np.zeros((80, 80), bool)
+    found[20:50, 20:50] = True
+    assert scanlate_render._is_a_line_of_the_drawing(box, empty)
+    assert not scanlate_render._is_a_line_of_the_drawing(box, found)
+    for other in ({"source_text": "a"}, {"source_text": ""}, {"locked": True}):  # a line typed by hand is lettered
+        assert not scanlate_render._is_a_line_of_the_drawing({**box, **other}, empty)
+    assert not scanlate_render._is_a_line_of_the_drawing({**box, "kind_confidence": 0.8}, empty)
+
+
+def test_a_sign_read_as_a_whole_text_is_lettered_where_it_stands_though_its_box_looks_like_art(monkeypatch):
+    monkeypatch.setattr(scanlate_render, "is_art_mistaken_for_sign", lambda *_a: True)
+    page = np.full((300, 120, 3), 255, np.uint8)
+    mask = np.zeros(page.shape[:2], bool)
+    _column(page, mask, 50, range(20, 260, 26))
+    sign = {"x": 45, "y": 15, "w": 30, "h": 245, "kind": "sign", "kind_confidence": 0.5, "source_text": "abcdefghij"}
+    assert scanlate_render._split_art_signs(page, [sign], mask) == ([sign], [])
+    assert scanlate_render._split_art_signs(page, [sign], np.zeros_like(mask)) == ([], [sign])
+    assert scanlate_render._split_art_signs(page, [{**sign, "source_text": "a"}], mask)[0] == []
+
+
+def _on_a_board():
+    """(page, board, mask, box): a caption on a narrow board over hatching, and the board without it."""
+    page = np.full((200, 300, 3), 200, np.uint8)
+    for x in range(-200, 300, 9):
+        cv2.line(page, (x, 0), (x + 200, 200), (130, 130, 130), 2)
+    cv2.rectangle(page, (66, 70), (234, 110), (235, 235, 235), -1)
+    cv2.rectangle(page, (66, 70), (234, 110), (0, 0, 0), 2)
+    board, mask = page.copy(), np.zeros(page.shape[:2], bool)
+    for x in range(76, 220, 24):
+        page[80:100, x:x + 16] = 0
+        mask[80:100, x:x + 16] = True
+    return page, board, mask, {"x": 60, "y": 66, "w": 180, "h": 48}
+
+
+def test_a_caption_on_a_board_is_erased_letter_by_letter_and_the_board_stays(scribbling_model):
+    page, board, mask, box = _on_a_board()
+    scanlate_art_text.paint_out_captions(page, [box], text_mask=mask)
+    frame = np.s_[69:72, 66:235]
+    assert (page[frame] == board[frame]).all()
+
+
+def test_a_sign_whose_letters_fill_its_box_is_erased_letter_by_letter(monkeypatch, scribbling_model):
+    page, board, mask, box = _on_a_board()
+    monkeypatch.setattr(scanlate_render, "is_art_mistaken_for_sign", lambda *_a: True)
+    sign = {**box, "kind": "sign", "kind_confidence": 0.5, "source_text": "abcdef"}
+    scanlate_render.erase_lettering("", sign, page, page[:, :, 0].copy(), text_mask=mask)
+    frame = np.s_[69:72, 66:235]
+    assert (page[frame] == board[frame]).all()
+
+
+def test_text_beside_a_figure_is_moved_to_its_letters():
+    page = np.full((300, 200, 3), 255, np.uint8)
+    mask = np.zeros(page.shape[:2], bool)
+    _column(page, mask, 130, range(40, 230, 26))
+    ground = np.ones((240, 100), np.uint8)
+    cv2.fillPoly(ground, [np.array([(0, 20), (60, 110), (0, 200)])], 0)
+    box = {"x": 60, "y": 20, "w": 100, "h": 240, "kind": "bubble", "kind_rule": "detector"}
+    assert tm.at_its_letters(page, mask, box, ground > 0)["x"] == 124
+    assert tm.at_its_letters(page, mask, box, np.ones(ground.shape, bool)) is box
+
+
+def test_a_letter_that_the_balloon_finder_took_for_a_hole_goes_with_its_text():
+    page = np.full((220, 240, 3), 255, np.uint8)
+    mask = np.zeros(page.shape[:2], bool)
+    mask[70:90, 112:126] = mask[140:176, 112:136] = True  # the second is cut by the end of the box
+    page[mask] = 0
+    box = {"x": 60, "y": 40, "w": 130, "h": 130, "kind": "bubble", "kind_rule": "detector"}
+    inside = np.ones((130, 130), bool)
+    inside[104:118, 56:70] = False
+    assert tm.erase_region(page, box, mask, inside)
+    assert page[:170].min() >= 250
+
+
+@pytest.mark.parametrize("lost", [True, False])
+def test_text_that_lost_its_balloon_is_erased_without_tracing_one_anew(monkeypatch, lost):
+    page = np.full((300, 200, 3), 255, np.uint8)
+    mask = np.zeros(page.shape[:2], bool)
+    _column(page, mask, 90, range(40, 230, 26))
+    traced = []
+    monkeypatch.setattr(scanlate_render, "bubble_erase_mask", lambda *_a, **_k: traced.append(1))
+    box = {"x": 80, "y": 30, "w": 40, "h": 220, "kind": "bubble", "kind_rule": "light", "no_balloon": lost}
+    scanlate_render.erase_lettering("", box, page, page[:, :, 0].copy(), text_mask=mask)
+    assert page.min() >= 250 and bool(traced) != lost
+
+
+def test_a_closing_mark_goes_with_its_column():
+    page = np.full((200, 120, 3), 255, np.uint8)
+    mask = np.zeros(page.shape[:2], bool)
+    _column(page, mask, 50, (20, 46, 72))
+    for top in (104, 116, 128):
+        page[top:top + 6, 57:63] = 0
+    box = {"x": 45, "y": 15, "w": 30, "h": 130, "kind": "bubble", "kind_rule": "light", "source_text": "abc..."}
+    traced = np.ones((130, 30), bool)
+    traced[85:] = False
+    assert tm.erase_region(page, box, mask, traced)
+    assert page.min() >= 250
+
+
+def test_a_finger_read_as_a_dash_is_not_covered(monkeypatch, tmp_path):
+    from scanlate import scanlate_tuning
+    page = np.full((200, 200, 3), 230, np.uint8)
+    cv2.ellipse(page, (100, 100), (50, 30), 0, 0, 360, (0, 0, 0), 2)
+    cv2.line(page, (80, 100), (120, 100), (0, 0, 0), 3)
+    cv2.imwrite(str(tmp_path / "p.png"), page)
+    monkeypatch.setattr(scanlate_render, "_hisam_page_mask", lambda *_a: np.zeros((200, 200), bool))
+    region = {"x": 45, "y": 65, "w": 110, "h": 70, "id": 1, "kind": "bubble", "font_size": 14, "source_text": "\u30fc",
+              "kind_confidence": scanlate_tuning.GUESSED_OUTLINE_CONFIDENCE, "translated_text": "..."}
+    scanlate_render.process_page(str(tmp_path / "p.png"), [region], str(tmp_path / "o.png"), notes=[])
+    assert (cv2.imread(str(tmp_path / "o.png")) == page).all()
+
+
+def test_a_caption_of_which_the_mask_missed_a_column_is_not_erased_by_the_mask_alone():
+    page = np.full((300, 200, 3), 255, np.uint8)
+    mask = np.zeros(page.shape[:2], bool)
+    _column(page, mask, 60, range(40, 230, 26))
+    _column(page, np.zeros_like(mask), 110, range(40, 230, 26))
+    scanlate_art_text.paint_out_captions(page, [{"x": 50, "y": 30, "w": 95, "h": 220}], backend="cv", text_mask=mask)
+    assert page.min() > 200
+
+
+def test_a_short_word_the_model_found_is_no_sound_word_it_missed():
+    page = np.full((300, 200, 3), 255, np.uint8)
+    mask = np.zeros(page.shape[:2], bool)
+    _column(page, mask, 90, (120, 146))
+    box = {"x": 20, "y": 20, "w": 160, "h": 260, "kind": "bubble", "kind_rule": "light", "source_text": "\u306f\u3044"}
+    assert not scanlate_render._misses_the_kana(page, box, mask)
+    specks = np.zeros_like(mask)
+    specks[120:123, 90:100] = True
+    assert scanlate_render._misses_the_kana(page, box, specks)
+    assert not scanlate_render._misses_the_kana(page, {**box, "no_balloon": True}, specks)

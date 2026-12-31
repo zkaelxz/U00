@@ -82,6 +82,16 @@ FRAGMENT_GAP = 0.3
 RULE_CONTRAST = 15
 RULE_SPAN = 0.8
 RULE_MAX_GAP_PX = 3
+# A small balloon that the model gave only its lettering's box, beside a caption
+# (scanlate_box_merge._beside_captions): the caption is at least OWN_BALLOON_LENGTH_RATIO times as long, since the
+# letters of a title have a white rim each, which looks the same, and are alike in size, and
+# the balloon's paper ends within OWN_BALLOON_REACH of the lettering's width round it. It covers OWN_BALLOON_MIN_SHARE
+# of the lettering's box or more, and OWN_BALLOON_ROUNDNESS of its hull; a gap in a drawing is ragged. The one on the
+# test pages covers 0.83 and 0.95; the boxes that belong together there reach 0.33 and 0.48.
+OWN_BALLOON_LENGTH_RATIO = 2.0
+OWN_BALLOON_REACH = 0.6
+OWN_BALLOON_MIN_SHARE = 0.6
+OWN_BALLOON_ROUNDNESS = 0.9
 
 # --- Two balloons in one box (scanlate_joined_balloons.split_joined_balloons) ---
 # One balloon is nowhere narrower between two of its lines than round them. A box is cut where its
@@ -93,6 +103,16 @@ JOINED_BALLOON_NECK = 2.0
 JOINED_BALLOON_OTHER_NOTCHES = 4
 JOINED_BALLOON_SAME_NOTCH = 0.2
 JOINED_BALLOON_WORK_SIDE = 320
+# Two balloons far into each other are cut from notch to notch instead: both at least NOTCH of the balloon's
+# size deep, any other at most OTHER_NOTCH as deep, their distance at most NOTCH_WAIST of the smaller lobe's
+# reach, and at least NOTCH_SIDE of each text on its own side. Tails and points narrower than THIN of the size
+# are left out.
+JOINED_BALLOON_NOTCH = 0.1
+JOINED_BALLOON_THIN = 0.2
+JOINED_BALLOON_OTHER_NOTCH = 0.65
+JOINED_BALLOON_NOTCH_WAIST = 0.75
+JOINED_BALLOON_NOTCH_SIDE = 0.8
+JOINED_BALLOON_TIGHT_TRIM = 0.2
 # Two text boxes sharing this much of the smaller are the same lines.
 JOINED_BALLOON_SAME_TEXT = 0.3
 JOINED_BALLOON_TEXT_TRIM = 0.12
@@ -468,9 +488,6 @@ TYPESET_STEP_SMALL_BELOW = 0.75
 TYPESET_STEP_BIG_ABOVE = 1.4
 TYPESET_STEP_JOINED_GAP = 0.25
 TYPESET_LINE_GAP_PX = 4
-# Where the search for the size a balloon's text fits at starts: it only has to tell whether the
-# readable size is reached, and a search from a tall box's start size is slow.
-TYPESET_PROBE_START_PX = 24
 TYPESET_OUTLINE_MARGIN_PX = 2
 # A drawing in a balloon is at least this big and solid; smaller or thinner marks are what an erase left.
 BALLOON_DRAWING_CONTRAST = 60
@@ -479,6 +496,9 @@ BALLOON_DRAWING_MIN_FILL = 0.25
 BALLOON_DRAWING_GAP_PX = 3
 # Of the balloon's room must be left, or what stands out is its tone or hatching and not a drawing.
 BALLOON_DRAWING_MIN_ROOM = 0.7
+# English counts as running out of its room past this many pixels: a slanted letter or a rounded line end sticks
+# out by less and harms nothing.
+TYPESET_OVERFLOW_PX = 4
 # Floating lettering whose English fits its box only under this size may use the blank paper round the box.
 FLOATING_ROOM_BELOW_PX = 16
 # How far, on each side, as a share of the box's longer side.

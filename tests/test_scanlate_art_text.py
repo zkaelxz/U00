@@ -48,6 +48,18 @@ class TestGroupLines:
         out = art.group_lines([_line(10, 10, 300, 40, "a"), _line(10, 400, 300, 40, "b")])
         assert len(out) == 2
 
+    def test_columns_of_one_sign_are_one_caption_read_from_the_right(self):
+        out = art.group_lines([_line(10, 10, 40, 200, "CC"), _line(55, 12, 42, 200, "BB"),
+                               _line(100, 10, 40, 190, "AA")])
+        assert [g["source_text"] for g in out] == ["AABBCC"]
+        assert (out[0]["x"], out[0]["y"], out[0]["w"], out[0]["h"]) == (10, 10, 130, 202)
+        assert len(out[0]["line_boxes"]) == 3
+
+    @pytest.mark.parametrize("other", [_line(80, 10, 40, 200, "x"), _line(55, 150, 40, 100, "x"),
+                                       _line(55, 10, 80, 200, "x")])
+    def test_a_column_further_off_or_of_another_size_is_a_text_of_its_own(self, other):
+        assert len(art.group_lines([_line(10, 10, 40, 200, "a"), other])) == 2
+
 
 class TestFindArtCaptions:
     def _fake(self, monkeypatch, lines):
@@ -70,6 +82,16 @@ class TestFindArtCaptions:
         found = art.find_art_captions("p.png", "zh", [{"x": 240, "y": 190, "w": 150, "h": 80}],
                                       image=page)
         assert [c["source_text"] for c in found] == ["保留的字"]
+
+    def test_small_kana_against_a_column_are_its_furigana(self, monkeypatch):
+        column = {"x": 200, "y": 40, "w": 40, "h": 220}
+        kana = "\u307e\u3061\u304c"
+        self._fake(monkeypatch, [(kana, 0.95, (241, 100, 24, 70))])
+        assert art.find_art_captions("p.png", "ja", [column], image=_COLOUR_PAGE.copy()) == []
+        balloon = {**column, "kind_rule": "detector"}
+        assert len(art.find_art_captions("p.png", "ja", [balloon], image=_COLOUR_PAGE.copy())) == 1
+        self._fake(monkeypatch, [(kana, 0.95, (300, 100, 24, 70))])
+        assert len(art.find_art_captions("p.png", "ja", [column], image=_COLOUR_PAGE.copy())) == 1
 
     def test_rapidocr_backend_reads_the_lines_and_paddle_adds_only_site_stamps(self, monkeypatch):
         monkeypatch.setattr(ocr, "paddle_lines", lambda page, lang, scale: [

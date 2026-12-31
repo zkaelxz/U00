@@ -695,6 +695,14 @@ class TestLightLetteringOnATiltedBand:
         assert (gray[corridor] < 60).mean() > 0.6                           # the line stays on the band
         assert 10 < size < 60
 
+    def test_a_column_of_letters_is_no_band_for_english_to_run_along(self, monkeypatch):
+        line = (np.ones((200, 40), bool), 88.0, 20)
+        monkeypatch.setattr(scanlate_inpaint, "_pale_band_line", lambda _gray: line)
+        page, box = np.full((220, 60, 3), 235, np.uint8), {"x": 10, "y": 10, "w": 40, "h": 200}
+        assert scanlate_inpaint.sign_text_line(page, box) is None
+        monkeypatch.setattr(scanlate_inpaint, "_pale_band_line", lambda _gray: (line[0], -30.0, 20))
+        assert scanlate_inpaint.sign_text_line(page, box) is not None
+
     def test_a_dark_panel_beside_paper_is_not_a_band(self):
         side = np.full((200, 300, 3), 235, np.uint8)
         side[:, :140] = (14, 12, 12)

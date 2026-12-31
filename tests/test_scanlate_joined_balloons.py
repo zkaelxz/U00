@@ -7,7 +7,7 @@ cv2 = pytest.importorskip("cv2")
 
 from scanlate import scanlate_koharu
 from scanlate.scanlate_box_merge import merge_fragment_boxes
-from scanlate.scanlate_joined_balloons import split_joined_balloons
+from scanlate.scanlate_joined_balloons import _cut_between_notches, split_joined_balloons
 
 W, H = 400, 300
 ART, PAPER, INK = 120, 252, 20
@@ -247,3 +247,103 @@ def test_koharus_one_balloon_round_a_joined_pair_comes_out_as_two():
     boxes = merge_fragment_boxes(scanlate_koharu.to_detector_boxes(found, W, H), page)
     assert len(boxes) == 1
     _each_has_its_own(split_joined_balloons(boxes, page), UPPER, LOWER)
+
+
+def _written(shape, *texts):
+    page = _page(shape)
+    for text in texts:
+        _write(page, text)
+    return page
+
+
+def _slanted_pair(mask):
+    """Two slanted sheets, corner to corner."""
+    cv2.fillPoly(mask, [np.array([[142, 55], [228, 22], [265, 178], [230, 205], [192, 200], [145, 140]], np.int32)], 1)
+    cv2.fillPoly(mask, [np.array([[90, 145], [145, 122], [198, 200], [198, 255], [155, 280], [120, 282]], np.int32)], 1)
+
+
+def test_lettering_boxed_tight_in_two_slanted_balloons_is_two_texts():
+    # Upright boxes round slanted lettering: they overlap at a corner and reach past the outline.
+    upper, lower = (165, 32, 90, 135), (92, 128, 105, 148)
+    page = _written(_slanted_pair, (185, 52, 50, 90), (112, 168, 60, 70))
+    page[page == ART] = PAPER
+    parts = split_joined_balloons([_box(lower[0], upper[1] - 8, 172, 265, upper, lower)], page)
+    assert len(parts) == 2
+    first, second = sorted(parts, key=lambda p: p["y"])
+    assert _holds(first, upper) and _holds(second, lower)
+    # What is left of the other's text is the corner both boxes hold.
+    assert first["x"] == upper[0] and first["y"] + first["h"] == upper[1] + upper[3]
+    assert second["x"] + second["w"] == lower[0] + lower[2] and second["y"] == lower[1]
+
+
+def _deep_pair(mask):
+    _ellipse(mask, 275, 105, 70, 75)
+    _ellipse(mask, 165, 190, 80, 75)
+
+
+DEEP_UPPER, DEEP_LOWER = (255, 60, 60, 80), (110, 155, 70, 90)
+
+
+def _round_with_two_tails(mask):
+    cv2.circle(mask, (200, 150), 105, 1, -1)
+    cv2.fillPoly(mask, [np.array([[300, 135], [395, 125], [300, 175]], np.int32)], 1)
+    cv2.fillPoly(mask, [np.array([[190, 250], [215, 298], [212, 250]], np.int32)], 1)
+
+
+def test_a_round_balloon_with_two_tails_stays_whole():
+    texts = (170, 90, 46, 82), (229, 120, 76, 34)
+    box = _box(95, 45, 301, 254, *texts)
+    assert split_joined_balloons([box], _written(_round_with_two_tails, *texts)) == [box]
+
+
+def test_a_pair_stays_whole_when_a_text_would_be_in_both_balloons():
+    def pair(mask):
+        _ellipse(mask, 240, 120, 90, 60)
+        _ellipse(mask, 120, 170, 90, 80)
+
+    # The last one lies in the waist, where either balloon's box holds much of it.
+    texts = (125, 175, 70, 70), (175, 95, 60, 80), (130, 100, 60, 70)
+    box = _box(30, 60, 301, 191, *texts)
+    assert split_joined_balloons([box], _written(pair, *texts)) == [box]
+
+
+@pytest.mark.parametrize("oval, drawn_over, texts", [
+    ((120, 120), ((305, 210, 20), (305, 95, 10), (290, 230, 30)), ((280, 125, 30, 30), (175, 145, 50, 70))),
+    ((90, 110), ((230, 45, -15), (185, 40, 40), (115, 180, 30), (130, 215, 25)),
+     ((130, 100, 30, 30), (150, 140, 40, 30))),
+    ((90, 110), ((120, 200, 30), (275, 205, 15), (285, 120, 25), (255, 235, 35)),
+     ((190, 85, 60, 70), (180, 160, 50, 40))),
+    ((110, 110), ((125, 230, 35), (160, 50, 40), (250, 55, 10), (215, 40, 20)),
+     ((165, 105, 50, 90), (120, 145, 40, 50))),
+    ((120, 80), ((220, 70, 25), (150, 220, 25)), ((165, 105, 30, 90), (225, 145, 60, 60))),
+], ids=["shallow notch", "bump of its own", "three alike", "far apart", "through a text"])
+def test_one_balloon_with_art_over_its_edge_stays_whole(oval, drawn_over, texts):
+    """`drawn_over`: circles bitten out of the balloon; a negative radius is a bump on it."""
+    def shape(mask):
+        _ellipse(mask, 200, 150, *oval)
+        for x, y, r in drawn_over:
+            cv2.circle(mask, (x, y), abs(r), int(r < 0), -1)
+
+    inside = np.zeros((H, W), np.uint8)
+    shape(inside)
+    box = _box(*cv2.boundingRect(inside), *texts)
+    assert split_joined_balloons([box], _written(shape, *texts)) == [box]
+
+
+def _notch_cut(shape, *texts):
+    mask = np.zeros((H, W), np.uint8)
+    shape(mask)
+    return _cut_between_notches(mask > 0, [(x, y, x + w, y + h) for x, y, w, h in texts])
+
+
+def test_the_cut_runs_from_the_notch_on_one_side_to_the_notch_on_the_other():
+    pieces = _notch_cut(_deep_pair, DEEP_UPPER, DEEP_LOWER)
+    assert sorted(members for _lobe, members in pieces) == [[0], [1]]
+    for lobe, (member,) in pieces:
+        x, y, w, h = (DEEP_UPPER, DEEP_LOWER)[member]
+        assert lobe[y:y + h, x:x + w].all()
+    assert not (pieces[0][0] & pieces[1][0]).any()
+
+
+def test_a_text_that_shrinks_to_nothing_in_the_small_copy_does_not_stop_the_cut():
+    assert len(_notch_cut(_deep_pair, DEEP_UPPER, DEEP_LOWER, (150, 200, 0, 20))) == 2

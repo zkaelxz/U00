@@ -8,6 +8,8 @@ lightning and highlights); painting it out needs the LaMa-manga model, because
 plain OpenCV inpainting leaves ghosts of the letters on busy art.
 """
 
+import re
+
 import numpy as np
 
 from scanlate.scanlate_inpaint import background_is_dark
@@ -64,6 +66,11 @@ _EDGE_PX = 24
 # Fewer than this many letters or characters is a speck the detector read as a
 # glyph ("0", "4", one stray kanji), never a caption worth painting over.
 _MIN_CAPTION_CHARS = 3
+_KANA = re.compile("[\u3041-\u30ff]+")
+_FURIGANA_WIDTH = 0.7           # of its column's width; it is printed at half the size
+_FURIGANA_GAP = 0.25            # of its column's width
+_COLUMN_GAP_SHARE = 0.3         # of a column's width, between two columns of one sign
+_COLUMN_BESIDE_SHARE = 0.8      # of the shorter column's height
 # A glyph this tall is a title character, not a speck, however few there are (one 呪 on a cover).
 _BIG_GLYPH_PX = 4 * _MIN_LINE_HEIGHT
 # One read character is taken from the art on surer reading only: a big shape of the art misread
@@ -86,11 +93,36 @@ def _overlap(a: dict, b: dict) -> float:
     return ox * oy / float(a["w"] * a["h"])
 
 
+def _stands_beside(line: dict, near: dict) -> bool:
+    """Whether the column `line` stands all but against the left side of the column `near`, as wide and as high."""
+    shared = min(line["y"] + line["h"], near["y"] + near["h"]) - max(line["y"], near["y"])
+    return all(l["h"] > 1.4 * l["w"] for l in (line, near)) and 0.7 < line["w"] / near["w"] < 1.4 \
+        and near["x"] - (line["x"] + line["w"]) < _COLUMN_GAP_SHARE * min(line["w"], near["w"]) \
+        and shared >= _COLUMN_BESIDE_SHARE * min(line["h"], near["h"])
+
+
+def _joined_columns(lines: list) -> list:
+    """`lines` with the vertical columns of one sign, side by side and all but touching, as one line read from the
+    right: their English was set twice in the same place, one over the other."""
+    out: list = []
+    for line in sorted(lines, key=lambda l: -l["x"]):
+        last = out[-1] if out else {}
+        if not last or not _stands_beside(line, last.get("columns", [last])[-1]):
+            out.append(line)
+            continue
+        x0, y0 = line["x"], min(line["y"], last["y"])
+        x1, y1 = (max(l[at] + l[size] for l in (line, last)) for at, size in (("x", "w"), ("y", "h")))
+        conf = [l["conf"] for l in (line, last) if "conf" in l]
+        out[-1] = {"x": x0, "y": y0, "w": x1 - x0, "h": y1 - y0, "text": last["text"] + line["text"],
+                   "columns": [*last.get("columns", [last]), line], **({"conf": min(conf)} if conf else {})}
+    return out
+
+
 def group_lines(lines: list) -> list:
     """Joins text lines that belong to one caption (stacked closely, of one size,
-    sharing horizontal extent, not vertical columns) into one box with the
+    sharing horizontal extent, or the columns of one sign) into one box with the
     lines' texts in reading order. lines: [{"x","y","w","h","text"}, ...]."""
-    ordered = sorted(lines, key=lambda l: (l["y"], l["x"]))
+    ordered = sorted(_joined_columns(lines), key=lambda l: (l["y"], l["x"]))
     groups = []
     for line in ordered:
         for g in groups:
@@ -98,7 +130,7 @@ def group_lines(lines: list) -> list:
             gap = line["y"] - (last["y"] + last["h"])
             overlap_x = min(line["x"] + line["w"], g["x"] + g["w"]) - max(line["x"], g["x"])
             same_size = 0.7 < line["h"] / float(last["h"]) < 1.4
-            horizontal = line["w"] >= line["h"] and last["w"] >= last["h"]
+            horizontal = all(l["w"] >= l["h"] and "columns" not in l for l in (line, last))
             if (same_size and horizontal and gap < 0.8 * max(line["h"], last["h"])
                     and overlap_x > 0.3 * min(line["w"], g["w"])):
                 g["lines"].append(line)
@@ -112,7 +144,8 @@ def group_lines(lines: list) -> list:
                            "lines": [line]})
     return [{"x": g["x"], "y": g["y"], "w": g["w"], "h": g["h"],
              "source_text": "".join(l["text"] for l in g["lines"]),
-             "line_boxes": [{k: l[k] for k in ("x", "y", "w", "h")} for l in g["lines"]],
+             "line_boxes": [{k: l[k] for k in ("x", "y", "w", "h")} for g_line in g["lines"]
+                            for l in g_line.get("columns", [g_line])],
              # The weakest line decides: one misread line makes the caption worth a second look.
              "ocr_confidence": min((l["conf"] for l in g["lines"] if "conf" in l), default=None)}
             for g in groups]
@@ -221,6 +254,17 @@ def _lines_of_page(read_lines, page, lang: str, backend: str | None, find_stamps
     return kept
 
 
+def _is_furigana(text: str, box: dict, columns: list) -> bool:
+    """Whether `box` is the small kana that spell the kanji of the column they stand against, one of `columns`.
+    A tight box round the column leaves them out, and "wrong" was set over the sentence that says it. The box of a
+    balloon is wider than its letters, and what stands beside it is a sound word."""
+    return bool(_KANA.fullmatch(text)) and any(
+        c.get("kind_rule") != "detector" and c["h"] > 1.4 * c["w"] and box["w"] <= _FURIGANA_WIDTH * c["w"]
+        and box["y"] >= c["y"] - box["w"]
+        and box["y"] + box["h"] <= c["y"] + c["h"] + box["w"]
+        and -0.5 * box["w"] <= box["x"] - (c["x"] + c["w"]) <= _FURIGANA_GAP * c["w"] for c in columns)
+
+
 def find_art_captions(image_path: str, lang: str, existing_boxes: list, image=None,
                       backend: str | None = None, find_stamps: bool = True) -> list:
     """Caption boxes on the artwork that no existing region covers, as
@@ -238,7 +282,7 @@ def find_art_captions(image_path: str, lang: str, existing_boxes: list, image=No
         if conf < _MIN_CONFIDENCE or not text.strip() or small:
             continue
         box = {"x": x, "y": y, "w": bw, "h": bh}
-        if any(_overlap(box, e) > 0.5 for e in existing_boxes):
+        if any(_overlap(box, e) > 0.5 for e in existing_boxes) or _is_furigana(text.strip(), box, existing_boxes):
             continue
         lines.append({**box, "text": text.strip(), "conf": conf})
     return [g for g in group_lines(lines)
@@ -605,11 +649,13 @@ def paint_out_captions(page, boxes: list, backend: str = "auto", text_mask=None)
     Hi-SAM lettering mask, which tells a drawing beside the caption from its letters."""
     import cv2
     from scanlate.scanlate_inpaint import _resolve_inpaint_backend
-    from scanlate.scanlate_text_mask import caption_letters, fill_flat_ground_round, without_art
+    from scanlate.scanlate_text_mask import caption_letters, erase_plain_letters, fill_flat_ground_round, without_art
     model_usable = _resolve_inpaint_backend(backend) == "ml"
     all_by_model = model_usable
     panels = [f for f in (_light_frame_round(page, box) for box in boxes) if f is not None]
     for box in boxes:
+        if text_mask is not None and not _ground_is_dark(page, box) and erase_plain_letters(page, box, text_mask):
+            continue
         mask = caption_mask(page, box, for_erase=True)
         if text_mask is not None:
             mask = caption_letters(text_mask, mask, box, decoration_blocks(page, box))

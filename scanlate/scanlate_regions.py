@@ -345,6 +345,12 @@ def flag_credits_and_titles(regions: list, page_width: int) -> int:
     return changed
 
 
+def _shared_area(one: dict, other: dict) -> int:
+    across = min(one["x"] + one["w"], other["x"] + other["w"]) - max(one["x"], other["x"])
+    down = min(one["y"] + one["h"], other["y"] + other["h"]) - max(one["y"], other["y"])
+    return max(0, across) * max(0, down)
+
+
 def flag_margin_blurbs(regions: list, gray: np.ndarray) -> int:
     """Leaves as drawn what a Japanese magazine prints round its panels: blurbs, series names and sale dates
     down the outer margin and its own name along the top. Each is a long box with a strip of clean paper and
@@ -366,6 +372,13 @@ def flag_margin_blurbs(regions: list, gray: np.ndarray) -> int:
             continue
         if (_is_margin_print(clean, x, y, w, h) or _is_margin_print(clean[:, ::-1], width - x - w, y, w, h)
                 or not _reads_as_prose(region) and _is_header_print(clean, x, y, w, h)):
+            region["skip"] = True
+            changed += 1
+    # The text reader finds a word of a header once more by itself, and English on it alone covered the header.
+    captions = [r for r in regions if r.get("kind") == "caption"]
+    for region in captions:
+        if not region.get("skip") and any(_shared_area(region, other) > region["w"] * region["h"] / 2
+                                          for other in captions if other.get("skip")):
             region["skip"] = True
             changed += 1
     return changed

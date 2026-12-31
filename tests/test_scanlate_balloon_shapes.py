@@ -197,6 +197,33 @@ def test_a_short_last_column_of_one_vertical_balloon_is_joined_to_the_full_ones(
     assert len(scanlate_box_merge.merge_fragment_boxes(boxes, img)) == 1
 
 
+def _word_beside_a_caption(balloon=True):
+    img = np.full((400, 300), 120, np.uint8)
+    if balloon:
+        cv2.ellipse(img, (115, 100), (34, 50), 0, 0, 360, 255, -1)
+        cv2.ellipse(img, (115, 100), (34, 50), 0, 0, 360, 0, 2)
+    for y in range(75, 125, 12):
+        img[y:y + 6, 106:124] = 0
+    boxes = [{"x": 95, "y": 65, "w": 40, "h": 70, "label": "text_free"},
+             {"x": 152, "y": 50, "w": 36, "h": 280, "label": "text_free"}]
+    return boxes, img
+
+
+def test_a_word_in_a_small_balloon_beside_a_long_caption_keeps_its_own_balloon():
+    from scanlate import scanlate_box_merge
+    boxes, img = _word_beside_a_caption()
+    merged = sorted(scanlate_box_merge.merge_fragment_boxes(boxes, img), key=lambda b: b["x"])
+    assert [b["label"] for b in merged] == ["bubble", "text_free"]
+    assert merged[0]["y"] < 60 and merged[0]["y"] + merged[0]["h"] > 140
+    assert merged[1] == boxes[1]
+
+
+def test_a_loose_word_beside_a_caption_with_no_balloon_round_it_is_still_a_part_of_it():
+    from scanlate import scanlate_box_merge
+    boxes, img = _word_beside_a_caption(balloon=False)
+    assert all(b["label"] == "text_free" for b in scanlate_box_merge.merge_fragment_boxes(boxes, img))
+
+
 def _text_middle(shapes, text, size=28, **extra):
     """Middle row of the ink of `text`, set in a 300 px high balloon made of `shapes` (cv2 calls on a mask)."""
     from PIL import Image

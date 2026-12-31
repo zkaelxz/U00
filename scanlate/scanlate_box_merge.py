@@ -279,6 +279,46 @@ def _in_line(a: dict, b: dict) -> bool:
     return short > 0 and shared_y >= share_limit * short and gap_x <= gap_limit * short
 
 
+def _beside_captions(boxes: list, gray) -> list:
+    """`boxes` with the lettering that stands in a small balloon beside a longer caption as that balloon: the model
+    found no balloon there, so the two were joined, read as one text and set in the middle of the picture."""
+    out = list(boxes)
+    loose = [b for b in boxes if b.get("label") == _LOOSE_TEXT_LABEL]
+    for i, short in enumerate(boxes):
+        captions = [b for b in loose if short in loose and _in_line(short, b)
+                    and max(b["w"], b["h"]) >= scanlate_tuning.OWN_BALLOON_LENGTH_RATIO * max(short["w"], short["h"])]
+        balloon = _paper_round(gray, short) if captions else None
+        if balloon and not all(_contained_share(balloon, b) for b in captions):
+            out[i] = {**short, **balloon, "label": _BALLOON_LABEL}
+    return out
+
+
+def _paper_round(gray, box: dict) -> dict | None:
+    """The box of the round patch of paper that `box` stands on, when it ends close by."""
+    import cv2
+
+    pad = int(scanlate_tuning.OWN_BALLOON_REACH * min(box["w"], box["h"]))
+    x0, y0 = max(0, box["x"] - pad), max(0, box["y"] - pad)
+    crop = gray[y0:box["y"] + box["h"] + pad, x0:box["x"] + box["w"] + pad]
+    count, patches, stats, _ = cv2.connectedComponentsWithStats(
+        (crop >= scanlate_tuning.CLASSIFY_LIGHT_LEVEL).astype(np.uint8), connectivity=4)
+    within = patches[box["y"] - y0:box["y"] - y0 + box["h"], box["x"] - x0:box["x"] - x0 + box["w"]]
+    sizes = np.bincount(within.ravel(), minlength=count)[1:]
+    if not sizes.any():
+        return None
+    paper = 1 + int(sizes.argmax())
+    x, y, w, h = (int(v) for v in stats[paper][:4])
+    if x == 0 or y == 0 or x + w == crop.shape[1] or y + h == crop.shape[0]:
+        return None
+    outlines, _ = cv2.findContours((patches == paper).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    outline = max(outlines, key=cv2.contourArea)
+    area = cv2.contourArea(outline)
+    if area < scanlate_tuning.OWN_BALLOON_MIN_SHARE * box["w"] * box["h"] \
+            or area < scanlate_tuning.OWN_BALLOON_ROUNDNESS * cv2.contourArea(cv2.convexHull(outline)):
+        return None
+    return {"x": x0 + x, "y": y0 + y, "w": w, "h": h}
+
+
 def _ruled_line_between(gray, a: dict, b: dict) -> bool:
     """Whether a straight line darker than the paper runs right across the area the two boxes
     cover, between their centres: the rule between two cells of a form. A letter's stroke is
@@ -349,6 +389,7 @@ def merge_fragment_boxes(boxes: list, gray=None) -> list:
     OCR'd, translated and lettered over the others. The merged box keeps the
     best-ranked fragment's other fields. `gray`: the page in grayscale, which
     lets the columns of one vertical balloon be joined (_columns_of_one_balloon)."""
+    boxes = boxes if gray is None else _beside_captions(boxes, gray)
     n = len(boxes)
     parent = list(range(n))
 

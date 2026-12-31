@@ -40,9 +40,11 @@ from scanlate.scanlate_inpaint import (
     _lettering_mask,
 )
 from scanlate.scanlate_lama import lama_ml_weights_cached
-from scanlate.scanlate_regions import SHAPE_FITTED_KINDS, kana_effect_letters, region_excluded_from_auto
+from scanlate.scanlate_regions import (
+    _FOUND_BALLOON_RULES, SHAPE_FITTED_KINDS, kana_effect_letters, region_excluded_from_auto,
+)
 from scanlate.scanlate_text_layout import (
-    _dark_under, _ink_share, _layout_balloon_text, _layout_in_mask, _symmetrised, as_large_as_speech,
+    _dark_under, _layout_in_mask, _symmetrised,
     render_text_in_box,
 )
 from scanlate.scanlate_watermark import erase_stamp, is_site_mark_region
@@ -172,8 +174,8 @@ def sign_fitted_size(page, box: dict, text: str, custom_fonts: dict | None = Non
     return laid_out[0].size if laid_out else scanlate_tuning.TYPESET_SMALLEST_PX - 1
 
 
-# A balloon's box this small per character cannot hold the text at the readable size, so only such
-# balloons are measured: finding a balloon's shape costs more than the check is worth for the rest.
+# A page is measured only when a balloon's box is this small per character: roomier ones hold their text, and
+# lettering the page in memory costs more than the check is worth for them.
 _CRAMPED_PX_PER_CHAR = 260
 
 
@@ -202,52 +204,42 @@ def _speech_face(b: dict) -> dict:
     return {"font_category": "bold"} if b.get("kind_rule") == "wordy_sfx" and b.get("font_category") == "handwritten" else {}
 
 
-def _runs_out_of_box(box: dict, text: str, custom_fonts: dict | None, rect_layout: bool) -> bool:
-    """Whether text without an outline to fit sticks out of its box even at the smallest size."""
-    drawn: dict[str, Any] = {}
-    render_text_in_box(Image.new("L", (1, 1)), box, text, font_size=scanlate_tuning.TYPESET_SMALLEST_PX, fill=0,
-                       font_category=box.get("font_category") or "regular", custom_fonts=custom_fonts,
-                       rect_layout=rect_layout, report=drawn, balance=False)
-    lines = drawn.get("lines") or []
-    return any(n["x"] < box["x"] or n["x"] + n["w"] > box["x"] + box["w"]
-               or n["y"] < box["y"] or n["y"] + n["h"] > box["y"] + box["h"] for n in lines)
+def balloons_that_overflow(image_path: str, bubbles: list, custom_fonts: dict | None = None,
+                           rect_layout: bool = False) -> set:
+    """The places in `bubbles` of the speech whose English would run out of its balloon, or fit it only under the
+    smallest size, set in full. It is lettered in memory the way process_page does it, so a line that narrower
+    letters or the blank paper round it make room for is not named."""
+    if not any((b.get("kind") or "bubble") in SHAPE_FITTED_KINDS
+               and b["w"] * b["h"] < _CRAMPED_PX_PER_CHAR * len(b.get("translated_text") or "") for b in bubbles):
+        return set()
+    page = decode_page(image_path)
+    found = _read_lettering(image_path, page, [{**b, "id": i} for i, b in enumerate(bubbles)], False, None)
+    # The erase is the slow part, so a flat box stands in for it: paper with the original's letters still on it is
+    # no blank paper to letter on. What it can't show is a drawing inside a balloon, which the English keeps off.
+    page = page.copy()
+    for b in found.balloons:
+        if (b.get("kind") or "bubble") in SHAPE_FITTED_KINDS:
+            box = page[b["y"]:b["y"] + b["h"], b["x"]:b["x"] + b["w"]]
+            if box.size:
+                box[:] = np.median(box.reshape(-1, 3), axis=0)
+    lettered: list = []
+    drawn = Image.fromarray(np.ascontiguousarray(page[:, :, ::-1]))
+    _letter_page(drawn, image_path, found, None, custom_fonts, rect_layout, _PLAIN, plan_only=True, lettered=lettered)
+    level, spilled, _ = _lettering_problems(lettered, page, drawn)
+    # Text without a balloon of its own has no outline to cross, and the flat box makes its shape a guess.
+    over = [level[i] for i in spilled if level[i]["region"].get("kind_rule") in _FOUND_BALLOON_RULES]
+    over += [item for item in lettered if _overflows(item["box"], item["report"])]
+    return {item["region"]["id"] for item in over if (item["region"].get("kind") or "bubble") in SHAPE_FITTED_KINDS}
 
 
-def balloon_fitted_size(image_path: str, gray, box: dict, text: str, custom_fonts: dict | None = None,
-                        rect_layout: bool = False) -> int | None:
-    """The font size `text` would be set at inside the balloon's own outline, or None when the
-    balloon is roomy enough not to need measuring, or has no outline and holds the text. It lays the text out
-    the way _letter_balloons does, so a line too long for its balloon is seen before it is
-    typeset; one that fits at none is one below the smallest size."""
-    if (box["w"] * box["h"] >= _CRAMPED_PX_PER_CHAR * len(text)
-            or (box.get("kind") or "bubble") not in SHAPE_FITTED_KINDS):
-        return None
-    mask = _layout_mask(image_path, with_kind_rule(box), gray)
-    if mask is None:
-        runs_out = _runs_out_of_box(box, text, custom_fonts, rect_layout)
-        return scanlate_tuning.TYPESET_SMALLEST_PX - 1 if runs_out else None
-    category = box.get("font_category") or "regular"
-    font = _find_font(None, category=category, custom_fonts=custom_fonts)
-    style = as_large_as_speech(_PLAIN, box, text, font, None, category, custom_fonts)
-    # Only whether the readable size is reached matters, so a tall box's large start size is not searched from.
-    start = max(scanlate_tuning.TYPESET_COMFORT_PX,
-                min(box.get("font_size", 18), scanlate_tuning.TYPESET_PROBE_START_PX))
-    draw = ImageDraw.Draw(Image.new("L", (1, 1)))
-    laid_out = _layout_balloon_text(
-        draw, text.translate(_CJK_PUNCTUATION), mask, style.scaled(start),
-        lambda size: ImageFont.truetype(font, size) if font else ImageFont.load_default(size),
-        rect_layout, style, _dark_under(gray, box, mask.shape))
-    if not laid_out:
-        return scanlate_tuning.TYPESET_SMALLEST_PX - 1
-    comfort = scanlate_tuning.TYPESET_COMFORT_PX
-    share = _ink_share(draw, laid_out, mask, style)
-    fitted = style.unscaled(laid_out[0].size)
-    if fitted <= comfort and share > scanlate_tuning.TYPESET_MAX_FILL:
-        # Still crowded at the smallest comfortable size: report the size whose square-law room matches the
-        # cap, so the shortening asks for exactly the share of the text that sits well.
-        return max(scanlate_tuning.TYPESET_SMALLEST_PX - 1,
-                   int(comfort * (scanlate_tuning.TYPESET_MAX_FILL / share) ** 0.5))
-    return fitted
+def _overflows(box: dict, report: dict) -> bool:
+    if report.get("size", scanlate_tuning.TYPESET_SMALLEST_PX) < scanlate_tuning.TYPESET_SMALLEST_PX:
+        return True
+    over = scanlate_tuning.TYPESET_OVERFLOW_PX
+    # Turned lettering is reported level, so its lines are not where they are drawn.
+    return abs(float(report.get("angle") or 0.0)) < 0.5 and any(
+        max(box["x"] - n["x"], n["x"] + n["w"] - box["x"] - box["w"],
+            box["y"] - n["y"], n["y"] + n["h"] - box["y"] - box["h"]) > over for n in report.get("lines") or [])
 
 
 def _caption_styles(page, captions: list) -> list:
@@ -333,20 +325,31 @@ def _placed_text(bubbles: list) -> tuple:
             [b for b in in_auto_pass if not (b.get("translated_text") or "").strip()])
 
 
+_LINE_MARKS = "ー—―-~〜…・."  # what the reader makes of a drawn line
+
+
+def _is_a_line_of_the_drawing(b: dict, text_mask) -> bool:
+    """Whether `b` is only a guessed balloon where the reader found a dash and `text_mask` no lettering: a finger
+    or a sleeve, which a white block with "..." on it covered."""
+    text = (b.get("source_text") or "").strip()
+    return scanlate_room.is_guessed_outline(b) and not b.get("locked") and text != "" and not text.strip(_LINE_MARKS) \
+        and not scanlate_text_mask.holds_lettering(text_mask, b)
+
+
 def _read_lettering(image_path: str, page, bubbles: list, match_color: bool, erase_marks: list | None,
                     text_mask=None) -> _Lettering:
     censored = scanlate_censor.Protected(page, bubbles, erase_marks)
     to_render = [with_kind_rule(b) for b in _placed_text(bubbles)[0] if not censored.covers(b)]
     if text_mask is not None:
         to_render = [b.get("kind") == "caption" and scanlate_art_text.headline_on_bar(page, b, text_mask) or b
-                     for b in to_render]
+                     for b in to_render if not _is_a_line_of_the_drawing(b, text_mask)]
     # Shape masks follow the original lettering, so they are taken before
     # any bubble is erased.
     gray = (page_gray(image_path, page) if any(
         (b.get("kind") or "bubble") in (*SHAPE_FITTED_KINDS, "sign") for b in to_render) else None)
     if text_mask is not None:
         to_render = [b if (b.get("kind") or "bubble") not in SHAPE_FITTED_KINDS else
-                     scanlate_text_mask.at_its_letters(text_mask, b, bubble_erase_mask(image_path, b, image=gray))
+                     scanlate_text_mask.at_its_letters(page, text_mask, b, bubble_erase_mask(image_path, b, image=gray))
                      for b in to_render]
     # Lettering on the artwork is painted out and re-lettered in its own
     # style (scanlate_art_text); bubbles keep the balloon path below.
@@ -503,18 +506,24 @@ def region_name(b: dict) -> str:
     return f"Region {order + 1}" if isinstance(order, int) and not isinstance(order, bool) else "A region"
 
 
-def _note_lettering_problems(notes: list | None, lettered: list, bubbles: list, erased, pil_img) -> None:
-    """Notes each balloon whose English runs out of the balloon or into another balloon's English, by the
-    number the page view draws on its box. `erased`: the page (BGR) after the erase, before any lettering.
-    Turned lettering is left out: its lines are reported level, so their rectangles are not where it is."""
-    if notes is None or not lettered:
-        return
+def _lettering_problems(lettered: list, erased, pil_img) -> tuple:
+    """(level, spilled, collided): the balloons that can be checked, and what scanlate_checks.lettering_problems
+    finds among them. `erased`: the page (BGR) after the erase, before any lettering. Turned lettering is left
+    out: its lines are reported level, so their rectangles are not where it is."""
     import cv2
 
     level: list[dict] = [dict(item, lines=item["report"].get("lines") or []) for item in lettered
-             if abs(float(item["report"].get("angle") or 0.0)) < 0.5]
-    spilled, collided = scanlate_checks.lettering_problems(
+                         if abs(float(item["report"].get("angle") or 0.0)) < 0.5]
+    return level, *scanlate_checks.lettering_problems(
         cv2.cvtColor(np.ascontiguousarray(erased), cv2.COLOR_BGR2GRAY), np.asarray(pil_img.convert("L")), level)
+
+
+def _note_lettering_problems(notes: list | None, lettered: list, bubbles: list, erased, pil_img) -> None:
+    """Notes each balloon whose English runs out of the balloon or into another balloon's English, by the
+    number the page view draws on its box. `erased` as in _lettering_problems."""
+    if notes is None or not lettered:
+        return
+    level, spilled, collided = _lettering_problems(lettered, erased, pil_img)
     numbers = {b.get("id"): i + 1 for i, b in enumerate(bubbles) if b.get("id") is not None}
 
     def number(i: int):
@@ -879,7 +888,7 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
             def draw_here(*args, **kwargs):
                 draw(*args, report=report, **kwargs)
             # Judged on the area the lettering sits in: a ribbon's rim and the paper round it are not its ground.
-            if style.halo and _floats(b, m) and scanlate_halo.over_art(
+            if style.halo and _floats(b, m, pil_img) and scanlate_halo.over_art(
                     pil_img, _lettering_box(gray, b) if b.get("kind") == "sfx" else b):
                 if plan_only:
                     draw_here(pil_img, b, m, size, ink, outlined=True)
@@ -949,9 +958,16 @@ def _roomier(page, fit: tuple, others: list, start: int, lines, style: TypesetSt
     return fit
 
 
-def _floats(b: dict, mask) -> bool:
-    """True when no balloon was traced round `b`. A sign or a sound effect beside a censored patch has a mask too."""
-    return mask is None or (b.get("kind") or "bubble") not in SHAPE_FITTED_KINDS
+def _floats(b: dict, mask, page) -> bool:
+    """True when no balloon was traced round `b`. A sign or a sound effect beside a censored patch has a mask too,
+    and so has loose text on windows or a jacket, where the light patches of the art pass for a balloon."""
+    if mask is None or (b.get("kind") or "bubble") not in SHAPE_FITTED_KINDS:
+        return True
+    if b.get("kind_rule") in _FOUND_BALLOON_RULES and not b.get("no_balloon"):
+        return False
+    x, y = max(0, b["x"]), max(0, b["y"])
+    ground = np.asarray(page.crop((x, y, x + mask.shape[1], y + mask.shape[0])).convert("L"), float)[mask]
+    return ground.size > 0 and float(ground.std()) >= scanlate_tuning.HALO_FILL_MAX_TEXTURE
 
 
 def _splits(lines) -> int:
@@ -972,7 +988,7 @@ def _letter_turned_or_effected(pil_img, gray, b, m, size, ink, angle, line, repo
     # fills inside it. A sign set along its own band (`line`) has plain ground.
     box_style = style.for_box(b)
     outlined = (effects or not line or b.get("tilt") is not None) and b.get("outline") != "off" and not box_style.stroke
-    if outlined and style.halo and _floats(b, m) \
+    if outlined and style.halo and _floats(b, m, pil_img) \
             and scanlate_halo.over_art(pil_img, _lettering_box(gray, b) if b.get("kind") == "sfx" else b):
         box_style = box_style.outlined()
     turned = bool(angle or line)
@@ -1079,16 +1095,31 @@ def _draw_with_rim_glow(pil_img, b: dict, shape_mask, size: int, draw, ink, rim)
     draw(pil_img, b, shape_mask, size, ink)
 
 
+_SURE_TEXT_LETTERS = 3  # one or two are what the reader makes of a shape in the art
+
+
+def _reads_as_text(b: dict, text_mask) -> bool:
+    letters = sum(c.isalnum() and c not in _LINE_MARKS for c in b.get("source_text") or "")
+    return text_mask is not None and letters >= _SURE_TEXT_LETTERS \
+        and scanlate_text_mask.found_an_effect(text_mask, b, letters)
+
+
+def _fills_its_box(gray, b: dict, text_mask) -> bool:
+    """Whether the sign `b` is a text drawn over the art in a box so tight that its pixels pass for art."""
+    return gray is not None and is_art_mistaken_for_sign(gray, b) and _reads_as_text(b, text_mask)
+
+
 def _split_art_signs(page, regions: list, text_mask=None):
     """(regions to erase and letter, regions that are art mistaken for signs). The art is
     not erased: its translation is set beside it, as a sound effect's is. A guessed sign that
     neither the text reader nor `text_mask` (the page's Hi-SAM lettering mask) finds a letter in is art
-    too. One of them is not enough: both miss real lettering at times."""
+    too. One of them is not enough: both miss real lettering at times. Where both find a whole text, a box
+    drawn tight round its thick letters is no art."""
     if not any(b.get("kind") == "sign" for b in regions):
         return regions, []
     import cv2
     gray = cv2.cvtColor(page, cv2.COLOR_BGR2GRAY)
-    art = [b for b in regions if is_art_mistaken_for_sign(gray, b) or (
+    art = [b for b in regions if (is_art_mistaken_for_sign(gray, b) and not _reads_as_text(b, text_mask)) or (
         text_mask is not None and b.get("kind") == "sign"
         and 0.0 < float(b.get("kind_confidence") or 0.0) <= scanlate_tuning.ART_SIGN_MAX_CONFIDENCE
         and not any(c.isalnum() for c in b.get("source_text") or "")
@@ -1303,6 +1334,13 @@ def _erase_from_tinted(ground, area, kept, tone: float) -> bool:
     return True
 
 
+def _misses_the_kana(page, b: dict, text_mask) -> bool:
+    """Whether `b` is a sound word on light ground that `text_mask` has only specks of: brush strokes the model
+    does not know as letters. Erased by the mask, the English was printed over most of the word."""
+    return b.get("kind_rule") == "light" and not b.get("no_balloon") \
+        and kana_effect_letters(dict(b, kind="sfx")) > 0 and scanlate_text_mask.only_specks(page, text_mask, b)
+
+
 def erase_lettering(image_path: str, b: dict, page, gray, grow: float = 1.0, text_mask=None) -> None:
     """Erases region `b`'s original lettering from `page` (BGR, in place). A
     speech or thought balloon is erased only inside its outline, so the
@@ -1317,19 +1355,20 @@ def erase_lettering(image_path: str, b: dict, page, gray, grow: float = 1.0, tex
     if gray is not None and (b.get("kind") or "bubble") in SHAPE_FITTED_KINDS:
         if _flat_erase_dark_balloon(page, gray, b):
             return
-        inside = bubble_erase_mask(image_path, b, image=gray)
-    if text_mask is not None and b.get("kind") not in ("sign", "sfx") and \
+        inside = None if b.get("no_balloon") else bubble_erase_mask(image_path, b, image=gray)
+    if text_mask is not None and b.get("kind") not in ("sign", "sfx") and not _misses_the_kana(page, b, text_mask) and \
             scanlate_text_mask.erase_region(page, b, text_mask, inside):
         scanlate_mopup.clean(page, b, before, inside)
         return
     if text_mask is not None and b.get("kind") in ("sign", "sfx") and \
             scanlate_text_mask.clear_on_flat_ground(page, text_mask, b):
         return
-    # A sign's or sound effect's box is painted whole below, which fits lettering that fills it. In a
+    # A sign's or sound effect's box is painted whole below, which fits lettering that fills it, but not thick
+    # letters in a box so tight that no ground is left to tell them by. In a
     # loose box (a cover title with a figure beside it) that would paint out the art too, and kana drawn on the
     # picture (a sound effect over someone's hair) has art between its letters.
     if text_mask is not None and b.get("kind") in ("sign", "sfx") and \
-            (scanlate_text_mask.lettering_beside_a_drawing(page, text_mask, b)
+            (scanlate_text_mask.lettering_beside_a_drawing(page, text_mask, b) or _fills_its_box(gray, b, text_mask)
              or (kana := kana_effect_letters(b)) and scanlate_text_mask.found_an_effect(text_mask, b, kana)) and \
             scanlate_text_mask.erase_region(page, b, text_mask):
         return

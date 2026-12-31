@@ -194,3 +194,15 @@ def test_a_sound_effect_on_art_beside_a_censored_patch_keeps_its_outline():
     beside_a_patch = SimpleNamespace(room=room, boxes=[], clear_box=lambda b: b)
     pale = lambda page: (page.min(axis=2) > 245).sum()
     assert pale(lettered(beside_a_patch)) > 0.7 * pale(lettered(None))
+
+
+def test_loose_text_on_windows_gets_an_outline_though_their_light_patches_pass_for_a_balloon():
+    windows = np.full((120, 160), 235, np.uint8)
+    for x in range(0, 160, 24):
+        windows[:, x:x + 10] = 20
+    room = np.ones((60, 90), bool)
+    loose = dict(x=30, y=30, w=90, h=60, kind="bubble", kind_rule="light")
+    assert scanlate_render._floats(loose, room, Image.fromarray(windows))
+    assert not scanlate_render._floats(loose, room, _page(240))
+    assert not scanlate_render._floats({**loose, "kind_rule": "detector"}, room, Image.fromarray(windows))
+    assert scanlate_render._floats(loose, None, _page(240))
