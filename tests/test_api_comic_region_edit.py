@@ -942,6 +942,25 @@ def test_a_box_can_take_its_own_tilt_and_clear_it(client):
     assert next(g for g in r.json()["regions"] if g["id"] == rid)["tilt"] is None
 
 
+def test_a_typed_size_is_marked_as_the_persons_own_until_it_is_undone(client):
+    did, pid, (rid, other) = _page()
+    r = client.patch(_url(did, pid, rid), json={"expected_rev": 0, "changes": {"translated_text": "Hi"}})
+    assert r.status_code == 200 and not _row(pid, rid)["size_by_hand"]
+    r = client.patch(_url(did, pid, rid), json={"expected_rev": 1, "changes": {"font_size": 60}})
+    assert r.status_code == 200, r.text
+    assert _row(pid, rid)["font_size"] == 60 and _row(pid, rid)["size_by_hand"]
+    assert not _row(pid, other)["size_by_hand"]
+    assert _undo(client, did, pid, 2).status_code == 200
+    assert not _row(pid, rid)["size_by_hand"]
+
+
+def test_a_kept_box_keeps_its_typed_size_when_the_page_is_saved_again(client):
+    did, pid, (rid, _other) = _page()
+    client.patch(_url(did, pid, rid), json={"expected_rev": 0, "changes": {"font_size": 60, "locked": True}})
+    db.save_bubbles(pid, db.load_bubbles(pid))
+    assert [bool(b["size_by_hand"]) for b in db.load_bubbles(pid)] == [True, False]
+
+
 def test_tilt_refuses_a_turn_past_45_degrees(client):
     did, pid, (rid, _o) = _page()
     for tilt in (46, -90):

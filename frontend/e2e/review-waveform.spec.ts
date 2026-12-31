@@ -210,8 +210,14 @@ db.update_drama(3, source_video_filename='e2e.mp4')
   await page.route('**/api/metadata/dramas/3/analyze-media', (route) =>
     route.fulfill({ json: { drama_id: 3, duration_seconds: 12, has_video: true, has_audio: true, audio_track_count: 1, sample_rate: 8000, fps: 24 } }),
   )
+  await page.route('**/api/media/dramas/3/shot-changes*', (route) => {
+    const u = new URL(route.request().url())
+    return route.fulfill({ json: { start: Number(u.searchParams.get('start')), end: Number(u.searchParams.get('end')), cuts: [4.4] } })
+  })
   const { ids } = await open(page)
   await page.getByTestId(`line-${ids[1]}`).click()
+  await (await waveformTool(page, 'Find shot changes')).click()
+  await expect(page.getByTestId('wave-cut')).toHaveCount(1)
   await page.getByTestId('wave-frame-timing').click()
   const sheet = page.getByRole('dialog', { name: 'Frame timing' })
   await expect(sheet.getByTestId('frame-clock-end')).toContainText('Out 0:04.000 · frame 96')
@@ -221,6 +227,28 @@ db.update_drama(3, source_video_filename='e2e.mp4')
   await sheet.getByRole('group', { name: 'In' }).getByRole('button', { name: '◀ frame' }).focus()
   await page.keyboard.press('Shift+ArrowRight')
   await expect(sheet.getByTestId('frame-clock-start')).toContainText('frame 82')
+
+  // The list's single keys are off under the dialog: J would move to another line and Z retime this one.
+  await expect.poll(async () => (await lineTimes(page))[1][0]).toBeCloseTo(82 / 24, 2)
+  const before = await lineTimes(page)
+  const writes: string[] = []
+  page.on('request', (r) => { if (r.method() !== 'GET' && r.url().includes('/api/lines/')) writes.push(r.url()) })
+  await page.keyboard.press('z')
+  await page.keyboard.press('j')
+  await page.keyboard.press('e')
+  await expect(page.getByTestId(`line-${ids[1]}`)).toHaveAttribute('aria-current', 'true')
+  await expect(page.getByTestId(`line-${ids[1]}`).locator('textarea')).toHaveCount(0)
+  // "." on the dialog's Close button must not move the playhead behind it either.
+  const close = sheet.getByRole('button', { name: 'Close' })
+  const clock = await page.getByTestId('player-time').innerText()
+  await close.focus()
+  await page.keyboard.press('.')
+  // Nothing to wait for when the keys are off, so give a wrong save or seek time to show.
+  await page.waitForTimeout(500)
+  expect(writes).toEqual([])
+  await expect(page.getByTestId('player-time')).toHaveText(clock)
+  await close.click()
+  expect(await lineTimes(page)).toEqual(before)
 })
 
 test('beside a video, every waveform button fits inside the card at a laptop width', async ({ page }) => {

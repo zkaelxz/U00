@@ -94,3 +94,20 @@ test('both stages still appear with reduced motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await checkStalledStart(page)
 })
+
+// The page's file stays missing while the server is up, so every reload fails the same way.
+test('a permanently missing page file reloads once, then stops and offers Copy', async ({ page }) => {
+  await page.route('**/assets/Settings-*.js', (route) => route.fulfill({ status: 404, body: 'gone' }))
+  await page.goto('/')
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible()
+  let loads = 0
+  page.on('load', () => { loads += 1 })
+  await page.evaluate(() => { window.location.hash = '#/settings' })
+
+  const fallback = page.getByTestId('error-fallback')
+  await expect(fallback.getByRole('button', { name: 'Copy error' })).toBeVisible({ timeout: 15_000 })
+  await expect(page.getByTestId('error-fallback-text')).toContainText('dynamically imported module')
+  // Longer than the fallback's 5 s poll: another reload would show up here.
+  await page.waitForTimeout(7_000)
+  expect(loads).toBe(1)
+})

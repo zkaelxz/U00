@@ -7,15 +7,17 @@ import datetime
 import json
 import os
 import sqlite3
+import time
 
 import pytest
 
 import db
 from core import Line
 from lib import clock
-from lib.errors import ConflictError, ForbiddenError, InvalidInputError
+from lib.errors import ConflictError, ForbiddenError, InvalidInputError, ServiceError
 from services import (drama_restore_service, drama_service, language_pack_service, pc_profile_service, profile_service,
                       quick_video_service as qv, queue_service as q, url_media_service)
+from services import disk_usage_measure
 from services import disk_usage_trash_service as trash
 from services import title_trash_service
 from tests.test_queue_service import jobs  # noqa: F401  (fixture)
@@ -188,7 +190,27 @@ def test_the_download_keeps_a_video_no_taller_than_1080p(monkeypatch):
     monkeypatch.setattr(url_media_service, "start_url_download",
                         lambda drama_id, url, audio_only, *a, **kw: seen.append((a, kw)) or {"job_id": "j"})
     assert qv.start_download({"id": 7}, URL, True) == "j"
-    assert seen == [((), {"max_height": 1080, "use_saved_cookies": True, "principal": None})]
+    assert seen == [((), {"max_height": 1080, "use_saved_cookies": True, "principal": None,
+                             "login_after_bot_check": False})]
+
+
+@pytest.mark.parametrize("lend,signed_in,expected", [(True, True, True), (True, False, False),
+                                                      (False, True, False)])
+def test_the_saved_login_is_lent_only_to_a_signed_in_account_the_item_allows(monkeypatch, lend, signed_in, expected):
+    seen = []
+    monkeypatch.setattr(url_media_service, "start_url_download",
+                        lambda drama_id, url, audio_only, *a, **kw: seen.append(kw) or {"job_id": "j"})
+    principal = {"user_id": 5} if signed_in else None
+    qv.start_download({"id": 7}, URL, False, principal, lend_login=lend)
+    assert seen[0]["login_after_bot_check"] is expected and seen[0]["use_saved_cookies"] is False
+
+
+def test_a_run_remembers_whether_its_download_may_lend_the_login(jobs, started_downloads):
+    pid = _profile()
+    qv.start(None, URL, pid, False, holds_paid=True, at_pc=True)
+    qv.start(None, URL, pid, False, holds_paid=True, at_pc=True, lend_login=False)
+    downloads = [i for i in q._load()["items"] if i["step"] == "download"]
+    assert [i["settings"].get("lend_login") for i in downloads] == [True, False]
 
 
 def test_the_adders_principal_reaches_the_download_so_a_members_limits_apply(monkeypatch):
@@ -471,6 +493,55 @@ def test_a_sweep_that_cannot_remove_the_title_leaves_it_where_it_was(jobs, start
     assert qv._read_runs()
 
 
+@pytest.mark.parametrize("refusal", ["other drive", "link inside", "protected", "too large to check"])
+def test_a_title_that_can_never_go_to_trash_is_deleted_instead(jobs, started_downloads, monkeypatch, refusal):
+    did = _watched()
+    if refusal == "other drive":
+        monkeypatch.setattr(title_trash_service.store, "_same_volume", lambda a, b: False)
+    elif refusal == "link inside":
+        os.symlink(os.path.join(db.drama_dir(did), "source.mp4"), os.path.join(db.drama_dir(did), "link.mp4"))
+    elif refusal == "protected":
+        monkeypatch.setattr(disk_usage_measure, "_protection", lambda *a: (True, "Protected."))
+    else:
+        monkeypatch.setattr(disk_usage_measure, "MAX_ENTRIES", 0)
+    assert qv.sweep_temporary() == 1
+    assert db.get_drama(did) is None and not os.path.exists(os.path.join(db.DRAMAS_DIR, str(did)))
+    assert trash.trash_list()["items"] == [] and qv._read_runs() == []
+
+
+def test_a_busy_title_is_kept_for_the_next_sweep_not_deleted(jobs, started_downloads, monkeypatch):
+    did = _watched()
+    with monkeypatch.context() as patch:
+        patch.setattr(title_trash_service.store, "_busy_under_hold", lambda: True)
+        assert qv.sweep_temporary() == 0 and db.get_drama(did) is not None and qv._read_runs()
+    assert qv.sweep_temporary() == 1 and len(trash.trash_list()["items"]) == 1
+
+
+def test_a_title_whose_delete_fails_once_is_kept_for_the_next_sweep(jobs, started_downloads, monkeypatch):
+    did = _watched()
+    real_delete = drama_service.hard_delete_drama
+    calls = []
+
+    def fails_once(drama_id):
+        calls.append(drama_id)
+        if len(calls) == 1:
+            raise ServiceError("The title could not be deleted.")
+        return real_delete(drama_id)
+
+    monkeypatch.setattr(drama_service, "hard_delete_drama", fails_once)
+    assert qv.sweep_temporary() == 0 and db.get_drama(did) is not None and qv._read_runs()
+    assert trash.trash_list()["items"] == []
+    assert qv.sweep_temporary() == 1 and db.get_drama(did) is None and len(trash.trash_list()["items"]) == 1
+
+
+def test_a_title_whose_bulk_batch_is_pending_waits_for_it(jobs, started_downloads):
+    did = _watched()
+    bulk_id = db.create_bulk_job(did, "claude", "m", "submitted", [])
+    assert qv.sweep_temporary() == 0 and db.get_drama(did) is not None and qv._read_runs()
+    db.update_bulk_job(bulk_id, status="applied")
+    assert qv.sweep_temporary() == 1 and db.get_drama(did) is None
+
+
 def test_settings_summary_shows_the_chosen_profiles_values_and_the_defaults_it_leaves(isolated_db):
     pid = db.save_preset("Quick", translation_engine="echo", engine_model="translategemma:12b",
                          options_json=profile_service.dump_options(
@@ -563,3 +634,19 @@ def test_the_pcs_own_extension_can_send_a_video(jobs, started_downloads, monkeyp
     out = page_server._start_from_link("/video", {"url": URL})
     assert [i["step"] for i in q.get_queue(None)["items"]] == ["download", "transcribe", "translate", "export"]
     assert db.get_drama(out["drama_id"]) is not None
+
+
+def test_the_periodic_tick_sweeps_at_most_hourly(jobs, started_downloads, monkeypatch):
+    old = _start(_profile(), watch_once=True)["drama_id"]
+    runs = qv._read_runs()
+    runs[0]["created_at"] -= qv.TEMPORARY_MAX_AGE_SECONDS + 10
+    qv._write_runs(runs)
+    monkeypatch.setattr(qv, "_last_sweep", 0.0)
+    now = time.time()
+    qv.periodic_tick(now)
+    assert db.get_drama(old) is None
+    calls = []
+    monkeypatch.setattr(qv, "sweep_temporary", lambda n=None: calls.append(n))
+    qv.periodic_tick(now + 60)
+    qv.periodic_tick(now + qv.SWEEP_EVERY_SECONDS + 1)
+    assert len(calls) == 1

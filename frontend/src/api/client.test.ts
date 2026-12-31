@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { api, ApiError, buildDramaQuery } from './client'
+import { api, ApiError, buildDramaQuery, withSignal } from './client'
+import { captureSnapshot, resetCaptureForTests } from '../report/capture'
 
 function fakeFetch(status: number, body: unknown, calls: string[] = []): typeof fetch {
   return (async (input: RequestInfo | URL) => {
@@ -58,6 +59,7 @@ describe('api client', () => {
   })
 
   it('ends a request whose body stalls after the headers', async () => {
+    resetCaptureForTests()
     vi.useFakeTimers()
     try {
       const stalled = ((_url: string, init: RequestInit) => {
@@ -73,9 +75,41 @@ describe('api client', () => {
       const err = await pending
       expect(err).toBeInstanceOf(ApiError)
       expect(err.code).toBe('timeout')
+      expect(captureSnapshot().failed_requests.map((r) => r.code)).toEqual(['timeout'])
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  // A 200 whose body errors part way, as when the connection drops.
+  const bodyFails = (cause: Error) =>
+    (async () => new Response(new ReadableStream({ start: (c) => c.error(cause) }), { status: 200 })) as typeof fetch
+
+  it('fails a 2xx whose body breaks mid-read, and records it', async () => {
+    resetCaptureForTests()
+    const err = await api.health(bodyFails(new TypeError('network error'))).catch((e) => e)
+    expect(err).toBeInstanceOf(ApiError)
+    expect(err.code).toBe('network_error')
+    expect(captureSnapshot().failed_requests.map((r) => r.code)).toEqual(['network_error'])
+  })
+
+  it('does not record a cancel during the body as a failure', async () => {
+    resetCaptureForTests()
+    const ctl = new AbortController()
+    const cancellable = (async (_url: string, init: RequestInit) => {
+      const stream = new ReadableStream({
+        start(c) {
+          init.signal?.addEventListener('abort', () => c.error(new DOMException('aborted', 'AbortError')))
+        },
+      })
+      return new Response(stream, { status: 200 })
+    }) as unknown as typeof fetch
+    const pending = api.health(withSignal(ctl.signal, cancellable)).catch((e) => e)
+    await new Promise((resolve) => setTimeout(resolve)) // let the headers arrive first
+    ctl.abort()
+    const err = await pending
+    expect(err.code).toBe('network_error')
+    expect(captureSnapshot().failed_requests).toEqual([])
   })
 
   it('reports an unreachable server as a network error', async () => {

@@ -591,9 +591,9 @@ class TestSendVideo:
         from services import quick_video_service
         seen = {}
 
-        def fake_start(principal, url, profile_id, watch_once, holds_paid, at_pc):
+        def fake_start(principal, url, profile_id, watch_once, holds_paid, at_pc, lend_login):
             seen.update(user=principal["user_id"], url=url, profile=profile_id, once=watch_once,
-                        paid=holds_paid, at_pc=at_pc)
+                        paid=holds_paid, at_pc=at_pc, lend=lend_login)
             return {"drama_id": 7, "watch_once": False}
 
         monkeypatch.setattr(quick_video_service, "start", fake_start)
@@ -601,7 +601,7 @@ class TestSendVideo:
         r = _client().post(f"{BASE}/video", headers=_auth(token), json={"url": "https://youtu.be/abc?t=5"})
         assert r.status_code == 200 and r.json() == {"drama_id": 7}
         assert seen == {"user": u["id"], "url": "https://youtu.be/abc?t=5", "profile": None,
-                        "once": False, "paid": False, "at_pc": False}
+                        "once": False, "paid": False, "at_pc": False, "lend": False}
 
     @pytest.mark.parametrize("missing", ["media.import_url", "jobs.start"])
     def test_missing_right_is_refused_before_anything_starts(self, isolated_db, monkeypatch, missing):

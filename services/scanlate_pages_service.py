@@ -383,6 +383,12 @@ def _include_chosen_sfx(values: dict):
         values["include_sfx"] = True
 
 
+def _keep_typed_size(values: dict):
+    # The render letters a page in a few size steps; a size the person typed is what they want to see instead.
+    if "font_size" in values:
+        values["size_by_hand"] = True
+
+
 def _follow_kind_face(changes: dict, current: dict):
     """A box still lettered in its old kind's face takes the new kind's; any other face was picked by
     hand, or is the one its own lettering suggested, and stays."""
@@ -434,6 +440,7 @@ def edit_region(drama_id: int, page_id: int, region_id: int, changes: dict,
     _check_region_values(changes, "changes")
     _check_region_values(expected, "expected")
     _include_chosen_sfx(changes)
+    _keep_typed_size(changes)
     _require_rev(page, expected_rev)
     current = next((b for b in db.load_bubbles(page_id) if b["id"] == region_id), None)
     if current is None:
@@ -458,6 +465,7 @@ def create_region(drama_id: int, page_id: int, values: dict, expected_rev: int) 
     values = dict(values or {})
     _check_region_values(values, "region")
     _include_chosen_sfx(values)
+    _keep_typed_size(values)
     missing = [k for k in ("x", "y", "w", "h") if k not in values]
     if missing:
         raise InvalidInputError(f"region: {', '.join(missing)} required.")

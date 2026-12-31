@@ -397,8 +397,9 @@ def admin_add_user(email: str, display_name: str = "", extension_send: bool = Fa
     if extension_send:
         user = grant_permission(uid, "extension.send", actor_id=actor_id)
     if preset == "paid":
-        grant_permission(uid, PAID_PERMISSION, actor_id=actor_id)
+        # The limit first, so a failure between the two steps never leaves a paid member without one.
         db.auth_update_user(uid, monthly_paid_cap_usd=monthly_paid_cap_usd)
+        grant_permission(uid, PAID_PERMISSION, actor_id=actor_id)
         write_audit(actor_id, "user.paid_limit", f"user {uid}: ${monthly_paid_cap_usd:.2f}")
         user = get_user(uid)
     return _admin_view(user, actor_id, time.time())

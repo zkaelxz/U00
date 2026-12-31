@@ -320,6 +320,13 @@ function siteOf(url) {
   }
 }
 
+// Chrome's own wording for a page whose script can't hear us names nothing the person can do.
+function pageError(e) {
+  return /Receiving end does not exist/.test(e.message)
+    ? "Couldn't reach this page. Refresh it and try again."
+    : `Couldn't run on this page (${e.message}).`;
+}
+
 async function ensureContentScript(tabId) {
   // Injecting twice is harmless -- content.js returns early if it is
   // already there.
@@ -516,7 +523,7 @@ async function run(all) {
   } catch (e) {
     // The usual cause is a page the browser won't let an extension into
     // (the Chrome Web Store, a PDF viewer, chrome:// pages).
-    say(`Couldn't run on this page (${e.message}).`, true);
+    say(pageError(e), true);
   } finally {
     pageRunInFlight = false;
     els.cancelCapture.hidden = true;
@@ -598,7 +605,7 @@ async function startCapture(fromHere) {
     if (result.data.origins) offerSiteAccess(result.data, { kind: "capture", fromHere });
     if (store && dramaId && stored) showOpenLink(dramaId);
   } catch (e) {
-    say(`Couldn't run on this page (${e.message}).`, true);
+    say(pageError(e), true);
   } finally {
     showCapturing(false);
   }
@@ -633,7 +640,7 @@ async function runContinue(kind) {
     }
   } catch (e) {
     showCapturing(false);
-    say(`Couldn't run on this page (${e.message}).`, true);
+    say(pageError(e), true);
   }
 }
 
@@ -696,7 +703,7 @@ async function runText() {
   } catch (e) {
     // The usual cause is a page the browser won't let an extension into
     // (the Chrome Web Store, a PDF viewer, chrome:// pages).
-    say(`Couldn't run on this page (${e.message}).`, true);
+    say(pageError(e), true);
   }
 }
 
@@ -763,7 +770,7 @@ async function runSiteSubs() {
     say(describeSiteSubs(data), !els.siteSubs.checked);
   } catch (e) {
     els.siteSubs.checked = false;
-    say(`Couldn't run on this page (${e.message}).`, true);
+    say(pageError(e), true);
   }
 }
 
@@ -801,7 +808,7 @@ async function runSaveNovel() {
     const line = describeNovelSave({ ...result.data, drama_id: dramaId });
     say(autoNote ? `${autoNote} ${line}` : line);
   } catch (e) {
-    say(`Couldn't run on this page (${e.message}).`, true);
+    say(pageError(e), true);
   } finally {
     novelSaveInFlight = false;
     els.saveNovel.disabled = false;

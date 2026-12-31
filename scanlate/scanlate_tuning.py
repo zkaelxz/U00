@@ -83,6 +83,33 @@ RULE_CONTRAST = 15
 RULE_SPAN = 0.8
 RULE_MAX_GAP_PX = 3
 
+# --- Two balloons in one box (scanlate_joined_balloons.split_joined_balloons) ---
+# One balloon is nowhere narrower between two of its lines than round them. A box is cut where its
+# paper narrows to this share or less.
+JOINED_BALLOON_MAX_WAIST = 0.89
+# ... and the notch there is NECK times as deep as the balloon's OTHER_NOTCHES-th deepest notch elsewhere;
+# one within SAME_NOTCH of the balloon's size (the root of its area) from the cut is the cut's own.
+JOINED_BALLOON_NECK = 2.0
+JOINED_BALLOON_OTHER_NOTCHES = 4
+JOINED_BALLOON_SAME_NOTCH = 0.2
+JOINED_BALLOON_WORK_SIDE = 320
+# Two text boxes sharing this much of the smaller are the same lines.
+JOINED_BALLOON_SAME_TEXT = 0.3
+JOINED_BALLOON_TEXT_TRIM = 0.12
+# A text with at least INSIDE of its area in the balloon's box is the balloon's; one with less, down to
+# ACROSS, is lettering drawn over the balloon's edge.
+JOINED_BALLOON_TEXT_INSIDE = 0.75
+JOINED_BALLOON_TEXT_ACROSS = 0.3
+# The balloon's ground: a text's median below DARK_GROUND is a dark balloon; paper is within TONE of the
+# ground, or at least LIGHT.
+JOINED_BALLOON_DARK_GROUND = 110
+JOINED_BALLOON_TONE = 40
+JOINED_BALLOON_LIGHT = 215
+# A balloon's paper covers at least MIN_RING of the band round its text, RING of the text's short side
+# wide; a text with less lies on the art beside the balloon.
+JOINED_BALLOON_RING = 0.25
+JOINED_BALLOON_MIN_RING = 0.6
+
 # Two boxes touching or this close (as a share of the narrower one's width, or
 # height when stacked) are the columns of one balloon when this share of each
 # lies inside the one balloon found around them.
@@ -304,6 +331,8 @@ TYPESET_START_MAX_PX = 50
 # A balloon box with at least this share of its area inside another is a piece of that balloon, not a
 # neighbour tucked against it (scanlate_render._clear_of_neighbouring_balloons).
 TYPESET_NEIGHBOUR_INSIDE = 0.5
+# Room kept between the texts of two such balloons, as a share of the smaller one's shorter side.
+TYPESET_NEIGHBOUR_GAP = 0.08
 # A box set in its rectangle is cut clear of a neighbour only if that costs at most this share of its
 # width or height, and by the vertical cut unless the horizontal one is smaller by more than the margin.
 TYPESET_NEIGHBOUR_MAX_CUT = 0.4
@@ -366,12 +395,17 @@ LETTERING_BOX_PAD = 0.2
 LETTERING_BOX_PAD_Y = 0.06
 LETTERING_BOX_MAX_MARK_SHARE = 0.25
 # Space between lines, and between the text and a balloon's outline.
-# Balloons whose starting sizes are within this ratio count as lettered alike, and
-# the cramped ones among them set a shared fit ratio; no balloon loses more than
-# 1 - MAX_SHRINK of the size it fitted, nor takes a ratio below MIN_RATIO.
-TYPESET_SIBLING_RATIO = 1.35
-TYPESET_SIBLING_MIN_RATIO = 0.7
-TYPESET_SIBLING_MAX_SHRINK = 0.75
+# English is lettered in a few sizes: NORMAL is this share of the page width, SMALL and BIG are
+# multiples of it, and LAST (of SMALL, never under MIN_READABLE) is the floor a text that does not fit
+# even at SMALL falls to. A text whose source lettering is under SMALL_BELOW of the page's median takes
+# SMALL, over BIG_ABOVE takes BIG. Boxes within JOINED_GAP of their short side share one size.
+TYPESET_STEP_PER_PAGE_WIDTH = 0.030
+TYPESET_STEP_SMALL = 0.8
+TYPESET_STEP_BIG = 1.4
+TYPESET_STEP_LAST = 0.8
+TYPESET_STEP_SMALL_BELOW = 0.75
+TYPESET_STEP_BIG_ABOVE = 1.4
+TYPESET_STEP_JOINED_GAP = 0.25
 TYPESET_LINE_GAP_PX = 4
 # Where the search for the size a balloon's text fits at starts: it only has to tell whether the
 # readable size is reached, and a search from a tall box's start size is slow.
@@ -564,6 +598,9 @@ MOPUP_MIN_AREA_PX = 400
 # dot, stroke or character of lettering the erase missed.
 MOPUP_SPECK_PX = 24
 MOPUP_SPECK_SHARE = 0.35
+# A small face drawn in a balloon lost the part of its hair that was in reach: a missed letter or heart lies in
+# reach with at least this share of itself.
+MOPUP_BESIDE_SHARE = 0.5
 
 # Censor bars and mosaic (scanlate_censor). A bar is one dark tone with straight edges, at least MIN_SIDE px
 # thick so that no pen line is one, either stretched or a block of a middling share of the page, with no

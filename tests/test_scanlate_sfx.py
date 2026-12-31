@@ -113,6 +113,7 @@ def _gloss_spot(page, region, others):
 
 
 def test_a_gloss_keeps_off_the_balloon_beside_the_effect():
+    pytest.importorskip("cv2")
     page = np.full((300, 400, 3), 200, np.uint8)
     balloon = {"x": 190, "y": 80, "w": 150, "h": 160, "kind": "bubble", "translated_text": "Hello"}
     left, top, right, bottom = _gloss_spot(page, _sfx(), [balloon])
@@ -120,6 +121,7 @@ def test_a_gloss_keeps_off_the_balloon_beside_the_effect():
 
 
 def test_a_gloss_goes_over_a_black_drawing_only_when_there_is_no_other_spot():
+    pytest.importorskip("cv2")
     page = np.full((300, 400, 3), 200, np.uint8)
     page[60:200, 184:] = 0                                          # right of the effect
     left, _, right, _ = _gloss_spot(page, _sfx(), [])
@@ -128,6 +130,7 @@ def test_a_gloss_goes_over_a_black_drawing_only_when_there_is_no_other_spot():
 
 
 def test_a_gloss_does_not_go_to_the_far_side_of_a_balloon_elsewhere_on_the_page():
+    pytest.importorskip("cv2")
     page = np.full((2000, 400, 3), 200, np.uint8)
     round_it = [{"x": 0, "y": 40, "w": 400, "h": 56, "kind": "bubble", "translated_text": "a"},
                 {"x": 0, "y": 96, "w": 98, "h": 140, "kind": "bubble", "translated_text": "b"},

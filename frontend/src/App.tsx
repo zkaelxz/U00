@@ -83,7 +83,14 @@ function ProfileOverlay() {
     }
   }, [])
   return (
-    <dialog ref={ref} className="signin-overlay" aria-label="Who's using Baihe?" onCancel={(e) => e.preventDefault()}>
+    <dialog ref={ref} className="signin-overlay" aria-label="Who's using Baihe?"
+      onCancel={(e) => e.preventDefault()}
+      // Escape twice closes a dialog in Chromium whatever onCancel says, so reopen it.
+      onClose={(e) => {
+        const d = e.currentTarget
+        if (!d.open && typeof d.showModal === 'function') d.showModal()
+      }}
+    >
       <Suspense fallback={null}>
         <PcProfilePicker onDone={() => window.location.reload()} />
       </Suspense>
