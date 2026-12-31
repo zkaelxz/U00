@@ -372,12 +372,29 @@ def test_a_top_edge_is_judged_from_the_top():
         assert bool(bubbles[0].get("skip")) is left_alone
 
 
-def test_an_outline_closing_the_balloon_at_the_edge_means_nothing_runs_on():
+def test_a_thin_last_line_cut_by_the_edge_keeps_the_region_left_alone():
+    import io
+
+    from PIL import Image, ImageDraw
     from comic import page_capture_checks
-    closed = _lettered_picture(1000, [(900, 930), (940, 970)], outline_row=994)
+    img = Image.new("L", (400, 1000), 255)
+    draw = ImageDraw.Draw(img)
+    draw.rectangle([195, 980, 199, 999], fill=0)             # a lone "!" running to the edge
+    for x in range(150, 250, 12):
+        draw.rectangle([x, 900, x + 6, 930], fill=0)         # a full line above it
+    out = io.BytesIO()
+    img.save(out, "PNG")
     bubbles = [_bottom_balloon(1000)]
-    page_capture_checks.leave_cut_lines(bubbles, ("bottom",), closed, [])
-    assert not bubbles[0].get("skip")
+    page_capture_checks.leave_cut_lines(bubbles, ("bottom",), out.getvalue(), [])
+    assert bubbles[0].get("skip")
+
+
+def test_a_heavy_bar_at_the_edge_is_not_taken_for_a_closed_balloon():
+    from comic import page_capture_checks
+    picture = _lettered_picture(1000, [(760, 790)], outline_row=996)
+    bubbles = [_bottom_balloon(1000)]
+    page_capture_checks.leave_cut_lines(bubbles, ("bottom",), picture, [])
+    assert bubbles[0].get("skip")
 
 
 def test_a_region_with_no_readable_lettering_or_a_dark_ground_stays_left_alone():

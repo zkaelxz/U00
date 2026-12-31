@@ -136,22 +136,23 @@ CLEAR_MARGIN_MIN_PX = 24
 CLEAR_STRIP = (0.25, 0.75)
 BALLOON_GROUND_MIN = 170
 INK_BELOW_GROUND = 70
-# A row is lettering when this share of the strip is ink; a spiky balloon's outline crossing the
-# edge inks only a few pixels per row. A row this full is an outline closing the balloon.
-LETTER_ROW_SHARE = 0.06
-OUTLINE_ROW_SHARE = 0.6
+# A row is lettering when this share of the strip is ink. Low, so a thin last line ("?!", "...")
+# cut by the edge still counts; a balloon outline crossing the edge inks only a little less, which
+# keeps such a region left as drawn.
+LETTER_ROW_SHARE = 0.03
 
 
 def lettering_ends_clear_of_edge(gray, bubble: dict, edge: str) -> bool:
     """Whether the lettering inside `bubble`, a region reaching the cut `edge` of the picture whose
-    gray pixels are `gray`, ends a clear margin away from it, or the balloon's own outline closes it
-    at the edge, so nothing of it lies in the next picture. Only dark lettering on a light ground
-    counts; anything else, or no lettering found, answers False so the region is left as drawn."""
+    gray pixels are `gray`, ends a clear margin away from it, so nothing of it lies in the next
+    picture. Only dark lettering on a light ground counts; anything else, or no lettering found,
+    answers False so the region is left as drawn."""
     if gray is None:
         return False
     x, y, w, h = (int(bubble.get(k, 0)) for k in ("x", "y", "w", "h"))
     x0, x1 = max(0, x + int(w * CLEAR_STRIP[0])), x + int(w * CLEAR_STRIP[1])
-    top, bottom = max(0, y), min(gray.shape[0], y + h)
+    # The margin is measured to the picture's edge, not to the detector's box, which can stop short of it.
+    top, bottom = (0, min(gray.shape[0], y + h)) if edge == "top" else (max(0, y), gray.shape[0])
     if x1 - x0 < 8 or bottom - top < 8:
         return False
     strip = gray[top:bottom, x0:x1]
@@ -161,8 +162,6 @@ def lettering_ends_clear_of_edge(gray, bubble: dict, edge: str) -> bool:
     share = (strip < ground - INK_BELOW_GROUND).mean(axis=1)
     if edge == "bottom":
         share = share[::-1]
-    if share[:CUT_EDGE_REACH_PX + 1].max() >= OUTLINE_ROW_SHARE:
-        return True
     runs = _ink_runs(share >= LETTER_ROW_SHARE)
     if not runs:
         return False
