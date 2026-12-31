@@ -110,17 +110,91 @@ CUT_LINE_NOTE = ("info", "Lettering cut by the edge of this picture was left as 
 def leave_cut_lines(bubbles: list, cut_edges, data: bytes, notes: list) -> None:
     """Marks the regions touching a cut edge ("top", "bottom") of the picture `data`, a joined strip
     chunk whose edge cuts through drawing, as left alone: half of a balloon cut between two chunks
-    would be read, erased and lettered apart from its other half."""
-    height = image_size(data)[1] if cut_edges else 0
+    would be read, erased and lettered apart from its other half. A region whose lettering ends well
+    clear of the edge (see `lettering_ends_clear_of_edge`) only has its balloon cut, so it is read."""
+    size = image_size(data) if cut_edges else (0, 0)
+    height = size[1]
     if height <= 0:
         return
-    cut = [b for b in bubbles
-           if ("top" in cut_edges and b["y"] <= CUT_EDGE_REACH_PX)
-           or ("bottom" in cut_edges and b["y"] + b["h"] >= height - CUT_EDGE_REACH_PX)]
+    touching = [(b, "top") for b in bubbles if "top" in cut_edges and b["y"] <= CUT_EDGE_REACH_PX]
+    touching += [(b, "bottom") for b in bubbles
+                 if "bottom" in cut_edges and b["y"] + b["h"] >= height - CUT_EDGE_REACH_PX]
+    gray = _gray_page(data) if touching else None
+    cut = [b for b, edge in touching if not lettering_ends_clear_of_edge(gray, b, edge)]
     for b in cut:
         b["skip"] = True
+        b["cut_left"] = True
     if cut:
         notes.append(list(CUT_LINE_NOTE))
+
+
+# Lettering that went on past a cut edge would show its next line within one line gap of the last
+# visible one; a margin this many line heights wide with no ink in it means the text ended.
+CLEAR_MARGIN_LINES = 1.2
+CLEAR_MARGIN_MIN_PX = 24
+# Only the middle of the region is read, so the balloon's curved sides never count as lettering.
+CLEAR_STRIP = (0.25, 0.75)
+BALLOON_GROUND_MIN = 170
+INK_BELOW_GROUND = 70
+# A row is lettering when this share of the strip is ink; a spiky balloon's outline crossing the
+# edge inks only a few pixels per row. A row this full is an outline closing the balloon.
+LETTER_ROW_SHARE = 0.06
+OUTLINE_ROW_SHARE = 0.6
+
+
+def lettering_ends_clear_of_edge(gray, bubble: dict, edge: str) -> bool:
+    """Whether the lettering inside `bubble`, a region reaching the cut `edge` of the picture whose
+    gray pixels are `gray`, ends a clear margin away from it, or the balloon's own outline closes it
+    at the edge, so nothing of it lies in the next picture. Only dark lettering on a light ground
+    counts; anything else, or no lettering found, answers False so the region is left as drawn."""
+    if gray is None:
+        return False
+    x, y, w, h = (int(bubble.get(k, 0)) for k in ("x", "y", "w", "h"))
+    x0, x1 = max(0, x + int(w * CLEAR_STRIP[0])), x + int(w * CLEAR_STRIP[1])
+    top, bottom = max(0, y), min(gray.shape[0], y + h)
+    if x1 - x0 < 8 or bottom - top < 8:
+        return False
+    strip = gray[top:bottom, x0:x1]
+    ground = float(_np().median(strip))
+    if ground < BALLOON_GROUND_MIN:
+        return False
+    share = (strip < ground - INK_BELOW_GROUND).mean(axis=1)
+    if edge == "bottom":
+        share = share[::-1]
+    if share[:CUT_EDGE_REACH_PX + 1].max() >= OUTLINE_ROW_SHARE:
+        return True
+    runs = _ink_runs(share >= LETTER_ROW_SHARE)
+    if not runs:
+        return False
+    start, end = runs[0]
+    return start >= max(CLEAR_MARGIN_LINES * (end - start), CLEAR_MARGIN_MIN_PX)
+
+
+def _ink_runs(ink_rows) -> list:
+    """(start, end) spans of consecutive ink rows, bridging gaps of up to 3 rows."""
+    runs = []
+    for i in _np().flatnonzero(ink_rows):
+        if runs and i - runs[-1][1] <= 3:
+            runs[-1][1] = int(i) + 1
+        else:
+            runs.append([int(i), int(i) + 1])
+    return [tuple(r) for r in runs]
+
+
+def _np():
+    import numpy
+    return numpy
+
+
+def _gray_page(data: bytes):
+    try:
+        import io
+
+        from PIL import Image
+        with Image.open(io.BytesIO(data)) as img:
+            return _np().asarray(img.convert("L"))
+    except Exception:
+        return None
 
 
 def image_size(data: bytes):
