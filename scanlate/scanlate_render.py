@@ -325,6 +325,10 @@ def _read_lettering(image_path: str, page, bubbles: list, match_color: bool, era
     # any bubble is erased.
     gray = (page_gray(image_path, page) if any(
         (b.get("kind") or "bubble") in (*SHAPE_FITTED_KINDS, "sign") for b in to_render) else None)
+    if text_mask is not None:
+        to_render = [b if (b.get("kind") or "bubble") not in SHAPE_FITTED_KINDS else
+                     scanlate_text_mask.at_its_letters(text_mask, b, bubble_erase_mask(image_path, b, image=gray))
+                     for b in to_render]
     # Lettering on the artwork is painted out and re-lettered in its own
     # style (scanlate_art_text); bubbles keep the balloon path below.
     captions = [b for b in to_render if b.get("kind") == "caption"]
@@ -1179,6 +1183,9 @@ def erase_lettering(image_path: str, b: dict, page, gray, grow: float = 1.0, tex
     if text_mask is not None and b.get("kind") not in ("sign", "sfx") and \
             scanlate_text_mask.erase_region(page, b, text_mask, inside):
         scanlate_mopup.clean(page, b, before, inside)
+        return
+    if text_mask is not None and b.get("kind") in ("sign", "sfx") and \
+            scanlate_text_mask.clear_on_flat_ground(page, text_mask, b):
         return
     # A sign's or sound effect's box is painted whole below, which fits lettering that fills it. In a
     # loose box (a cover title with a figure beside it) that would paint out the art too.
