@@ -7,6 +7,7 @@ import datetime
 import json
 import os
 import sqlite3
+import time
 
 import pytest
 
@@ -633,3 +634,19 @@ def test_the_pcs_own_extension_can_send_a_video(jobs, started_downloads, monkeyp
     out = page_server._start_from_link("/video", {"url": URL})
     assert [i["step"] for i in q.get_queue(None)["items"]] == ["download", "transcribe", "translate", "export"]
     assert db.get_drama(out["drama_id"]) is not None
+
+
+def test_the_periodic_tick_sweeps_at_most_hourly(jobs, started_downloads, monkeypatch):
+    old = _start(_profile(), watch_once=True)["drama_id"]
+    runs = qv._read_runs()
+    runs[0]["created_at"] -= qv.TEMPORARY_MAX_AGE_SECONDS + 10
+    qv._write_runs(runs)
+    monkeypatch.setattr(qv, "_last_sweep", 0.0)
+    now = time.time()
+    qv.periodic_tick(now)
+    assert db.get_drama(old) is None
+    calls = []
+    monkeypatch.setattr(qv, "sweep_temporary", lambda n=None: calls.append(n))
+    qv.periodic_tick(now + 60)
+    qv.periodic_tick(now + qv.SWEEP_EVERY_SECONDS + 1)
+    assert len(calls) == 1
