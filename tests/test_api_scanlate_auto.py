@@ -769,6 +769,23 @@ def test_redo_where_nothing_gets_translated_keeps_the_page(client, monkeypatch):
 
 
 @needs_cv2
+@pytest.mark.parametrize("read, kept", [
+    ([_region(1, "夏日祭", kind="sign", skip=True)], [""]),
+    ([_region(1, "夏日祭", kind="sign", skip=True, y=900)], ["Summer Fair"]),
+], ids=["the title is read as one to leave", "the box left as drawn is another one"])
+def test_redo_of_a_page_whose_only_text_is_now_left_as_drawn(client, monkeypatch, read, kept):
+    did = _drama()
+    pid = _page(did)
+    db.save_bubbles(pid, [_region(1, "夏日祭", translated_text="Summer Fair")])
+    monkeypatch.setattr(scanlate, "detect_and_ocr_page", lambda *a, **k: (read, []))
+    _run(client, did, mode="page", page_id=pid, engine="fake")
+    wait_for_job(f"scanlate_{did}", timeout=20)
+    assert [b["translated_text"] for b in db.load_bubbles(pid)] == kept
+    if kept == [""]:
+        assert not db.get_page(pid)["rendered_filename"]
+
+
+@needs_cv2
 def test_redo_keeps_the_page_when_one_chunk_of_a_dense_page_is_rejected(client, monkeypatch):
     did = _drama()
     pid = _page(did)

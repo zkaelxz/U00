@@ -336,7 +336,7 @@ def list_run_notes(drama_id: int) -> dict:
 # --- Comic editor: one text box at a time ------------------------------------
 
 REGION_EDIT_FIELDS = ("translated_text", "source_text", "x", "y", "w", "h", "font_size", "font_category",
-                      "kind", "text_color", "locked", "align", "outline", "line_spacing", "tilt", "effects")
+                      "kind", "text_color", "locked", "skip", "align", "outline", "line_spacing", "tilt", "effects")
 # None = the render picks the colour, alignment, outline or line spacing
 _NULLABLE_EDIT_FIELDS = ("text_color", "align", "outline", "line_spacing", "tilt", "effects")
 _STALE = ("This page changed since you opened it (a job or another edit wrote it). "
@@ -387,6 +387,13 @@ def _keep_typed_size(values: dict):
     # The render letters a page in a few size steps; a size the person typed is what they want to see instead.
     if "font_size" in values:
         values["size_by_hand"] = True
+
+
+def _letter_typed_english(changes: dict, current: dict):
+    # English typed into a box that was left as drawn would be saved and never show on the page. A box that
+    # has English already was turned off by hand, and mending its text is no reason to turn it on.
+    if current.get("skip") and not (current.get("translated_text") or "").strip() and (changes.get("translated_text") or "").strip():
+        changes.setdefault("skip", False)
 
 
 def _follow_kind_face(changes: dict, current: dict):
@@ -446,6 +453,7 @@ def edit_region(drama_id: int, page_id: int, region_id: int, changes: dict,
     if current is None:
         raise NotFoundError("No such text box on this page.")
     _follow_kind_face(changes, current)
+    _letter_typed_english(changes, current)
     _check_inside_page(page, {k: int(changes.get(k, current.get(k) or 0))
                               for k in ("x", "y", "w", "h")})
     status, rev = db.edit_region(page_id, region_id, changes, expected_rev, expected,

@@ -34,6 +34,9 @@ REGION_KINDS = tuple(TEXT_REGION_KINDS) + ("caption",)
 
 _CJK_LANGUAGES = ("ja", "zh", "ko")
 
+# The kind rules that found a balloon (the model itself, or an outline round the text) instead of guessing one.
+_FOUND_BALLOON_RULES = ("detector", "outlined_interior", "outlined_dark")
+
 
 def region_excluded_from_auto(region: dict) -> bool:
     """True for a region the automated inpaint-and-replace pass (and the
@@ -306,6 +309,111 @@ def flag_furniture_rows(regions: list) -> int:
             region.update(kind="sign", kind_rule="furniture_row", skip=True)
             changed += 1
     return changed
+
+
+# A role, then the person. "Author" and "editor" are left out, since a chat in the story can be with one.
+_CREDIT_LINE = re.compile(
+    r"^\s*\S{0,4}?(主[笔筆]|编剧|編劇|[线線]稿|上色|色助|助理|[责責][编編]|[监監][制製]|[统統][筹籌]|制作|製作|出品|美[术術]|原著|原作"
+    r"|[脚腳]本|分[镜鏡]|作画|構成|漫[画畫]|企画|그림|원작|각색|채색|콘티|작화|스토리)者?\s*[:：]\s*\S", re.M)
+_CREDIT_ROLES_MIN = 2
+_COPYRIGHT = re.compile(r"(?:禁止|不得|[严嚴]禁|[请請]勿|未[经經]).{0,12}[转轉][载載]|無断(?:転載|複製)|転載.{0,4}禁|무단(?:전재|복제|배포|도용)")
+# What a magazine prints round a chapter. Whole phrases: people in a story talk about issues, serials and sale dates.
+_MAGAZINE_AD = re.compile(r"[月火水木金土日]曜日\d+日発売|\d日[(（].[)）]発売|大好評発売中|(?:待望|人気).{0,8}コミカライズ"
+                          r"|(?:巻頭|センター)カラー|増刊[『「]|週刊少年.{0,8}\d+号|持ち込み.{0,6}歓迎")
+
+
+def flag_credits_and_titles(regions: list, page_width: int) -> int:
+    """Leaves as drawn, neither erased nor lettered, what is printed round the story rather than told in
+    it: credits, copyright notices, magazine ads, and titles or big effects by the size of their lettering.
+    Text in a balloon the model or an outline found is never skipped, and size alone skips nothing that
+    may be a balloon at all: leaving a title in English costs less than losing a line. Returns the count."""
+    loose = [r for r in regions if not r.get("skip") and not region_excluded_from_auto(r)
+             and r.get("kind_rule") not in _FOUND_BALLOON_RULES]
+    roles = [set(_CREDIT_LINE.findall(r.get("source_text") or "")) for r in loose]
+    has_credits = len(set().union(*roles)) >= _CREDIT_ROLES_MIN
+    changed = 0
+    for region, named in zip(loose, roles):
+        text = "".join((region.get("source_text") or "").split())
+        if not text:
+            continue
+        glyph = (region["w"] * region["h"] / len(text)) ** 0.5
+        if ((has_credits and named) or _COPYRIGHT.search(text) or _MAGAZINE_AD.search(text)
+                or (region.get("kind") in ("sign", "caption")
+                    and 0 < scanlate_tuning.TITLE_MIN_GLYPH_SHARE * page_width <= glyph)):
+            region["skip"] = True
+            changed += 1
+    return changed
+
+
+def flag_margin_blurbs(regions: list, gray: np.ndarray) -> int:
+    """Leaves as drawn what a Japanese magazine prints round its panels: blurbs, series names and sale dates
+    down the outer margin and its own name along the top. Each is a long box with a strip of clean paper and
+    then the panels' straight edge beside it. Clean paper alone is not enough: narration in a white panel or
+    on a blank page has that too. A teaser down the margin reads like narration, so only the text along the
+    top is looked at. Returns the count."""
+    height, width = gray.shape[:2]
+    paper = np.percentile(gray, 95)
+    if paper < scanlate_tuning.MARGIN_PAPER_MIN_GRAY or height > scanlate_tuning.MAGAZINE_PAGE_MAX_ASPECT * width:
+        return 0
+    clean = gray > paper - scanlate_tuning.MARGIN_GAP_TOLERANCE
+    changed = 0
+    for region in regions:
+        x, y, w, h = (region[k] for k in "xywh")
+        # The frame line under a header as wide as the panels closes an outline round it, as round a balloon.
+        found = region.get("kind_rule") in _FOUND_BALLOON_RULES and (
+            region["kind_rule"] == "detector" or w < width / 2) and not _is_doubtful_column(region)
+        if region.get("skip") or region_excluded_from_auto(region) or found:
+            continue
+        if (_is_margin_print(clean, x, y, w, h) or _is_margin_print(clean[:, ::-1], width - x - w, y, w, h)
+                or not _reads_as_prose(region) and _is_header_print(clean, x, y, w, h)):
+            region["skip"] = True
+            changed += 1
+    return changed
+
+
+def _reads_as_prose(region: dict) -> bool:
+    """Whether the text has the hiragana of a sentence, as narration above the panels does; a name or a title
+    line is mostly kanji, katakana and digits."""
+    letters = re.findall(r"\w", region.get("source_text") or "")
+    hiragana = sum("\u3041" <= letter <= "\u309f" for letter in letters)
+    return hiragana > scanlate_tuning.HEADER_MAX_HIRAGANA_SHARE * len(letters)
+
+
+def _is_doubtful_column(region: dict) -> bool:
+    """Whether the detector was in doubt about a balloon far thinner than they are drawn: now and then it takes a
+    long line down the margin for one."""
+    sure = region.get("confidence") is None or region["confidence"] >= scanlate_tuning.SURE_BALLOON_CONFIDENCE
+    return not sure and region["h"] >= scanlate_tuning.THIN_COLUMN_MIN_ASPECT * region["w"]
+
+
+def _is_margin_print(clean: np.ndarray, x: int, y: int, w: int, h: int) -> bool:
+    """Whether the box is printed down the left margin of `clean` (which pixels are paper). A box most of the
+    page tall may reach into the panels: the finder joined the print with the lettering nearest to it."""
+    t, (height, width) = scanlate_tuning, clean.shape
+    edge, reach = int(t.MARGIN_BLURB_WIDTH_SHARE * width), int(t.MARGIN_REACH_SHARE * width)
+    if h < t.MARGIN_BLURB_MIN_ASPECT * w:
+        return False
+    if x + w <= edge:
+        # From the box towards the panels. The box may take in a pixel or two of the gap itself.
+        inward = clean[:, max(0, x + w - 2):x + w + reach]
+    elif x < edge and h >= t.MARGIN_JOINED_MIN_HEIGHT_SHARE * height:
+        inward = clean[:, x:edge + reach]
+    else:
+        return False
+    gap = inward[max(0, y):y + h].all(axis=0) & (inward.mean(axis=0) >= t.MARGIN_GAP_MIN_HEIGHT_SHARE)
+    return bool(gap.any()) and 1 - inward[:, gap.argmax():].mean(axis=0).min() >= t.PANEL_EDGE_MIN_HEIGHT_SHARE
+
+
+def _is_header_print(clean: np.ndarray, x: int, y: int, w: int, h: int) -> bool:
+    """Whether the box is printed along the top margin of `clean`. A balloon may rise over the panels' top edge
+    beside it, so the paper is looked at under the box alone."""
+    t, (height, width) = scanlate_tuning, clean.shape
+    if y + h > t.HEADER_HEIGHT_SHARE * height or w < t.HEADER_MIN_ASPECT * h:
+        return False
+    # From the box's middle: a loose box reaches over the gap and the edge itself.
+    below = clean[max(0, y + h // 2):y + h + int(t.MARGIN_REACH_SHARE * width)]
+    gap = below[:, max(0, x):x + w].all(axis=1)
+    return bool(gap.any()) and 1 - below[gap.argmax():].mean(axis=1).min() >= t.PANEL_EDGE_MIN_WIDTH_SHARE
 
 
 def is_corner_mark(region: dict, page_width: int, page_height: int) -> bool:
