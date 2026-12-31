@@ -1,7 +1,7 @@
 import { Component, useEffect, useState } from 'react'
 import type { ErrorInfo, ReactNode } from 'react'
 
-import { isChunkLoadError, serverReachable } from '../chunkReload'
+import { isChunkLoadError, reloadForChunk, serverReachable } from '../chunkReload'
 import { useHolds } from '../hooks/useHolds'
 import { routeHref, useRoute } from '../router'
 import { copyText } from './clipboard'
@@ -12,13 +12,15 @@ import { buttonClass } from './uiClasses'
 function ErrorFallback({ error }: { error: unknown }) {
   const [copied, setCopied] = useState<'idle' | 'ok' | 'failed'>('idle')
   // A page that failed to download is a connection problem, not a bug in it: say so, and reload once Baihe answers again.
-  const offline = isChunkLoadError(error)
+  // If it answers and the reload guard says no, the page file is missing for another reason: stop and show the error.
+  const [gaveUp, setGaveUp] = useState(false)
+  const offline = isChunkLoadError(error) && !gaveUp
   const text = offline ? couldNotReachBaihe() : errorText(error)
   useEffect(() => {
     if (!offline) return
     const timer = window.setInterval(() => {
       void serverReachable().then((up) => {
-        if (up) window.location.reload()
+        if (up && !reloadForChunk()) setGaveUp(true)
       })
     }, 5000)
     return () => window.clearInterval(timer)

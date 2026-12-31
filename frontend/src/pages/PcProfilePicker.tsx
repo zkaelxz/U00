@@ -17,8 +17,8 @@ export default function PcProfilePicker({ onDone }: { onDone: () => void }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
 
-  const finish = () => {
-    rememberProfilePicked(true)
+  const finish = (owner = false) => {
+    rememberProfilePicked(true, owner)
     onDone()
   }
 
@@ -41,7 +41,7 @@ export default function PcProfilePicker({ onDone }: { onDone: () => void }) {
     setError(null)
     try {
       await unlockPcProfile(pin)
-      finish()
+      finish(true)
     } catch (e) {
       setError(e)
       setPin('')

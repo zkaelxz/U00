@@ -423,12 +423,15 @@ def test_centring_is_refused_when_it_puts_text_over_dark_pixels():
     def centres(dark):
         laid = scanlate_text_layout._layout_balloon_text(
             draw, text, mask, 28, lambda sz: ImageFont.load_default(sz), False, dark=dark)
+        inside.append(all(mask[top + 4:top + 28, left:right].all() for _, left, right, top in laid[1]))
         return [(left + right) / 2 for _, left, right, _ in laid[1]]
 
+    inside: list = []
     assert all(abs(c - 155) < 4 for c in centres(np.zeros(mask.shape, bool)))  # hatching: light
     dark = np.zeros(mask.shape, bool)
     dark[:, 150:] = True  # art where the centred lines would reach
-    assert all(c < 140 for c in centres(dark))
+    assert min(centres(dark)) < 140
+    assert inside == [False, True]          # set in the balloon's own free part, not across the art
 
 
 def test_centring_falls_back_to_the_symmetric_core_when_the_full_mirror_reaches_art():
@@ -450,3 +453,15 @@ def test_speech_is_bold_a_thought_is_lighter_and_signs_keep_their_own_face():
     assert scanlate._font_category({"kind": "thought"}, style) == "regular"
     assert scanlate._font_category({"kind": "narration"}, style) == "bold"
     assert scanlate._font_category({"kind": "sign"}, style) == "handwritten"
+
+
+def test_a_page_with_a_fading_balloon_is_lettered_to_the_end(tmp_path):
+    page = np.vstack([_faded_page((30, 120, 230), (200, 40, 120))] * 2)
+    src, out = tmp_path / "in.png", tmp_path / "out.png"
+    cv2.imwrite(str(src), page)
+    regions = [dict(BOX, id=i + 1, y=20 + 100 * i, kind="bubble", translated_text="HELLO", font_size=20)
+               for i in range(2)]
+    notes: list = []
+    scanlate_render.process_page(str(src), regions, str(out), match_color=True, notes=notes)
+    lettered = np.asarray(Image.open(out).convert("L"))
+    assert (lettered[20:70, 20:140] < 200).any() and (lettered[120:170, 20:140] < 200).any()

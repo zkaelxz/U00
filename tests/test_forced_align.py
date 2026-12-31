@@ -599,6 +599,47 @@ class TestLoadQwen3Aligner:
             forced_align.load_qwen3_aligner(use_gpu=False)
 
 
+
+class TestAlignChunkKorean:
+    """Korean words keep their spaces: the aligner's own tokeniser splits on them."""
+
+    def _run(self, monkeypatch, tmp_path, split):
+        import forced_align as fa
+        monkeypatch.setattr(
+            fa, "_extract_audio_slice",
+            lambda audio_path, start, end, out_path: open(out_path, "wb").close())
+        lines = [Line(idx=0, start=0.0, end=2.0, zh="한 1년 반?"),
+                 Line(idx=1, start=2.0, end=4.0, zh="아니다 아니다!")]
+        seen = {}
+
+        class FakeModel:
+            def align(self, audio, text, language):
+                seen["text"] = text
+                return [[FakeUnit(w, i * 0.5, i * 0.5 + 0.5)
+                         for i, w in enumerate(split(text))]]
+
+        return fa._align_chunk(FakeModel(), "/a.wav", lines, "Korean", str(tmp_path)), seen
+
+    def test_spaces_are_sent_and_words_map_to_their_lines(self, monkeypatch, tmp_path):
+        # Punctuation is dropped from the units, as the real tokeniser does.
+        result, seen = self._run(monkeypatch, tmp_path,
+                                 lambda t: [w.strip("?!") for w in t.split()])
+        assert seen["text"] == "한 1년 반? 아니다 아니다!"
+        assert (min(result[0]), max(result[0])) == (0.0, 1.5)
+        assert (min(result[1]), max(result[1])) == (1.5, 2.5)
+
+    def test_the_real_tokeniser_gives_one_word_per_space_run(self, monkeypatch, tmp_path):
+        pytest.importorskip("soynlp")
+        from soynlp.tokenizer import LTokenizer
+        tokenizer = LTokenizer()
+        # Why the spaces matter: without them the tokeniser returns one token for everything.
+        assert len(tokenizer.tokenize("한1년반아니다아니다")) == 1
+        result, seen = self._run(monkeypatch, tmp_path, tokenizer.tokenize)
+        assert len(tokenizer.tokenize(seen["text"])) == 5
+        assert (min(result[0]), max(result[0])) == (0.0, 1.5)
+        assert (min(result[1]), max(result[1])) == (1.5, 2.5)
+
+
 class TestAlignChunkPunctuation:
     """The aligner returns no units for punctuation; units must still land on
     the line that holds their character."""

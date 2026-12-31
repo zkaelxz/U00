@@ -870,6 +870,62 @@ def _same_caption(a: str, b: str) -> bool:
     return matcher.quick_ratio() >= _FUZZY_SAME_RATIO and matcher.ratio() >= _FUZZY_SAME_RATIO
 
 
+# A card or prop that holds one text on screen for a while (a game's prompt) is seen in too few of
+# the frames sampled across the whole video to count as an overlay, yet it joins every caption read
+# while it is up. Its tell is that the lines beside it keep changing underneath it.
+_HELD_MIN_SECONDS = 8.0
+_HELD_MIN_OTHER_TEXTS = 3
+_HELD_MIN_CHARS = 8
+# Looser than _FUZZY_SAME_RATIO: the same small lettering is misread differently in every frame.
+_HELD_SAME_RATIO = 0.6
+_HELD_MAX_MISSED_FRAMES = 2
+
+
+def _similar_line(a: str, b: str) -> bool:
+    if a == b:
+        return True
+    if min(len(a), len(b)) < _HELD_MIN_CHARS:
+        return False
+    matcher = difflib.SequenceMatcher(None, a, b, autojunk=False)
+    return matcher.quick_ratio() >= _HELD_SAME_RATIO and matcher.ratio() >= _HELD_SAME_RATIO
+
+
+def drop_held_lines(timed_texts, interval_sec: float):
+    """timed_texts: [(timestamp, text), ...] of one caption area. The same text, held in place for
+    _HELD_MIN_SECONDS or more while at least _HELD_MIN_OTHER_TEXTS different other lines come and go
+    beside it, is not a caption: it is left out of every frame it is in. A caption that is simply
+    held for long keeps its place, because nothing else changes next to it."""
+    rows = [(ts, [ln for ln in (text or "").split("\n") if _normalize_for_compare(ln)]) for ts, text in timed_texts]
+    norms = [[_normalize_for_compare(ln) for ln in lines] for _ts, lines in rows]
+    drop, visited = set(), set()
+    for start, frame in enumerate(norms):
+        for pos, ref in enumerate(frame):
+            if len(ref) < _HELD_MIN_CHARS or (start, pos) in visited:
+                continue
+            members, missed, last = {start: pos}, 0, start
+            for k in range(start + 1, len(norms)):
+                hit = next((i for i, n in enumerate(norms[k]) if _similar_line(ref, n)), None)
+                if hit is None:
+                    missed += 1
+                    if missed > _HELD_MAX_MISSED_FRAMES:
+                        break
+                    continue
+                members[k], missed, last = hit, 0, k
+            # Each frame starts a scan only once, or a long-held line would be rescanned from every frame.
+            visited.update(members.items())
+            if rows[last][0] - rows[start][0] + interval_sec < _HELD_MIN_SECONDS:
+                continue
+            others = []
+            for k, i in members.items():
+                for j, n in enumerate(norms[k]):
+                    if j != i and len(n) >= 2 and not any(_same_caption(n, o) for o in others):
+                        others.append(n)
+            if len(others) >= _HELD_MIN_OTHER_TEXTS:
+                drop.update(members.items())
+    return [(ts, "\n".join(ln for i, ln in enumerate(lines) if (k, i) not in drop))
+            for k, (ts, lines) in enumerate(rows)]
+
+
 # A caption this long that shows for a single sample is a real short caption, not a misread blip.
 _SOLO_MIN_CHARS = 8
 # Differing samples between two reads of one caption that are taken for flicker; more is another caption.
@@ -1173,5 +1229,6 @@ def extract_hardsub_subtitles(video_path: str, language: str = "zh",
                                    info, progress_cb, cancel_check, ahead)
 
     cues = [cue for tracks in timed_texts for track in tracks
-            for cue in dedupe_into_cues(track, sample_interval, min_consecutive=min_consecutive_samples)]
+            for cue in dedupe_into_cues(drop_held_lines(track, sample_interval), sample_interval,
+                                        min_consecutive=min_consecutive_samples)]
     return sorted(cues, key=lambda cue: cue["start"])

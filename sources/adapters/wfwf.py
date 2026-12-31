@@ -50,7 +50,9 @@ class WfwfSource(PlainImageDownload, SourceAdapter):
     languages = ["ko"]
     url_patterns = [r"wfwf\d*\.com/(?:list|view)\?toon=\d+"]
     base_urls = [BASE_URL]
-    host_min_interval = {"wfwf546.com": 2.5}
+    # The name with a number, which is how this site changes address.
+    host_pattern = r"wfwf[0-9]{3}\.com"
+    host_min_interval = {"*": 2.5}
     images_only = True
 
     def __init__(self, client=None, base_url: str | None = None, **client_kwargs):
@@ -65,6 +67,13 @@ class WfwfSource(PlainImageDownload, SourceAdapter):
     def verify_site(cls, text: str) -> bool:
         """A page of this site: it links to /list?toon=<id> series at least three times."""
         return len(set(re.findall(r'href="/list\?toon=(\d{1,12})', text or ""))) >= 3
+
+    @classmethod
+    def moved_to(cls, text: str) -> list:
+        """The old address answers 200 with a small page naming the new one and no site links."""
+        if not text or len(text) > 20000 or cls.verify_site(text):
+            return []
+        return re.findall(r"https://(wfwf[0-9]{3}\.com)(?![A-Za-z0-9.-])", text)
 
     def _page(self, path: str, action: str) -> str:
         return self.site.get(path, action=action, use_cache=False).text

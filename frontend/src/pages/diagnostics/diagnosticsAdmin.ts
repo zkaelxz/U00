@@ -140,10 +140,6 @@ export function setupSummary(rows: SetupRow[]): string {
   return `${bad.length} ${bad.length === 1 ? 'problem' : 'problems'}: ${bad.map((r) => r.label).join(', ')}`
 }
 
-/** One "‹name›: ‹version›" row per model engine. */
-export const engineRow = (m: ModelEngineVersion) =>
-  `${m.name}: ${m.installed ? (m.version ?? 'installed') : 'not installed'}`
-
 type HeaderBadge = { key: string; text: string; tone: BadgeTone }
 
 /**
@@ -249,6 +245,7 @@ export const MODEL_DOWNLOAD_IDS: Record<string, string[]> = {
   'LaMa-manga': ['lama_manga'],
   'Hi-SAM text mask': ['hisam_text_mask'],
   'Koharu high-res layout': ['koharu_highres'],
+  'Koharu layout 3 add-on': ['koharu_layout_addon'],
   'audio-separator': ['vocal_separation_fv4'],
   'Nemotron-3-Diarization': ['nemotron_diarization'],
   'pyannote diarization model': ['pyannote_diarization'],

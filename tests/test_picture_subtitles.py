@@ -76,7 +76,9 @@ def test_track_is_drawn_over_black_so_only_the_caption_frames_are_lit(isolated_d
     frames = hardsub_ocr.extract_picture_subtitle_frames(
         video, 1, str(tmp_path / "frames"), 0.5, info["size"], info["duration"])
     lit = [ts for ts, p in frames if cv2.imread(p, 0).max() > 100]
-    assert lit and len(lit) < len(frames) / 2
+    # Captions fill 4 of the 9 s; a frame on a caption's edge may or may not be lit, depending on how the
+    # encoder rounds its timestamp, so the bar sits above half and still fails an all-lit track.
+    assert lit and len(lit) <= len(frames) * 0.7
     assert frames[1][0] == 0.5
 
 

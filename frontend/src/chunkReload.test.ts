@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
-import { isChunkLoadError, shouldReloadForChunk } from './chunkReload'
+import { isChunkLoadError, reloadForChunk, shouldReloadForChunk } from './chunkReload'
 
 function memory() {
   const data = new Map<string, string>()
@@ -24,6 +24,23 @@ describe('shouldReloadForChunk', () => {
     expect(shouldReloadForChunk(null, 1_000_000)).toBe(false)
     const throwing = { getItem: () => { throw new Error('blocked') }, setItem: () => {} }
     expect(shouldReloadForChunk(throwing, 1_000_000)).toBe(false)
+  })
+})
+
+describe('reloadForChunk', () => {
+  it('reloads once, then refuses inside the guard window', () => {
+    const reload = vi.fn()
+    const win = { sessionStorage: memory(), location: { reload } } as unknown as Window
+    expect(reloadForChunk(win)).toBe(true)
+    expect(reloadForChunk(win)).toBe(false)
+    expect(reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not reload when reading sessionStorage itself throws', () => {
+    const reload = vi.fn()
+    const win = { get sessionStorage(): Storage { throw new Error('blocked') }, location: { reload } } as unknown as Window
+    expect(reloadForChunk(win)).toBe(false)
+    expect(reload).not.toHaveBeenCalled()
   })
 })
 

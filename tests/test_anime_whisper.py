@@ -473,3 +473,24 @@ class TestGpuFallback:
         h["model"].transcribe = boom
         with pytest.raises(RuntimeError, match="tokenizer"):
             run([(1.0, 2.0)], use_gpu=True)
+
+
+class TestFolderNotWritable:
+    def test_a_refused_set_aside_says_why_and_leaves_the_old_folder_alone(
+            self, monkeypatch, model_home):
+        FakeHub(monkeypatch)
+        model_home.mkdir()
+        (model_home / "model.bin").write_bytes(b"older install")
+        real_replace = os.replace
+
+        def refuse_the_old_folder(src, dst):
+            if str(src) == str(model_home):
+                raise PermissionError(13, "Access is denied", str(src))
+            return real_replace(src, dst)
+        monkeypatch.setattr(os, "replace", refuse_the_old_folder)
+        with pytest.raises(wm.ModelDownloadError) as err:
+            wm._fetch_anime_whisper(None)
+        assert "anime_whisper folder" in str(err.value) and "rights" in str(err.value)
+        assert str(model_home.parent) not in str(err.value)
+        assert (model_home / "model.bin").read_bytes() == b"older install"
+        assert [n for n in os.listdir(model_home.parent) if n.endswith(".partial")] == []

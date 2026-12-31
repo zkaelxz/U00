@@ -28,6 +28,12 @@ def carry_line_provenance(drama_id, changes: dict) -> None:
                              "AND line_id = ? AND output_hash = ?", rows)
 
 
+def has_line_provenance_prompt(drama_id, prompt_version: str) -> bool:
+    with contextlib.closing(db.get_conn()) as conn:
+        return conn.execute("SELECT 1 FROM line_provenance WHERE drama_id = ? AND prompt_version = ? "
+                            "LIMIT 1", (drama_id, prompt_version)).fetchone() is not None
+
+
 def latest_line_provenance(drama_id) -> dict | None:
     """The engine, model and time (epoch seconds) of the title's most recently recorded translated line."""
     with contextlib.closing(db.get_conn()) as conn:

@@ -514,6 +514,14 @@ class TestLineCutAtAQuote:
         monkeypatch.setattr(local, "_ollama_chat", chat)
         _engine().translate_batch(["你好"], {})
         assert "curly quotes" in chat.bodies[0]["messages"][0]["content"]
+
+    def test_the_translator_novel_prompt_keeps_its_single_quotation_marks(self, monkeypatch):
+        from engine_backends import novel_recipe
+        chat = _Chat(_reply('{"1": "Hello."}'))
+        monkeypatch.setattr(local, "_ollama_chat", chat)
+        _engine().translate_batch(["你好"], {"style_guidelines": novel_recipe.build_guidelines([])})
+        system = chat.bodies[0]["messages"][0]["content"]
+        assert "\u2018like this\u2019" in system and "curly quotes (\u201c" not in system
 class TestRepliesIntoChineseJapaneseKorean:
     """Standalone Translate (and the page and extension bridges) can ask Ollama for
     English to zh/ja/ko. The reply check reads every reply as English, so CJK in it

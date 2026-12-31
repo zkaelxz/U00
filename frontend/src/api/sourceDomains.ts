@@ -15,6 +15,10 @@ export const saveSourceDomains = (source: string, domains: string[], f?: Fetch) 
   postJson<SourceDomainEntry>(`${BASE}/${seg(source)}`, { domains }, pcOnlyFetch(f))
 export const resetSourceDomains = (source: string, f?: Fetch) =>
   postJson<SourceDomainEntry>(`${BASE}/${seg(source)}/reset`, {}, pcOnlyFetch(f))
+export const keepAutoDomain = (source: string, f?: Fetch) =>
+  postJson<SourceDomainEntry>(`${BASE}/${seg(source)}/keep-auto`, {}, pcOnlyFetch(f))
+export const undoAutoDomain = (source: string, f?: Fetch) =>
+  postJson<SourceDomainEntry>(`${BASE}/${seg(source)}/undo-auto`, {}, pcOnlyFetch(f))
 export const confirmDomainProposal = (source: string, host: string, f?: Fetch) =>
   postJson<SourceDomainEntry>(`${BASE}/proposals/confirm`, { source, host }, pcOnlyFetch(f))
 export const dismissDomainProposal = (source: string, host: string, f?: Fetch) =>

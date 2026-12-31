@@ -134,7 +134,7 @@ def _empty() -> dict:
 
 
 _SETTING_KEYS = {"transcribe": transcribe_options_service.QUEUE_SETTING_KEYS,
-                 "translate": TRANSLATE_KEYS, "export": EXPORT_KEYS, DOWNLOAD: ("url",), NAMES: ("source", "engine", "model"),
+                 "translate": TRANSLATE_KEYS, "export": EXPORT_KEYS, DOWNLOAD: ("url", "lend_login"), NAMES: ("source", "engine", "model"),
                  IMPORT: ("url", "local"), TEXT: (), APPEND: ("from_chapter",),
                  LINES: ("engine", "model", "chapter_from", "chapter_to", "one_narrator", "cost_accepted", "append"),
                  FOLLOW: ("job_id",), RUN_TRANSLATE: ("engine", "locale", "model", "capped", "new_lines_only"),
@@ -327,8 +327,7 @@ def _title_name(drama: Optional[dict]) -> str:
 
 def _translate_engine(drama: dict) -> str:
     from services import engine_routing_service
-    return (drama.get("translation_engine")
-            or engine_routing_service.resolve_capability("translation.cheap"))
+    return engine_routing_service.title_translation_engine(drama)
 
 
 def _item_changed_rows(item: dict, drama: Optional[dict]) -> list:
@@ -1039,7 +1038,8 @@ def _start_item(item: dict) -> Optional[str]:
             principal if principal is None or item.get("by_admin") else dict(principal, held_for_disk=True))
         if item["step"] == DOWNLOAD:
             return quick_video_service.start_download(
-                drama, (item.get("settings") or {}).get("url"), item["at_pc"], principal)
+                drama, (item.get("settings") or {}).get("url"), item["at_pc"], principal,
+                lend_login=(item.get("settings") or {}).get("lend_login") is True)
         if item["step"] == "transcribe":
             # Again at start: the title's model choice may have changed since it was added.
             model_readiness_service.require_ready(

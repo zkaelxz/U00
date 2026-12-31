@@ -748,7 +748,8 @@ from db.media_journal import (  # noqa: E402,F401
 
 
 from db.job_checkpoints import record_checkpoint_unit  # noqa: E402,F401
-from db.line_provenance import carry_line_provenance, latest_line_provenance, provenance_hash  # noqa: E402,F401
+from db.line_provenance import (  # noqa: E402,F401
+    carry_line_provenance, has_line_provenance_prompt, latest_line_provenance, provenance_hash)
 
 
 from db.library_folder import (  # noqa: E402,F401

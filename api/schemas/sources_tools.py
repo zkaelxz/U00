@@ -82,6 +82,7 @@ class SourceExtractionAccess(BaseModel):
 
 class SourceExtraction(BaseModel):
     """One pasted-URL attempt. `url` is scheme+host+path only."""
+    id: Optional[int] = None
     url: str
     created_at: Optional[float] = None
     content_type: str

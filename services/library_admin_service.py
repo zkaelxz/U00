@@ -40,8 +40,8 @@ import db
 from jobs import job_store
 import storage
 from engine_backends import compatible_server, engine_registry
-from services import (drama_service, keep_original_service, ownership_service, paid_job_service, settings_service,
-                      translate_run_service, translate_service)
+from services import (drama_service, engine_routing_service, keep_original_service, ownership_service,
+                      paid_job_service, settings_service, translate_run_service, translate_service)
 from services import library_translated_guard
 from services import workspace_job_service as wjs
 from lib.errors import (ConflictError, ForbiddenError, InvalidInputError, NotFoundError,
@@ -307,7 +307,7 @@ def _bulk_translate_plan(ids, principal=None):
         elif drama_service.job_running_for_drama(did):
             skipped.append({"drama_id": did, "reason": "job_running"})
         else:
-            engine = drama.get("translation_engine") or settings_service.get("default_engine")
+            engine = engine_routing_service.title_translation_engine(drama)
             if engine_registry.price_unknown(engine):
                 # Refused for the whole batch, this one title would keep the others from running.
                 skipped.append({"drama_id": did,

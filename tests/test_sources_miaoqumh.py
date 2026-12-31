@@ -183,8 +183,19 @@ class TestParseUrl:
 
 
 class TestRegistration:
-    def test_registered_and_found_by_url(self):
+    def test_registered_and_recognised_by_url_but_switched_off_while_closed(self, isolated_db):
         from sources import registry
-        adapter = registry.find_for_url("https://miaoqumh.org/1001/2001.html")
-        assert adapter is not None
-        assert adapter.name == "miaoqumh"
+        cls = registry.adapter_class_for_url("https://miaoqumh.org/1001/2001.html")
+        assert cls is miaoqumh.MiaoqumhSource
+        assert not registry.is_enabled("miaoqumh")
+        assert registry.find_for_url("https://miaoqumh.org/1001/2001.html") is None
+        assert "closed or moved" in registry.off_message("miaoqumh")
+        assert registry.off_message("baozimh") == "That source is switched off."
+
+    def test_switching_it_on_again_works_and_off_again_closes_it(self, isolated_db):
+        from sources import registry
+        registry.set_enabled("miaoqumh", True)
+        assert registry.is_enabled("miaoqumh")
+        assert registry.find_for_url("https://miaoqumh.org/1001/2001.html").name == "miaoqumh"
+        registry.set_enabled("miaoqumh", False)
+        assert not registry.is_enabled("miaoqumh")

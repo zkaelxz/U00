@@ -155,7 +155,7 @@ matches stay below; if no engine is available it says so and search still works.
   the PC only People and Activity log show. A link such as `#/admin?card=remote` opens the part it names. **People
   and access > PC profiles** (at the PC): set a PIN and the PC window opens on a "Who's using Baihe?" screen.
   Guest leaves out every title and series marked private (the Sharing list too); Owner needs the PIN, and **Switch profile** in the
-  header goes back to Guest. Turning it on can mark all your current titles private in the same step (a
+  header goes back to Guest (this switches the whole PC, so a window you left on Owner asks for the PIN again when you return to it, and the Library says when it is showing Guest). Turning it on can mark all your current titles private in the same step (a
   switch, off by default, sent with the PIN; it sets the same private flag household members see, and turning
   profiles off does not undo it). The PIN is 6 to 12 digits; five wrong PINs pause attempts for a minute (a
   restart does not reset the pause), a restart always comes back to Guest, and a restore keeps this PC's PIN.
@@ -255,6 +255,10 @@ matches stay below; if no engine is available it says so and search still works.
   Jobs page shows them as interrupted.
 - **Why a link was refused**: the message says which rule applied: still live, an upcoming stream or premiere,
   a playlist or channel, or "This video is 7 h 42 m; the limit is 6 h".
+- **A YouTube link from a phone or another device**: it is fetched without the PC's saved cookie login. If
+  YouTube answers with its "confirm you're not a bot" check, a signed-in account's download tries once more with
+  that login, only for a public video and never for a part; a private, members-only or sign-in-only video stops
+  with "isn't public". The login is never shown. A refusal says whether the login was used.
 - **Longer than 6 hours**: **Download anyway** raises the limit to 12 hours for that one download. The message
   shows the disk space it needs, and the free space is checked before it starts. It is not a setting.
 - **Video quality**: when you download a video from a link, pick the largest picture to keep: Best available,

@@ -91,13 +91,14 @@ class TestSearch:
 
 
 class TestLists:
-    HOME = {"popularItems": [{"slug": "test-camp", "name": "Test Camp", "cover": "https://rx.example.invalid/c1.webp"},
-                             {"slug": "../escape", "name": "Bad"}],
-            "latest": {"items": [{"slug": "other-title", "name": "Other Title"}],
+    TRENDING = {"items": [{"slug": "test-camp", "name": "Test Camp", "cover": "https://rx.example.invalid/c1.webp"},
+                          {"slug": "../escape", "name": "Bad"}]}
+    HOME = {"latest": {"items": [{"slug": "other-title", "name": "Other Title"}],
                        "pagination": {"page": 1, "has_next": True}}}
 
-    def test_popular_and_latest_come_from_the_home_page_data(self):
-        a, _ = _adapter({f"{BASE}/home": html(_next_page(self.HOME))})
+    def test_popular_comes_from_the_trending_page_and_latest_from_the_home_page(self):
+        a, _ = _adapter({f"{BASE}/home": html(_next_page(self.HOME)),
+                         f"{BASE}/trending/manga": html(_next_page(self.TRENDING))})
         assert [r.series_id for r in a.popular()] == ["test-camp"]
         assert [r.series_id for r in a.latest()] == ["other-title"]
 
@@ -106,9 +107,11 @@ class TestLists:
         assert a.latest(2) == [] and not t.calls
 
     def test_missing_list_is_a_layout_change(self):
-        a, _ = _adapter({f"{BASE}/home": html(_next_page({}))})
+        a, _ = _adapter({f"{BASE}/home": html(_next_page({})), f"{BASE}/trending/manga": html(_next_page({}))})
         with pytest.raises(mangak.LayoutChanged):
             a.popular()
+        with pytest.raises(mangak.LayoutChanged):
+            a.latest()
 
 
 class TestSeries:

@@ -91,7 +91,15 @@ the Library batch, **Redo these with …** and Review's "Retranslate these" repe
 reads as historical (palace, sect or martial-arts setting) and has no style note yet starts with a built-in
 historical style note in More options (literary voice, single-quoted dialogue, pinyin names and kinship terms,
 the original's point of view kept); clear it or write your own to change it. Members' runs use it too. Modern
-novels, and any title with a note of its own or a Settings default note, are unchanged.
+novels, and any title with a note of its own or a Settings default note, are unchanged. A historical Chinese
+novel also starts on Gemma 4 through Ollama instead of the Settings engine, with a short "literary translator"
+prompt in place of the long novel rules and the built-in note (a note you wrote yourself is still sent). It
+keeps an engine you gave the title (a profile, a workflow tier, a series default or a Bulk run), even the
+Settings engine itself (a title made before this version keeps only an engine that differs from the Settings
+engine, as the app cannot tell which one you picked), and stays on the Settings engine when Ollama
+is not answering or a hosted Ollama default is switched off; any other engine you pick for a run uses the long
+prompt as before. A novel that already has English from before keeps the engine and prompt it started with, so
+its voice does not change partway; only a novel with nothing translated yet starts this way.
 
 **Settings chosen for members.** On a member account, Translate (Simple or Full) shows "The engine and
 settings are chosen for you." instead of the engine, model, cost estimate and More options. Their run sends
@@ -416,7 +424,7 @@ it, one button such as **Step 2 of 4 · English** that opens the steps (one per 
 tools switch, with the main button across the page under the header (inside that panel on the Review step
 while something may need a look, so the first card comes first; once nothing does, **Export** stays under the
 header); a title's episodes are in Review's Episodes tab described above, and in the title page's Overview.
-On a phone the title page's tabs are one **Section** picker, and its **⋯** sheet also holds the Guided / All tools switch. The choice is remembered in this browser, Guided is the default until someone picks All tools, and a
+On a phone the title page's tabs are one **Section** picker (a ✓ marks the current section), and its **⋯** sheet also holds the Guided / All tools switch. The choice is remembered in this browser, Guided is the default until someone picks All tools, and a
 link that names a stage always opens that stage. Guided also trims the stages: in Review, a line shows its
 start time only (no end time, characters-per-second number or dub file name; the number still appears on a
 line flagged for reading speed), and under All (in All tools too) the active line's buttons are Play, Edit
@@ -696,7 +704,8 @@ bar: a background job (up to 200 lines, shown under Jobs) hears each ticked line
 only its words. A line you edit or retime while it runs is left as you made it, and Jobs says how many; a line
 it can't place, or one over a minute long, keeps its old words. It needs torch, torchaudio and uroman (Diagnostics). On a title with a video, **Frame timing** opens the picture at the line's first
 and last frame side by side: ◀ frame and frame ▶ (or ← and →, Shift for ten frames) step the edge you are on,
-and `,` and `.` jump it to the previous or next shot change. On a wide screen, a title with a video keeps the
+and `,` and `.` jump it to the previous or next shot change. While it, or any other dialog, is open, Review's
+keyboard shortcuts (Alt+Space included) are off. On a wide screen, a title with a video keeps the
 video and the waveform pinned in a card beside the line list, so you can adjust a line's edges on the
 waveform, read the lines and watch the video without scrolling. On a screen at least 1100 px wide, Review fits
 the window and the page itself does not scroll: the lines scroll on their own, together with their toolbar and
@@ -1062,7 +1071,8 @@ Other transcribe options (Workspace > Transcribe > Run > Advanced options, folde
 Models and backends, Guards (Developer Mode) and Switches, which lists every on/off option and names the ones
 that are on when folded; Use Groq appears there only once a Groq key is set in Settings. Switches opens on a title whose options were never saved, and Speakers opens once
 they are; each fold remembers how you left it. "Extra names to expect" sits with the replacement prompt in the
-"More: replace the automatic prompt" fold, whose header says what is set. Ranges read like "0.1-2.0 s, default
+"More: replace the automatic prompt" fold, whose header says what is set. A finished Whisper run says in its
+Jobs summary whether it had a name hint or no glossary names to go on; names added later only help a re-transcribe. Ranges read like "0.1-2.0 s, default
 0.35 s"):
 - **Min silence** (ms; default 1000, range 100-3000; lower values split at shorter pauses and can cut
   mid-sentence; Whisper also never keeps one speech stretch longer than 20 s; a title that saved 300 moved to
@@ -1232,7 +1242,7 @@ read most frames agreed on. A line starts and ends halfway between the sampled f
 (or last) seen and the one next to it, so its times are within half the "Hardsub interval" of the caption's. A read missing one line of a caption (the translation under the original) still
 counts as that caption, and a caption of 8 or more characters read in a single sample is kept. With RapidOCR it also finds text that does not belong to the captions (a
 stream's chat panel, corner labels, a clock, a card that stays put), leaves it out of the read and takes the caption
-rows from the remaining text, all found again for each video. Limits: the other
+rows from the remaining text, all found again for each video. A prompt card that holds one text for 8 seconds or more while three or more different captions come and go beside it is left out of those lines too, even when it is read a little differently each time. Limits: the other
 engines read one caption band only, a static logo can outscore a faint caption, and it is slower than audio transcription (raise the
 "Hardsub interval" to speed it up). For Chinese, Korean and Japanese titles the Hardsub OCR picker starts on
 Auto: RapidOCR, then PaddleOCR, then Tesseract only if neither is installed (Tesseract is a separate program
