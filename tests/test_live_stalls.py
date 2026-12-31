@@ -1209,9 +1209,10 @@ class TestIdleUnload:
             pass
         model = Model()
         ref = weakref.ref(model)
+        holder = [model]
 
         def load_then_fail(cb):
-            local = model
+            local = holder.pop()
             _cache_model("k_gpu", local)
             raise RuntimeError("decode failed")
         with pytest.raises(RuntimeError):

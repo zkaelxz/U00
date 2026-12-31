@@ -132,8 +132,10 @@ class _Call:
 
     def _run(self, on_done=None):
         self.ident = threading.get_ident()
+        target = self._target
+        assert target is not None   # a call is run once
         try:
-            self._target()
+            target()
         finally:
             if on_done is not None:
                 # Before the call counts as ended, so no one sees the model it loaded unclaimed.
