@@ -472,6 +472,9 @@ def _free_idle_models(state: dict, now: float) -> None:
         # poller's thread crashed the whole app (access violation), and the
         # same family of crash made shutdown stop freeing them.
         whisper_models.release_gpu_models(ctranslate2=False)
+        # What Live's thread loaded it frees itself; a busy one is left alone.
+        # Short, because this is the poller's thread.
+        whisper_models.request_owned_unload(timeout=2.0)
     except Exception as exc:
         _warn("GPU guard: freeing the app's models failed", exc)
 

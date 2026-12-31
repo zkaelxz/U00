@@ -4,6 +4,7 @@ and the services call into it."""
 
 import os
 import sys
+import time
 import uuid
 from dataclasses import dataclass
 
@@ -210,8 +211,7 @@ def release_whisper_models():
     throws away the transcription Whisper just finished."""
     import gc
     import sys
-    _whisper_model_cache.clear()
-    _whisper_device_info.clear()
+    _clear_whisper_cache()
     gc.collect()
     torch = sys.modules.get("torch")
     if torch is not None:
@@ -220,6 +220,44 @@ def release_whisper_models():
                 torch.cuda.empty_cache()
         except Exception:
             pass  # a broken CUDA install must not fail the stage that follows
+
+
+# cache key -> request(timeout) of the thread that loaded that model. A model
+# loaded on one thread and freed on another crashed the app (access violation in
+# ctranslate2.dll), so the release functions ask the owner instead of clearing it.
+_thread_owned: dict = {}
+
+
+def register_thread_owned(key, request) -> None:
+    _thread_owned[key] = request
+
+
+def unregister_thread_owned(key) -> None:
+    _thread_owned.pop(key, None)
+
+
+def request_owned_unload(timeout: float = 10.0) -> bool:
+    """Asks the thread that owns cached models to free them, waiting up to
+    `timeout` seconds in all; True if any left the cache. An owner that is busy
+    or stuck is left alone."""
+    before = [k for k in _thread_owned if k in _whisper_model_cache]
+    if not before:
+        return False
+    deadline = time.monotonic() + timeout
+    for request in {id(r): r for r in _thread_owned.values()}.values():
+        request(max(0.0, deadline - time.monotonic()))
+    return any(k not in _whisper_model_cache for k in before)
+
+
+def _clear_whisper_cache() -> None:
+    """Clears every cached Whisper model this thread may free: the owned ones
+    are first asked to go, and stay if their owner did not answer."""
+    request_owned_unload()
+    for key in list(_whisper_model_cache):
+        if key in _thread_owned:
+            continue
+        _whisper_model_cache.pop(key, None)
+        _whisper_device_info.pop(key, None)
 
 
 def release_whisper_model_keys(keys):
@@ -256,8 +294,7 @@ def release_gpu_models(*, ctranslate2: bool = True):
     import gc
     import sys
     if ctranslate2:
-        _whisper_model_cache.clear()
-        _whisper_device_info.clear()
+        _clear_whisper_cache()
     for module_name, cache_name in (("asr_backend", "_asr_model_cache"),
                                     ("forced_align", "_aligner_model_cache"),
                                     ("scanlate.scanlate_lama", "_lama_gpu")):
@@ -827,7 +864,13 @@ def load_whisper_model(model_size: str, use_gpu: bool = False, local_model_path:
     target = local_model_path or model_size
     cache_key = f"{target}_{'gpu' if use_gpu else 'cpu'}"
     import memory_headroom as mh
-    mh.before_load("whisper", target, use_gpu, cache_key in _whisper_model_cache)
+    try:
+        mh.before_load("whisper", target, use_gpu, cache_key in _whisper_model_cache)
+    except mh.HeadroomError:
+        # Live's idle model may be what is in the way; it frees it on its own thread.
+        if not request_owned_unload():
+            raise
+        mh.before_load("whisper", target, use_gpu, cache_key in _whisper_model_cache)
     if cache_key in _whisper_model_cache:
         return _handed_out(_whisper_model_cache[cache_key])
 

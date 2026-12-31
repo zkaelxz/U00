@@ -1102,6 +1102,7 @@ class TestIdleUnload:
         monkeypatch.setattr("jobs.gpu_slots.holder_count", lambda *a, **k: 0)
         yield
         whisper_models._whisper_model_cache.clear()
+        whisper_models._thread_owned.clear()
 
     def _runner(self):
         return live_whisper.WhisperRunner(lambda: False, lambda t, key=None: None, poll=0.005, grace=0.05)
@@ -1208,3 +1209,76 @@ class TestIdleUnload:
         assert _wait(lambda: not whisper_models._whisper_model_cache)
         gc.collect()
         assert ref() is None
+
+    def _load_on_owner(self, monkeypatch):
+        """Loads a model on the owner thread and returns (freed_on, loader)."""
+        monkeypatch.setenv("BAIHE_LIVE_WHISPER_IDLE_SECONDS", "3600")
+        freed, loader = [], []
+        real = whisper_models.release_whisper_model_keys
+
+        def release(keys):
+            freed.append(threading.get_ident())
+            real(keys)
+        monkeypatch.setattr(whisper_models, "release_whisper_model_keys", release)
+
+        def load(cb):
+            loader.append(threading.get_ident())
+            whisper_models._whisper_model_cache["k_gpu"] = object()
+        self._runner().run(load, 5, "load")
+        assert _wait(lambda: "k_gpu" in whisper_models._thread_owned)
+        return freed, loader
+
+    def test_a_job_ending_inside_the_idle_wait_leaves_the_free_to_the_owner(self, monkeypatch):
+        freed, loader = self._load_on_owner(monkeypatch)
+        whisper_models.release_gpu_models()   # what a transcription job calls when it ends
+        assert not whisper_models._whisper_model_cache
+        assert freed == loader
+
+    def test_free_inside_the_idle_wait_leaves_the_free_to_the_owner(self, monkeypatch):
+        freed, loader = self._load_on_owner(monkeypatch)
+        whisper_models.release_whisper_models()
+        assert not whisper_models._whisper_model_cache
+        assert freed == loader
+
+    def test_a_job_that_cannot_fit_its_model_asks_the_owner_for_the_room(self, monkeypatch):
+        import memory_headroom
+        freed, loader = self._load_on_owner(monkeypatch)
+        calls = []
+
+        def before_load(*a, **k):
+            calls.append(1)
+            if len(calls) == 1:
+                raise memory_headroom.HeadroomError("no room")
+        monkeypatch.setattr(memory_headroom, "before_load", before_load)
+        with pytest.raises(Exception) as err:   # past the check, the sandbox has no faster-whisper to load
+            whisper_models.load_whisper_model("small", use_gpu=True)
+        assert len(calls) == 2 and freed == loader
+        assert not isinstance(err.value, memory_headroom.HeadroomError)
+
+    def test_a_job_with_room_does_not_evict_the_owners_model(self, monkeypatch):
+        import memory_headroom
+        freed, _ = self._load_on_owner(monkeypatch)
+        monkeypatch.setattr(memory_headroom, "before_load", lambda *a, **k: None)
+        with pytest.raises(Exception):
+            whisper_models.load_whisper_model("small", use_gpu=True)
+        assert not freed and "k_gpu" in whisper_models._whisper_model_cache
+
+    def test_a_busy_owner_is_left_alone_and_the_caller_is_not_held_up(self, monkeypatch):
+        freed, _ = self._load_on_owner(monkeypatch)
+        release = threading.Event()
+        runner = live_whisper.WhisperRunner(lambda: False, lambda t, key=None: None,
+                                            clock=TickingClock(), poll=0.005, grace=0.05, gpu=False)
+        with pytest.raises(live_whisper.ChunkTimeout):
+            runner.run(lambda cb: release.wait(20), 3, "stuck")
+        start = time.monotonic()
+        assert not whisper_models.request_owned_unload(timeout=0.3)
+        assert time.monotonic() - start < 2
+        assert "k_gpu" in whisper_models._whisper_model_cache
+        release.set()
+
+    def test_the_guard_asks_the_owner_to_free_the_idle_model(self, monkeypatch):
+        from jobs import gpu_guard
+        freed, loader = self._load_on_owner(monkeypatch)
+        gpu_guard.reset_for_tests()
+        gpu_guard.tick(reading=(500.0, 60.0))
+        assert freed == loader and not whisper_models._whisper_model_cache

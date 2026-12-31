@@ -141,20 +141,31 @@ class _Call:
             self._done.set()
 
 
+class _UnloadRequest:
+    """Asks the owner thread to free the models it loaded, for a caller on
+    another thread (a job that ended or is starting, Free, the GPU guard)."""
+
+    def __init__(self):
+        self.done = threading.Event()
+
+
 class _Owner:
     """The ONE thread that loads, decodes with and frees Live's cached Whisper
     model. A CTranslate2 CUDA model freed from a thread other than the one that
     loaded it crashed the whole app (access violation in ctranslate2.dll), and
     a thread per call left every model with a loader that was already gone.
-    After IDLE_UNLOAD_SECONDS with no call the thread frees the model it loaded
-    and ends; the next call starts a new thread, which loads afresh."""
+    The models it loaded are registered with whisper_models, whose release
+    functions then ask this thread to free them instead of clearing the cache
+    themselves. After IDLE_UNLOAD_SECONDS with no call the thread frees them
+    too and ends; the next call starts a new thread, which loads afresh."""
 
     def __init__(self):
         self._cond = threading.Condition()
         self._queue = collections.deque()
         self._thread = None
+        self._loaded: dict = {}   # cache key -> id of the model the owner loaded; owner thread only
 
-    def submit(self, call: _Call) -> None:
+    def submit(self, call) -> None:
         with self._cond:
             self._queue.append(call)
             if self._thread is None:
@@ -173,10 +184,30 @@ class _Owner:
         with self._cond:
             self._thread = None
             self._queue.clear()
+        self._forget_all()
+
+    def request_unload(self, timeout: float) -> None:
+        """Asks the owner to free what it loaded and waits up to `timeout` for
+        it. A busy or stuck owner just runs the request when its call ends; the
+        caller carries on without the memory. Called on the owner thread
+        itself (a Live call whose load needs room), it frees at once."""
+        with self._cond:
+            if self._thread is None:
+                return
+            if self._thread is threading.current_thread():
+                direct = True
+            else:
+                direct = False
+                request = _UnloadRequest()
+                self._queue.append(request)
+                self._cond.notify()
+        if direct:
+            self._free_loaded(check_slots=False)
+        else:
+            request.done.wait(timeout)
 
     def _loop(self) -> None:
         me = threading.current_thread()
-        loaded_here: dict = {}   # cache key -> id of the model this thread loaded
         while True:
             with self._cond:
                 if self._thread is not me:
@@ -185,46 +216,58 @@ class _Owner:
                     self._cond.wait(_idle_unload_seconds())
                     if self._thread is not me:
                         return
-                call = self._queue.popleft() if self._queue else None
-            if call is not None:
-                before = set(whisper_models._whisper_model_cache)
-                call._run()
-                for key, model in list(whisper_models._whisper_model_cache.items()):
-                    if key not in before:
-                        loaded_here[key] = id(model)
+                item = self._queue.popleft() if self._queue else None
+            if isinstance(item, _UnloadRequest):
+                try:
+                    self._free_loaded(check_slots=False)
+                finally:
+                    item.done.set()
                 continue
-            if self._unload(loaded_here):
-                loaded_here = {}
+            if item is not None:
+                before = set(whisper_models._whisper_model_cache)
+                item._run()
+                if self._thread is me:
+                    for key, model in list(whisper_models._whisper_model_cache.items()):
+                        if key not in before:
+                            self._loaded[key] = id(model)
+                            whisper_models.register_thread_owned(key, self.request_unload)
+                continue
+            self._free_loaded(check_slots=True)
             with self._cond:
                 if self._thread is not me:
                     return
-                if not self._queue and not loaded_here:
+                if not self._queue and not self._loaded:
                     # A call that arrives after this starts a new thread.
                     self._thread = None
                     return
 
-    @staticmethod
-    def _unload(loaded_here: dict) -> bool:
-        """True once this thread has freed the models it loaded (or none of
-        them is left to free); False to try again later. Only the ones still
-        cached as this thread loaded them: a model a job replaced or added is
-        that job's. Not while a GPU job holds a slot (a Live session holds one
-        for its whole run): that job may be using the cached model."""
-        if not loaded_here:
-            return True
+    def _forget_all(self) -> None:
+        for key in list(self._loaded):
+            whisper_models.unregister_thread_owned(key)
+        self._loaded = {}
+
+    def _free_loaded(self, check_slots: bool) -> None:
+        """Frees the models this thread loaded that are still cached as it
+        loaded them (a model a job replaced or added is that job's); what could
+        not be freed stays listed for the next try. With check_slots (the idle
+        timer) not while a GPU job holds a slot, since a Live session holds one
+        for its whole run and a job may be using the cached model; a caller
+        that asks has judged that itself."""
+        if not self._loaded:
+            return
         try:
-            from jobs import gpu_slots
-            if gpu_slots.holder_count() > 0:
-                return False
+            if check_slots:
+                from jobs import gpu_slots
+                if gpu_slots.holder_count() > 0:
+                    return
             cache = whisper_models._whisper_model_cache
-            ours = [k for k, ident in loaded_here.items() if k in cache and id(cache[k]) == ident]
+            ours = [k for k, ident in self._loaded.items() if k in cache and id(cache[k]) == ident]
             if ours:
                 whisper_models.release_whisper_model_keys(ours)
                 _log("info", "Live: freed the idle Whisper model")
-            return True
+            self._forget_all()
         except Exception as exc:
             _log("warning", f"Live: could not free the idle Whisper model: {_redacted(exc)}")
-            return False
 
 
 _owner = _Owner()
