@@ -235,6 +235,13 @@ class TestIdleModels:
         whisper_models.release_gpu_models()
         assert "k_gpu" not in whisper_models._whisper_model_cache
 
+    def test_held_message_names_a_kept_whisper_model(self, monkeypatch):
+        monkeypatch.setitem(whisper_models._whisper_model_cache, "k_gpu", object())
+        gpu_guard.tick(reading=(500.0, COOL))
+        assert "Diagnostics > Loaded now" in gpu_guard.hold_reason()
+        monkeypatch.delitem(whisper_models._whisper_model_cache, "k_gpu")
+        assert "Loaded now" not in gpu_guard.hold_reason()
+
     def test_nothing_is_unloaded_while_a_job_runs(self, _library):
         release = threading.Event()
         assert job_launch.start_job("busy_a", release.wait, 5, gpu_touching=True)

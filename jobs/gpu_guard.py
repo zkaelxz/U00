@@ -195,7 +195,20 @@ def hold_reason(now: float | None = None):
         state = dict(_state)
     if not (state["short"] or state["hot"]) or state["at"] is None or now - state["at"] > STALE_SECONDS:
         return None
-    return _held_text(_why(state))
+    return _held_text(_why(state)) + _idle_whisper_note(state)
+
+
+def _idle_whisper_note(state: dict) -> str:
+    """The guard no longer frees cached Whisper models (that crashed the app),
+    so while memory is short and one is cached, say where that memory is and
+    how to get it back instead of leaving a bare "low GPU memory"."""
+    if not state["short"]:
+        return ""
+    import whisper_models
+    if not whisper_models._whisper_model_cache:
+        return ""
+    return (" A speech model stays loaded after Live or a transcription and holds some of it;"
+            " free it in Diagnostics > Loaded now.")
 
 
 def status() -> dict:
