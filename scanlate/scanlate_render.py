@@ -505,7 +505,10 @@ def _render_captions(pil_img, captions, caption_styles, caption_rooms, font_path
 def _without_stage_marks(text: str) -> str:
     """`text` without the asterisks the translator puts round a sound word ("*hesitates*"): drawn on the art
     they read as quotation marks."""
-    return text.strip().strip("*").strip() or text
+    inner = text.strip()
+    if len(inner) > 2 and inner[0] == inner[-1] == "*" and "*" not in inner[1:-1]:
+        return inner[1:-1].strip() or text
+    return text
 
 
 def _caption_size(pil_img, room: dict, text: str, style: dict, font_path) -> int:
@@ -1059,12 +1062,13 @@ def _splits(lines) -> int:
 def _fill_lost_on_part_of_ground(pil_img, b: dict, fill) -> bool:
     """Whether a sign's lettering, set along its band with no outline, would vanish on part of its box: the English
     runs longer than the original line and reaches ground of its own colour (white lettering onto a white drawing)."""
-    if not isinstance(fill, tuple):
+    if not isinstance(fill, tuple) or len(fill) < 3:
         return False
-    x, y = max(0, b["x"]), max(0, b["y"])
-    ground = np.asarray(pil_img.crop((x, y, b["x"] + b["w"], b["y"] + b["h"])).convert("L"), float)
-    if not ground.size:
+    x, y = max(0, int(b["x"])), max(0, int(b["y"]))
+    x2, y2 = min(pil_img.width, int(b["x"] + b["w"])), min(pil_img.height, int(b["y"] + b["h"]))
+    if x2 <= x or y2 <= y:
         return False
+    ground = np.asarray(pil_img.crop((x, y, x2, y2)).convert("L"), float)
     alike = np.abs(ground - sum(fill[:3]) / 3) < scanlate_tuning.FILL_LOST_CONTRAST
     return float(alike.mean()) >= scanlate_tuning.FILL_LOST_SHARE
 
