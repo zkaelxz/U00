@@ -1486,9 +1486,11 @@ def erase_lettering(image_path: str, b: dict, page, gray, grow: float = 1.0, tex
             scanlate_text_mask.erase_region(page, b, text_mask):
         return
     # A sign whose lettering has a coloured glow or a dark edge goes through the mask erase too: the whole-box
-    # fill below leaves that edge's ghost behind the English.
+    # fill below leaves that edge's ghost behind the English. Not where the picture cuts the sign off: the mask
+    # misses the cut line of letters there, which only the whole-box fill takes.
+    cut_off = b["y"] + b["h"] >= page.shape[0] - 2 or b["x"] + b["w"] >= page.shape[1] - 2
     if text_mask is not None and b.get("kind") == "sign" and (
-            b.get("dark_edge") or scanlate_halo.sample_glow(page, b) is not None) and \
+            (b.get("dark_edge") and not cut_off) or scanlate_halo.sample_glow(page, b) is not None) and \
             scanlate_text_mask.erase_region(page, b, text_mask):
         return
     shape_fitted = gray is not None and (b.get("kind") or "bubble") in SHAPE_FITTED_KINDS

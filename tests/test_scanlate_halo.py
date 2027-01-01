@@ -299,3 +299,9 @@ def test_dark_edge_is_false_for_a_mask_of_another_size():
     page, _ = _lettering_page(True)
     box = {"x": 0, "y": 0, "w": page.shape[1], "h": page.shape[0]}
     assert scanlate_halo.dark_edge(page, box, np.ones((10, 10), bool)) is False
+
+
+def test_a_dark_edged_sign_cut_off_by_the_picture_is_painted_over_whole(monkeypatch):
+    cut = {"x": 10, "y": 70, "w": 280, "h": 90, "kind": "sign", "source_text": "abc", "translated_text": "Hi",
+           "dark_edge": True}
+    assert _erased_with(monkeypatch, cut) == ["whole box"]

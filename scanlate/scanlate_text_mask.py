@@ -1005,6 +1005,10 @@ def erase_region(page: np.ndarray, box: dict, page_mask: np.ndarray, inside=None
     extra = scanlate_glow_erase.haze_beyond(roi, found)
     if glow is not None:
         extra |= scanlate_glow_erase.glow_beyond(roi, found, glow)
+    if box.get("dark_edge"):
+        own_roi = np.zeros(roi.shape[:2], bool)
+        own_roi[in_box] = own
+        extra |= scanlate_glow_erase.dark_halo_beyond(roi, own_roi)
     if extra.any():
         if inside is not None and np.shape(inside) == local.shape:
             # A balloon's outline and the art round it are not glow: only what lies inside the balloon goes.
