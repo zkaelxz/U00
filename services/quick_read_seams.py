@@ -90,7 +90,14 @@ def _swallows(joined: dict, other: dict) -> bool:
     width = min(joined["x"] + joined["w"], other["x"] + other["w"]) - max(joined["x"], other["x"])
     height = min(joined["y"] + joined["h"], other["y"] + other["h"]) - max(joined["y"], other["y"])
     area = other["w"] * other["h"]
-    return area > 0 and width > 0 and height > 0 and width * height >= SWALLOWED_SHARE * area
+    return area > 0 and width > 0 and height > 0 and width * height >= SWALLOWED_SHARE * area and _said_in(other, joined)
+
+
+def _said_in(other: dict, joined: dict) -> bool:
+    """Whether the joined read already says what `other` says: only a box that repeats it may be dropped, never
+    a neighbouring balloon with words of its own."""
+    words = re.sub(r"\W+", " ", other.get("translated_text") or "").strip().lower()
+    return bool(words) and words in re.sub(r"\W+", " ", joined.get("translated_text") or "").lower()
 
 
 def _patch(window, scale_from: float, box: tuple, target, scale_to: float, at: tuple) -> None:
