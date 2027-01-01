@@ -3,7 +3,6 @@ import importlib.util
 import os
 import sys
 
-import pytest
 
 _SPEC = importlib.util.spec_from_file_location(
     "seed_youtube_watch_title", os.path.join(os.path.dirname(__file__), "..", "tools", "seed_youtube_watch_title.py"))
