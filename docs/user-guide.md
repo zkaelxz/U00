@@ -250,6 +250,9 @@ matches stay below; if no engine is available it says so and search still works.
   and only such caption tracks are saved: a site that offers only another kind (RTMP, RTSP, FTP) stops with
   yt-dlp's "Requested format is not available".
 - **Several downloads from links**: up to 3 run at once, each starting at least 20 seconds after the last.
+  YouTube links are the exception: they run one at a time, with 2 minutes between the end of one and the
+  start of the next (YouTube flags an account that downloads many videos quickly); a waiting YouTube link
+  says why it waits and does not hold up other sites. The first one starts right away.
   Press Download on more titles and they wait in line ("Queued: 2nd in line" on that title and in Jobs);
   Cancel works while waiting. You can leave the page. If Baihe restarts, waiting downloads are gone and the
   Jobs page shows them as interrupted.
