@@ -64,8 +64,9 @@ def _dir() -> str:
 # "19" (DRAW_VERSION only): sound words lose the asterisks the translator put round them.
 # "20" (DRAW_VERSION only): a sign whose lettering has a dark edge is erased by the mask, and its light English keeps an edge.
 # "21" (DRAW_VERSION only): a dark-edged sign's glow is erased out to where it fades, and one the picture cuts off is painted over whole.
+# "22" (DRAW_VERSION only): a balloon cut between two pictures of a request is read once across the seam and lettered whole in both.
 READ_VERSION = "10"
-DRAW_VERSION = "21"
+DRAW_VERSION = "22"
 # Path prefixes of that code; tools/check_change.py reads this tuple (by AST) to hint at a bump.
 # One tuple: scanlate/ holds both the read and the draw code, so splitting it would only mislead.
 PIPELINE_PATHS = ("image_ocr/", "comic/page_turns.py", "scanlate/", "engine_backends/", "translate/translation_guide.py")
