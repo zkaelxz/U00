@@ -321,3 +321,25 @@ def test_plain_ground_textured_ground_and_a_barely_tinted_ring_are_left_alone():
     for page, letters in (_balloon_with_a_pale_glow(0), _balloon_with_a_pale_glow(60, ground_noise=30),
                           _balloon_with_a_pale_glow(8)):
         assert not scanlate_glow_erase.pale_halo_beyond(page, letters).any()
+
+
+def _light_letters_in_a_lavender_glow_on_speckled_pink(dark_rim: bool):
+    rng = np.random.default_rng(3)
+    page = np.clip(np.array([235, 225, 250]) + rng.integers(-25, 25, (160, 300, 3)), 0, 255).astype(np.uint8)
+    letters = cv2.putText(np.zeros((160, 300), np.uint8), "AB", (60, 100), cv2.FONT_HERSHEY_SIMPLEX, 2.0, 255, 9) > 0
+    away = cv2.distanceTransform((~letters).astype(np.uint8), cv2.DIST_L2, 5)
+    glow = np.clip(1 - away / 16, 0, 1)[..., None]
+    page = (page * (1 - glow) + np.array([250, 200, 190]) * glow).astype(np.uint8)
+    page[letters] = 255
+    if dark_rim:
+        page[:, 240:] = (60, 40, 50)
+    return page, letters
+
+
+def test_a_lavender_glow_round_white_letters_on_speckled_ground_is_erased_but_not_the_dark_art_beside_it():
+    page, letters = _light_letters_in_a_lavender_glow_on_speckled_pink(dark_rim=True)
+    away = cv2.distanceTransform((~letters).astype(np.uint8), cv2.DIST_L2, 5)
+    erased = scanlate_glow_erase.pale_halo_beyond(page, letters)
+    assert erased[(away > 0) & (away <= 10) & (np.arange(300) < 230)[None, :]].mean() > 0.8
+    assert not erased[:, 236:].any()
+    assert not erased[away > 30].any()
