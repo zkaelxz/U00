@@ -734,3 +734,6 @@ CAPTION_ROOM_MIN_GAIN = 1.25
 # What surrounds the room on the copy a trial lettering is drawn on.
 CAPTION_TRIAL_PAD_PX = 8
 
+# Lettering that the page's dark ink measures under this share of what the text mask measures is coloured or pale:
+# its English starts from the mask's size.
+INK_MEASURE_MIN_OF_MASK = 0.6
