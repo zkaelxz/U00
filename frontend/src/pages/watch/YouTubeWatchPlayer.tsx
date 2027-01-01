@@ -15,7 +15,7 @@ const watchEmbedSrc = (id: string) => `${YT_ORIGIN}/embed/${id}?enablejsapi=1&pl
 
 const STOP_CHECK_MS = 100
 
-export function YouTubeWatchPlayer({ videoId, clockRef, caption, onUnplayable, ref }: {
+export function YouTubeWatchPlayer({ videoId, clockRef, caption, onUnplayable, onUseSound, ref }: {
   videoId: string
   /** Set to the clock while this is mounted, for the page's own reading of time, pause and seeks. */
   clockRef: MutableRefObject<HTMLMediaElement | null>
@@ -23,6 +23,8 @@ export function YouTubeWatchPlayer({ videoId, clockRef, caption, onUnplayable, r
   caption: string
   /** The player said the video can't play here (removed, private, embedding off). */
   onUnplayable: () => void
+  /** Switches to the downloaded sound; given only when the title has sound. YouTube's sign-in screen inside the player sends no error, so the person needs this way out. */
+  onUseSound?: () => void
   ref?: Ref<PlayerHandle>
 }) {
   const frame = useRef<HTMLIFrameElement>(null)
@@ -142,11 +144,10 @@ export function YouTubeWatchPlayer({ videoId, clockRef, caption, onUnplayable, r
         />
       </div>
       <p className="yt-watch-strip" data-testid="yt-watch-strip">{caption}</p>
-      {canFullscreen && (
-        <p className="muted yt-watch-note">
-          <button type="button" onClick={() => void enterFullscreen()}>Full screen with lines</button>
-        </p>
-      )}
+      <p className="muted yt-watch-note">
+        {canFullscreen && <button type="button" onClick={() => void enterFullscreen()}>Full screen with lines</button>}
+        {onUseSound && <button type="button" onClick={onUseSound} data-testid="yt-use-sound">Use the sound instead</button>}
+      </p>
     </div>
   )
 }

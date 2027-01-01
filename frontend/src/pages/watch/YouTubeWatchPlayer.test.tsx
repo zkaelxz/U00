@@ -19,3 +19,13 @@ describe('YouTubeWatchPlayer', () => {
     expect(html).toContain('Hello there.')
   })
 })
+
+describe('YouTubeWatchPlayer way out', () => {
+  const render = (onUseSound?: () => void) => renderToStaticMarkup(
+    <YouTubeWatchPlayer videoId="abcdefghijk" clockRef={{ current: null }} caption="" onUnplayable={() => undefined} onUseSound={onUseSound} />,
+  )
+  it('offers the sound instead when the title has sound, because a sign-in screen inside the player sends no error', () => {
+    expect(render(() => undefined)).toContain('Use the sound instead')
+    expect(render()).not.toContain('Use the sound instead')
+  })
+})

@@ -185,7 +185,7 @@ button.watch-row:hover:not(:disabled) { background: var(--surface-2); border: 0;
 .yt-watch-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; }
 .yt-watch-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .yt-watch-strip { display: none; margin: 0; }
-.yt-watch-note { margin: 0.4rem 0 0; }
+.yt-watch-note { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.4rem 0 0; }
 .yt-watch:fullscreen { display: flex; flex-direction: column; background: #000; }
 .yt-watch:fullscreen .yt-watch-frame { flex: 1 1 auto; min-height: 0; aspect-ratio: auto; }
 .yt-watch:fullscreen .yt-watch-strip {

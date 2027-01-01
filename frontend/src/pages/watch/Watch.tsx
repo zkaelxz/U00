@@ -89,7 +89,7 @@ function useYoutubeFailed(id: number) {
 }
 
 /** The title's picture: YouTube's player when the video stays there, else the page's own sound or video player. */
-function WatchPicture({ id, youtubeId, unplayable, original, player, youtubeClock, caption, onUnplayable, still }: {
+function WatchPicture({ id, youtubeId, unplayable, original, player, youtubeClock, caption, onUnplayable, onRetry, still }: {
   id: number
   youtubeId: string | null
   unplayable: boolean
@@ -98,12 +98,14 @@ function WatchPicture({ id, youtubeId, unplayable, original, player, youtubeCloc
   youtubeClock: RefObject<HTMLMediaElement | null>
   caption: string
   onUnplayable: () => void
+  onRetry: () => void
   still: { lines: ReviewLine[]; captionVersion: number; englishAbsent: boolean; sourceStage: string | undefined; lineAt: ComponentProps<typeof Player>['loopLineAt'] }
 }) {
   return (
     <>
       {youtubeId ? (
-        <YouTubeWatchPlayer key={youtubeId} ref={player} videoId={youtubeId} clockRef={youtubeClock} caption={caption} onUnplayable={onUnplayable} />
+        <YouTubeWatchPlayer key={youtubeId} ref={player} videoId={youtubeId} clockRef={youtubeClock} caption={caption} onUnplayable={onUnplayable}
+          onUseSound={original ? onUnplayable : undefined} />
       ) : (
         <StillPlayer
           ref={player} dramaId={id} kind={original ?? 'audio'} lines={still.lines} captionVersion={still.captionVersion}
@@ -112,7 +114,8 @@ function WatchPicture({ id, youtubeId, unplayable, original, player, youtubeCloc
       )}
       {unplayable && (
         <p className="muted" role="status" data-testid="yt-unplayable">
-          YouTube won't play this video here (it may be removed, private, or set not to play outside YouTube). The sound and the lines still work.
+          The picture from YouTube isn't playing here (it may be removed, private, behind a sign-in check, or set not to play outside YouTube). The sound and the lines still work.{' '}
+          <button type="button" onClick={onRetry}>Try the YouTube picture again</button>
         </p>
       )}
     </>
@@ -397,7 +400,7 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
                 <WatchPicture
                   id={id} youtubeId={youtubeId} unplayable={Boolean(media?.external_video) && youtubeFailed} original={original}
                   player={player} youtubeClock={youtubeClock} caption={current ? (current.en.trim() || current.zh) : ''}
-                  onUnplayable={() => setYoutubeFailed(true)} still={{ lines: ordered, captionVersion, englishAbsent, sourceStage, lineAt }}
+                  onUnplayable={() => setYoutubeFailed(true)} onRetry={() => setYoutubeFailed(false)} still={{ lines: ordered, captionVersion, englishAbsent, sourceStage, lineAt }}
                 />
                 {notes.text && <div className="watch-note-overlay" data-testid="watch-note-overlay">{notes.text}</div>}
                 {swipeNote && <div className="watch-swipe-note" role="status">{swipeNote}</div>}
