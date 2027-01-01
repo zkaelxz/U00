@@ -293,3 +293,31 @@ def test_a_dark_glow_is_not_followed_past_the_cap_or_round_plain_ground():
     flat[letters] = 255
     assert scanlate_glow_erase.dark_halo_beyond(flat, letters).sum() == (
         (away > 0) & (away <= 8)).sum()
+
+
+def _balloon_with_a_pale_glow(tint: int, ground_noise: int = 0):
+    """Blue-grey letters on white ground, with a faint bluish glow fading out to 10 px."""
+    letters = np.zeros((140, 260), np.uint8)
+    cv2.putText(letters, "AB", (50, 90), cv2.FONT_HERSHEY_SIMPLEX, 1.6, 255, 7)
+    away = cv2.distanceTransform((letters == 0).astype(np.uint8), cv2.DIST_L2, 5)
+    page = np.full((140, 260, 3), 255, np.uint8)
+    glow = np.clip(1 - away / 10, 0, 1)[..., None] * np.array([tint, tint // 3, 0])
+    page = np.clip(page - glow, 0, 255).astype(np.uint8)
+    if ground_noise:
+        page = np.clip(page.astype(int) + np.random.default_rng(1).integers(-ground_noise, ground_noise, page.shape), 0, 255).astype(np.uint8)
+    page[letters > 0] = (150, 110, 100)
+    return page, letters > 0
+
+
+def test_a_faint_glow_on_flat_pale_ground_is_followed_out_to_where_it_fades():
+    page, letters = _balloon_with_a_pale_glow(60)
+    erased = scanlate_glow_erase.pale_halo_beyond(page, letters)
+    away = cv2.distanceTransform((~letters).astype(np.uint8), cv2.DIST_L2, 5)
+    assert erased[(away > 0) & (away <= 10)].all()
+    assert not erased[away > 15].any()
+
+
+def test_plain_ground_textured_ground_and_a_barely_tinted_ring_are_left_alone():
+    for page, letters in (_balloon_with_a_pale_glow(0), _balloon_with_a_pale_glow(60, ground_noise=30),
+                          _balloon_with_a_pale_glow(8)):
+        assert not scanlate_glow_erase.pale_halo_beyond(page, letters).any()
