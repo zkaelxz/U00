@@ -1,0 +1,141 @@
+"""Black lettering in a white rim on dark or toned art is found and painted out whole, rim included."""
+
+import numpy as np
+import pytest
+from PIL import Image
+
+cv2 = pytest.importorskip("cv2")
+
+from scanlate import scanlate_art_text, scanlate_lama, scanlate_outlined, scanlate_render, scanlate_room  # noqa: E402
+
+BOX = {"x": 60, "y": 50, "w": 220, "h": 120, "kind": "sign"}
+LINES = (("HOUSE", 95), ("TREES", 150))
+
+
+def _toned(seed=1):
+    """A grainy grey wall with a black column and a white star near the box."""
+    grain = np.random.default_rng(seed).integers(85, 150, (220, 340), dtype=np.uint8)
+    grain[:, 180:230] = 12
+    cv2.circle(grain, (310, 190), 9, 255, -1)
+    return cv2.cvtColor(grain, cv2.COLOR_GRAY2BGR)
+
+
+def _lettered(page, missed="", rim=(255, 255, 255)):
+    """(`page` with outlined lettering, its strokes and rim, the text mask: the strokes, without the letters
+    `missed`, and no rim)."""
+    ink, mask = np.zeros(page.shape[:2], np.uint8), np.zeros(page.shape[:2], np.uint8)
+    for text, y in LINES:
+        for i, letter in enumerate(text):
+            for layer in (ink, mask)[:1 if letter in missed else 2]:
+                cv2.putText(layer, letter, (70 + 40 * i, y), cv2.FONT_HERSHEY_SIMPLEX, 1.1, 255, 3)
+    lettering = cv2.dilate(ink, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))) > 0
+    drawn = page.copy()
+    drawn[lettering] = rim
+    drawn[ink > 100] = 0
+    return drawn, lettering, mask > 100
+
+
+@pytest.mark.parametrize("missed", ["", "R"])
+def test_the_rim_and_a_letter_that_the_mask_missed_are_found(missed):
+    page, lettering, mask = _lettered(_toned(), missed)
+    found = scanlate_outlined.outlined_letters(page, BOX, mask)
+    assert found is not None and (found & lettering).sum() == lettering.sum()
+    near = cv2.dilate(lettering.astype(np.uint8), np.ones((21, 21), np.uint8)) > 0
+    assert not (found & ~near).any()              # the star and the wall are left alone
+
+
+def test_a_small_grey_reading_beside_a_letter_goes_with_it():
+    page, _, mask = _lettered(_toned())
+    cv2.circle(page, (260, 80), 8, (255, 255, 255), -1)
+    cv2.line(page, (257, 80), (263, 80), (140, 140, 140), 3)
+    found = scanlate_outlined.outlined_letters(page, BOX, mask)
+    assert found is not None and found[74:87, 256:266].mean() > 0.9
+
+
+def test_lettering_on_white_paper_or_without_a_rim_is_not_taken():
+    white = np.full((220, 340, 3), 255, np.uint8)
+    page, _, mask = _lettered(white)
+    assert scanlate_outlined.outlined_letters(page, BOX, mask) is None
+    page, _, mask = _lettered(_toned(), rim=(118, 118, 118))
+    assert scanlate_outlined.outlined_letters(page, BOX, mask) is None
+
+
+def test_lettering_of_the_text_beside_the_box_is_not_taken():
+    page, _, mask = _lettered(_toned())
+    assert scanlate_outlined.outlined_letters(page, dict(BOX, y=165, h=40), mask) is None
+
+
+def _with_a_model(monkeypatch, tone=118):
+    monkeypatch.setattr(scanlate_lama, "lama_ml_weights_cached", lambda: True)
+
+    def paint(roi, mask, **_):
+        out = roi.copy()
+        out[mask > 0] = tone
+        return out
+    monkeypatch.setattr(scanlate_lama, "_run_ml_inpaint", paint)
+
+
+@pytest.mark.parametrize("kind", ["sign", "caption"])
+def test_nothing_of_the_lettering_stays_after_the_erase(monkeypatch, kind):
+    _with_a_model(monkeypatch)
+    art = _toned()
+    page, lettering, mask = _lettered(art, "R")
+    if kind == "sign":
+        scanlate_render.erase_lettering("", BOX, page, cv2.cvtColor(page, cv2.COLOR_BGR2GRAY), text_mask=mask)
+    else:
+        monkeypatch.setattr("scanlate.scanlate_inpaint._resolve_inpaint_backend", lambda _: "ml")
+        assert scanlate_art_text.paint_out_captions(page, [dict(BOX, kind=kind)], text_mask=mask)
+    assert page[lettering].max() < 160 and page[lettering].min() > 5
+    far = cv2.dilate(lettering.astype(np.uint8), np.ones((19, 19), np.uint8)) == 0
+    assert (page[far] == art[far]).all()
+
+
+def test_a_failing_model_leaves_the_page_to_the_callers_own_erase(monkeypatch):
+    _with_a_model(monkeypatch)
+
+    def fail(*_, **__):
+        raise RuntimeError("out of memory")
+    monkeypatch.setattr(scanlate_lama, "_run_ml_inpaint", fail)
+    page, _, mask = _lettered(_toned())
+    before = page.copy()
+    assert not scanlate_outlined.erase(page, BOX, mask)
+    assert (page == before).all()
+
+
+@pytest.mark.parametrize("box, stands_on_art", [
+    ({"kind": "sign"}, True), ({"kind": "caption"}, True), ({"kind": "bubble", "kind_rule": "light"}, True),
+    ({"kind": "bubble", "kind_rule": "detector"}, False), ({"kind": "sfx", "kind_rule": "dark_busy"}, False)])
+def test_sound_effects_and_found_balloons_keep_their_own_erase(box, stands_on_art):
+    assert scanlate_outlined.may_have_rim(box) is stands_on_art
+
+
+def test_english_for_outlined_lettering_gets_its_whole_box():
+    page = np.full((220, 340), 90, np.uint8)
+    page[150:158, 200:210] = 255                  # a speck of the art that passed for the lettering
+    assert scanlate_render._lettering_box(page, BOX)["w"] < BOX["w"] / 2
+    assert scanlate_render._lettering_box(page, dict(BOX, own_rim=True)) == dict(BOX, own_rim=True)
+
+
+def _column(monkeypatch, **more):
+    """(size, lines) of a sentence set over a column of letters on the picture."""
+    page = np.full((400, 400), 40, np.uint8)
+    column = {"x": 160, "y": 40, "w": 79, "h": 304, "kind": "sign", "kind_confidence": 0.45, "id": 1, "font_size": 50,
+              "translated_text": "The gardener claimed to be the keeper of the forgotten greenhouse, abandoned a "
+                                 "hundred summers ago.", **more}
+    placed = []
+    scanlate_render._letter_balloons(Image.fromarray(page).convert("RGB"), "p.png", [column], page, None, None, [None],
+                                     placed=placed)
+    return placed[0]["size"], [n["text"] for n in placed[0]["lines"]]
+
+
+def test_an_outlined_column_is_widened_rather_than_cut_into_half_words(monkeypatch):
+    size, lines = _column(monkeypatch)
+    assert sum(n.endswith("-") for n in lines) > 1
+    wider_size, wider = _column(monkeypatch, own_rim=True)
+    assert not any(n.endswith("-") for n in wider) and wider_size >= size
+
+
+def test_a_box_set_by_hand_is_not_widened():
+    column = {"x": 0, "y": 0, "w": 40, "h": 200, "kind": "sign", "own_rim": True}
+    assert scanlate_room.is_column_over_art(column)
+    assert not scanlate_room.is_column_over_art(dict(column, locked=True))

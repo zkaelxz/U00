@@ -81,6 +81,7 @@ def _classified(gray, b: dict) -> dict:
 
 
 LIGHT_KIND_CONFIDENCE = 0.75
+_FALLBACK_KIND_CONFIDENCE = 0.35
 # Of a sentence first taken for a sound effect; no other rule gives a sign this one, so it names the rule.
 # Under ART_SIGN_MAX_CONFIDENCE, so lettering too tangled in the drawing to be erased is still left as drawn.
 SENTENCE_SIGN_CONFIDENCE = 0.45
@@ -130,7 +131,7 @@ def decide_kind(b: dict, gray, roi, box: tuple, light_share: float) -> tuple:
         return "sign", scanlate_tuning.ON_ART_SIGN_CONFIDENCE, "blends"
     if unsure:
         return "sign", 0.35, "unsure_no_balloon"
-    return "bubble", 0.35, "fallback"
+    return "bubble", _FALLBACK_KIND_CONFIDENCE, "fallback"
 
 
 def balloon_shape(gray, roi, x: int, y: int, w: int, h: int):
@@ -282,7 +283,8 @@ def with_kind_rule(b: dict) -> dict:
     if b.get("kind_rule") or kind not in ("bubble", "narration", "sign"):
         return b
     rules = ({SENTENCE_SIGN_CONFIDENCE: "wordy_sfx"} if kind == "sign" else
-             {scanlate_tuning.CLASSIFY_DETECTOR_KIND_CONFIDENCE: "detector", LIGHT_KIND_CONFIDENCE: "light"})
+             {scanlate_tuning.CLASSIFY_DETECTOR_KIND_CONFIDENCE: "detector", LIGHT_KIND_CONFIDENCE: "light",
+              _FALLBACK_KIND_CONFIDENCE: "fallback"})
     rule = rules.get(confidence)
     return dict(b, kind_rule=rule) if rule else b
 
