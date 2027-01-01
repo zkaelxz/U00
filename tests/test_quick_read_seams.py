@@ -139,3 +139,14 @@ def test_a_join_that_gives_a_cut_half_its_english_clears_the_missing_line_warnin
     seams.submit("run-h", lower_image, lower, sent.append, token, _window_reader(seen))
     seams.wait(token)
     assert upper["untranslated_lines"] == 0 and upper["notes"] == [["info", "kept"]]
+
+
+def test_a_seam_whose_joined_region_covers_another_balloon_of_the_page_is_left_as_read():
+    sent, seen, token = [], [], object()
+    upper_image, upper = _picture("p30", region_at_bottom=True)
+    lower_image, lower = _picture("p31", region_at_top=True)
+    lower["regions"].append({"x": 60, "y": 20, "w": 120, "h": 40, "source_text": "熱搜", "translated_text": "Trending"})
+    seams.submit("run-i", upper_image, upper, sent.append, token, _window_reader(seen))
+    seams.submit("run-i", lower_image, lower, sent.append, token, _window_reader(seen))
+    seams.wait(token)
+    assert len(sent) == 2 and not any(r.get("seam_joined") for r in upper["regions"] + lower["regions"])

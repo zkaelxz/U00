@@ -18,6 +18,8 @@ REMEMBER_SECONDS = 600.0
 PASTE_MARGIN_PX = 6
 MIN_SHARED_WIDTH = 0.3
 WIDTH_TOLERANCE_PX = 3
+# A joined region covering this share of a balloon that the seam does not cut leaves the seam alone.
+SWALLOWED_SHARE = 0.5
 _KEY = re.compile(r"p(\d+)$")
 
 _lock = threading.Lock()
@@ -73,6 +75,21 @@ def _window(upper: bytes, lower: bytes, rows: int):
         return out.getvalue()
 
 
+def _in_window(region: dict, shift: int, rows: int) -> dict:
+    """`region` of a picture in the window's coordinates, clipped to the window, `shift` being where the picture's row 0 lies."""
+    top, bottom = max(0, region["y"] - shift), min(2 * rows, region["y"] + region["h"] - shift)
+    return {**region, "y": top, "h": max(0, bottom - top)}
+
+
+def _swallows(joined: dict, other: dict) -> bool:
+    """Whether the window's joined region covers most of a region that is not cut by the seam. Pasting the window
+    there would redraw a balloon the page read has lettered already, with the window's guess at it."""
+    width = min(joined["x"] + joined["w"], other["x"] + other["w"]) - max(joined["x"], other["x"])
+    height = min(joined["y"] + joined["h"], other["y"] + other["h"]) - max(joined["y"], other["y"])
+    area = other["w"] * other["h"]
+    return area > 0 and width > 0 and height > 0 and width * height >= SWALLOWED_SHARE * area
+
+
 def _patch(window, scale_from: float, box: tuple, target, scale_to: float, at: tuple) -> None:
     """Copies `box` (window pixels) of `window` into `target` at `at` (its own pixels), between their scales."""
     from PIL import Image
@@ -109,8 +126,11 @@ def merge(upper: dict, lower: dict, read_window) -> bool:
     picture, top_pic, low_pic = (_decode(answer or {}), _decode(up), _decode(low))
     if picture is None or top_pic is None or low_pic is None:
         return False
+    others = [_in_window(r, u_height - rows, rows) for r in up["regions"] if r not in cut_up] + \
+             [_in_window(r, -rows, rows) for r in low["regions"] if r not in cut_low]
     crossing = [r for r in answer["regions"] if r["y"] < rows < r["y"] + r["h"] and (r.get("translated_text") or "").strip()
-                and any(_shared(r, c) for c in cut_up) and any(_shared(r, c) for c in cut_low)]
+                and any(_shared(r, c) for c in cut_up) and any(_shared(r, c) for c in cut_low)
+                and not any(_swallows(r, o) for o in others)]
     if not crossing:
         return False
     s_window = picture.width / answer["width"]
