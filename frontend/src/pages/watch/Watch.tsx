@@ -4,7 +4,7 @@
  * Speed, Jump and Pop out are here; Review's line tools (flags, timing, checking, its line editor) are not.
  */
 import {
-  memo, useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type KeyboardEvent as ReactKeyboardEvent,
+  memo, useCallback, type ComponentProps, useEffect, useMemo, useRef, useState, type Dispatch, type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent, type RefObject, type SetStateAction, type UIEvent,
 } from 'react'
 
@@ -50,6 +50,7 @@ import { playerKeyAction } from '../workspace/stages/review/playerLogic'
 import '../workspace/stages/review/review.css'
 import { titleKind } from '../workspace/titleKind'
 import { NowCard } from './NowCard'
+import { YouTubeWatchPlayer } from './YouTubeWatchPlayer'
 import { WatchParty } from './WatchParty'
 import { BookmarkButton, Bookmarks } from './Bookmarks'
 import { useBookmarks } from './useBookmarks'
@@ -79,6 +80,47 @@ const RESTORE_GONE = 'An unsaved edit could not be brought back: its line no lon
 
 // The player stays as it is while the fix box is typed in; every prop it gets here is stable.
 const StillPlayer = memo(Player)
+
+/** Whether YouTube refused to play this title's picture; asked again for every title. */
+function useYoutubeFailed(id: number) {
+  const [failed, setFailed] = useState(false)
+  useEffect(() => setFailed(false), [id])
+  return [failed, setFailed] as const
+}
+
+/** The title's picture: YouTube's player when the video stays there, else the page's own sound or video player. */
+function WatchPicture({ id, youtubeId, unplayable, original, player, youtubeClock, caption, onUnplayable, onRetry, still }: {
+  id: number
+  youtubeId: string | null
+  unplayable: boolean
+  original: 'video' | 'audio' | null
+  player: RefObject<PlayerHandle | null>
+  youtubeClock: RefObject<HTMLMediaElement | null>
+  caption: string
+  onUnplayable: () => void
+  onRetry: () => void
+  still: { lines: ReviewLine[]; captionVersion: number; englishAbsent: boolean; sourceStage: string | undefined; lineAt: ComponentProps<typeof Player>['loopLineAt'] }
+}) {
+  return (
+    <>
+      {youtubeId ? (
+        <YouTubeWatchPlayer key={youtubeId} ref={player} videoId={youtubeId} clockRef={youtubeClock} caption={caption} onUnplayable={onUnplayable}
+          onUseSound={original ? onUnplayable : undefined} />
+      ) : (
+        <StillPlayer
+          ref={player} dramaId={id} kind={original ?? 'audio'} lines={still.lines} captionVersion={still.captionVersion}
+          englishAbsent={still.englishAbsent} sourceStage={still.sourceStage} alwaysOpen lineShownByPage loopLineAt={still.lineAt}
+        />
+      )}
+      {unplayable && (
+        <p className="muted" role="status" data-testid="yt-unplayable">
+          The picture from YouTube isn't playing here (it may be removed, private, behind a sign-in check, or set not to play outside YouTube). The sound and the lines still work.{' '}
+          <button type="button" onClick={onRetry}>Try the YouTube picture again</button>
+        </p>
+      )}
+    </>
+  )
+}
 
 // A save sent on leaving the page, per title, while it runs. A page opened again waits for it, so it neither lists
 // the lines from before that save nor offers back a fix that is about to be saved.
@@ -156,11 +198,15 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
   const kind = drama ? titleKind(drama.media_type, drama.content_mode) : null
   const readOnly = kind !== null && isReadOnlyKind(kind)
   const original = media?.original === 'video' || media?.original === 'audio' ? media.original : null
+  // A title whose video stays on YouTube plays from YouTube's player until that says it can't, then from the sound.
+  const [youtubeFailed, setYoutubeFailed] = useYoutubeFailed(id)
+  const youtubeId = media?.external_video?.kind === 'youtube' && !youtubeFailed ? media.external_video.id : null
   // The Player is on the page only once the title is known to be one that plays.
-  const playable = kind !== null && !readOnly ? original : null
+  const playable = kind !== null && !readOnly ? (youtubeId ? 'video' : original) : null
   const player = useRef<PlayerHandle | null>(null)
   const list = useRef<HTMLOListElement | null>(null)
-  const { playerBoxRef, mediaRef, currentId, showCurrent, lineAt, resumedAt, clearResumed, skipTo } = useWatchClock(id, playable, ordered, player, drama)
+  const youtubeClock = useRef<HTMLMediaElement | null>(null)
+  const { playerBoxRef, mediaRef, currentId, showCurrent, lineAt, resumedAt, clearResumed, skipTo } = useWatchClock(id, playable, ordered, player, drama, youtubeClock)
   const bookmarks = useBookmarks(id, mediaRef)
   const { resume: backToSound, scrollHandlers } = useFollow(list, currentId)
   // Every move of the playhead by the person also ends "Back where you stopped", which would name a place left behind.
@@ -349,19 +395,12 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
         <>
         <div className="watch-layout">
           <div className="watch-main">
-            {media === undefined || mediaError ? null : original ? (
+            {media === undefined || mediaError ? null : original || youtubeId ? (
               <div className="card watch-player" ref={playerBoxRef} {...seekedByHand}>
-                <StillPlayer
-                  ref={player}
-                  dramaId={id}
-                  kind={original}
-                  lines={ordered}
-                  captionVersion={captionVersion}
-                  englishAbsent={englishAbsent}
-                  sourceStage={sourceStage}
-                  alwaysOpen
-                  lineShownByPage
-                  loopLineAt={lineAt}
+                <WatchPicture
+                  id={id} youtubeId={youtubeId} unplayable={Boolean(media?.external_video) && youtubeFailed} original={original}
+                  player={player} youtubeClock={youtubeClock} caption={current ? (current.en.trim() || current.zh) : ''}
+                  onUnplayable={() => setYoutubeFailed(true)} onRetry={() => setYoutubeFailed(false)} still={{ lines: ordered, captionVersion, englishAbsent, sourceStage, lineAt }}
                 />
                 {notes.text && <div className="watch-note-overlay" data-testid="watch-note-overlay">{notes.text}</div>}
                 {swipeNote && <div className="watch-swipe-note" role="status">{swipeNote}</div>}
@@ -490,7 +529,7 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
  * changes with the voice rather than at the next timeupdate (about four a second); state changes only when the line
  * does, so the page does not redraw every frame. The position is kept per title in this browser.
  */
-function useWatchClock(id: number, playable: 'video' | 'audio' | null, ordered: ReviewLine[], player: RefObject<PlayerHandle | null>, drama: DramaDetail | null) {
+function useWatchClock(id: number, playable: 'video' | 'audio' | null, ordered: ReviewLine[], player: RefObject<PlayerHandle | null>, drama: DramaDetail | null, youtubeClock: RefObject<HTMLMediaElement | null>) {
   const playerBoxRef = useRef<HTMLDivElement | null>(null)
   const mediaRef = useRef<HTMLMediaElement | null>(null)
   const [currentId, setCurrentId] = useState<number | null>(null)
@@ -526,7 +565,8 @@ function useWatchClock(id: number, playable: 'video' | 'audio' | null, ordered: 
   }, [ordered, showCurrent])
 
   useEffect(() => {
-    const el = playerBoxRef.current?.querySelector<HTMLMediaElement>('audio, video') ?? null
+    // The picture from YouTube has no element: its clock answers the same questions.
+    const el = youtubeClock.current ?? playerBoxRef.current?.querySelector<HTMLMediaElement>('audio, video') ?? null
     mediaRef.current = el
     if (!el) return
     // Nothing is written until the saved place has been read back, or an early leave would overwrite it with 0.
@@ -614,7 +654,7 @@ function useWatchClock(id: number, playable: 'video' | 'audio' | null, ordered: 
       el.removeEventListener('loadedmetadata', onMeta)
       window.removeEventListener('pagehide', onLeave)
     }
-  }, [id, playable, player, showCurrent])
+  }, [id, playable, player, showCurrent, youtubeClock])
 
   // The sign-in overlay covers the page; the sound must not play on beneath it.
   const expired = sessionExpired(useSession())

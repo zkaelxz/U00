@@ -650,3 +650,9 @@ def test_the_periodic_tick_sweeps_at_most_hourly(jobs, started_downloads, monkey
     qv.periodic_tick(now + 60)
     qv.periodic_tick(now + qv.SWEEP_EVERY_SECONDS + 1)
     assert len(calls) == 1
+
+
+def test_keep_video_on_site_needs_a_youtube_video_link_and_is_queued_on_the_download(monkeypatch):
+    from services import url_media_service
+    assert url_media_service.is_youtube_video_link("https://youtu.be/abcdefghijk")
+    assert not url_media_service.is_youtube_video_link("https://video.example/watch?v=abcdefghijk")

@@ -134,7 +134,7 @@ def _empty() -> dict:
 
 
 _SETTING_KEYS = {"transcribe": transcribe_options_service.QUEUE_SETTING_KEYS,
-                 "translate": TRANSLATE_KEYS, "export": EXPORT_KEYS, DOWNLOAD: ("url", "lend_login"), NAMES: ("source", "engine", "model"),
+                 "translate": TRANSLATE_KEYS, "export": EXPORT_KEYS, DOWNLOAD: ("url", "lend_login", "keep_video_on_site"), NAMES: ("source", "engine", "model"),
                  IMPORT: ("url", "local"), TEXT: (), APPEND: ("from_chapter",),
                  LINES: ("engine", "model", "chapter_from", "chapter_to", "one_narrator", "cost_accepted", "append"),
                  FOLLOW: ("job_id",), RUN_TRANSLATE: ("engine", "locale", "model", "capped", "new_lines_only"),
@@ -1039,7 +1039,8 @@ def _start_item(item: dict) -> Optional[str]:
         if item["step"] == DOWNLOAD:
             return quick_video_service.start_download(
                 drama, (item.get("settings") or {}).get("url"), item["at_pc"], principal,
-                lend_login=(item.get("settings") or {}).get("lend_login") is True)
+                lend_login=(item.get("settings") or {}).get("lend_login") is True,
+                keep_video_on_site=(item.get("settings") or {}).get("keep_video_on_site") is True)
         if item["step"] == "transcribe":
             # Again at start: the title's model choice may have changed since it was added.
             model_readiness_service.require_ready(

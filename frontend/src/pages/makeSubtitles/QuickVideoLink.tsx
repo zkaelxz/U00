@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import { probeLink } from '../../api/linkDetails'
+import { parseStreamUrl } from '../live/embedLogic'
 import { deleteQuickVideoTitle, getQuickVideoRuns, getQuickVideoSettings, startQuickVideo } from '../../api/quickVideo'
 import { ButtonLink } from '../../components/Button'
 import { ConfirmButton } from '../../components/ConfirmButton'
@@ -40,6 +41,8 @@ export function QuickVideoLinkPlan({ url, onStarted, onOnlyAdd, onClear }: {
   const holdsJobs = useHolds('jobs.start')
   const allowed = holdsImport && holdsJobs
   const [watchOnce, setWatchOnce] = useState(false)
+  const [keepOnYoutube, setKeepOnYoutube] = useState(false)
+  const isYoutube = parseStreamUrl(url)?.kind === 'youtube'
   // null = still the profile's language; picking one sends it, so the run never says "Not set".
   const [pickedLanguage, setPickedLanguage] = useState<LinkLanguage | null>(null)
   const [kind, setKind] = useState<LinkKind>('drama')
@@ -76,7 +79,7 @@ export function QuickVideoLinkPlan({ url, onStarted, onOnlyAdd, onClear }: {
   const go = () => {
     setBusy(true)
     setError(null)
-    startQuickVideo(url, watchOnce, undefined, { language, kind }).then(
+    startQuickVideo(url, watchOnce, undefined, { language, kind }, undefined, isYoutube && keepOnYoutube).then(
       () => { setBusy(false); onStarted() },
       (e: unknown) => { setBusy(false); setError(e) },
     )
@@ -136,7 +139,18 @@ export function QuickVideoLinkPlan({ url, onStarted, onOnlyAdd, onClear }: {
       )}
       <ErrorBanner error={error} onDismiss={() => setError(null)} />
       {canRun && (
-        <Section title="Change options" summary={watchOnce ? 'watch once' : undefined}>
+        <Section title="Change options" summary={[watchOnce && 'watch once', isYoutube && keepOnYoutube && 'video stays on YouTube'].filter(Boolean).join(', ') || undefined}>
+          {isYoutube && (
+            <>
+              <Field label="Keep video on YouTube">
+                <Toggle checked={keepOnYoutube} onChange={setKeepOnYoutube} />
+              </Field>
+              <p className="muted" data-testid="keep-on-youtube-note">
+                Downloads only the sound, which is much smaller and faster. The Watch page plays the picture from YouTube with your lines.
+                It needs internet, and the picture is gone if YouTube removes the video. Export with the video and offline watching don't work for this title.
+              </p>
+            </>
+          )}
           <Field label="Watch once">
             <Toggle checked={watchOnce} onChange={setWatchOnce} />
           </Field>
