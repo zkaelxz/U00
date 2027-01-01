@@ -8,16 +8,22 @@ import time
 
 from applog import get_logger
 from comic import page_capture_checks
+from services import quick_read_runs
 
 # Rows of each picture in the window: enough for a tall balloon, small enough to cost a fraction of a picture.
 WINDOW_ROWS = 600
 # A picture with text on its cut edge is held back this long for its neighbour; then it goes out as read.
 HOLD_SECONDS = 45.0
+# The phone sends the next request as soon as a slot frees, so a run with nothing left in flight after this long has
+# no neighbour coming: the last picture of a chapter must not wait out the whole hold.
+IDLE_CHECK_SECONDS = 4.0
 # A finished picture's entry stays only to tell a late neighbour there is nothing to join; its bytes go when it is sent.
 REMEMBER_SECONDS = 600.0
 PASTE_MARGIN_PX = 6
 MIN_SHARED_WIDTH = 0.3
 WIDTH_TOLERANCE_PX = 3
+# A joined region covering this share of a balloon that the seam does not cut leaves the seam alone.
+SWALLOWED_SHARE = 0.5
 _KEY = re.compile(r"p(\d+)$")
 
 _lock = threading.Lock()
@@ -73,6 +79,21 @@ def _window(upper: bytes, lower: bytes, rows: int):
         return out.getvalue()
 
 
+def _in_window(region: dict, shift: int, rows: int) -> dict:
+    """`region` of a picture in the window's coordinates, clipped to the window, `shift` being where the picture's row 0 lies."""
+    top, bottom = max(0, region["y"] - shift), min(2 * rows, region["y"] + region["h"] - shift)
+    return {**region, "y": top, "h": max(0, bottom - top)}
+
+
+def _swallows(joined: dict, other: dict) -> bool:
+    """Whether the window's joined region covers most of a region that is not cut by the seam. Pasting the window
+    there would redraw a balloon the page read has lettered already, with the window's guess at it."""
+    width = min(joined["x"] + joined["w"], other["x"] + other["w"]) - max(joined["x"], other["x"])
+    height = min(joined["y"] + joined["h"], other["y"] + other["h"]) - max(joined["y"], other["y"])
+    area = other["w"] * other["h"]
+    return area > 0 and width > 0 and height > 0 and width * height >= SWALLOWED_SHARE * area
+
+
 def _patch(window, scale_from: float, box: tuple, target, scale_to: float, at: tuple) -> None:
     """Copies `box` (window pixels) of `window` into `target` at `at` (its own pixels), between their scales."""
     from PIL import Image
@@ -109,8 +130,11 @@ def merge(upper: dict, lower: dict, read_window) -> bool:
     picture, top_pic, low_pic = (_decode(answer or {}), _decode(up), _decode(low))
     if picture is None or top_pic is None or low_pic is None:
         return False
+    others = [_in_window(r, u_height - rows, rows) for r in up["regions"] if r not in cut_up] + \
+             [_in_window(r, -rows, rows) for r in low["regions"] if r not in cut_low]
     crossing = [r for r in answer["regions"] if r["y"] < rows < r["y"] + r["h"] and (r.get("translated_text") or "").strip()
-                and any(_shared(r, c) for c in cut_up) and any(_shared(r, c) for c in cut_low)]
+                and any(_shared(r, c) for c in cut_up) and any(_shared(r, c) for c in cut_low)
+                and not any(_swallows(r, o) for o in others)]
     if not crossing:
         return False
     s_window = picture.width / answer["width"]
@@ -126,7 +150,22 @@ def merge(upper: dict, lower: dict, read_window) -> bool:
     # Assigned only once everything is drawn: a failure half way leaves both pictures exactly as read.
     up["typeset_image"], low["typeset_image"] = _encode(top_pic), _encode(low_pic)
     up["regions"], low["regions"] = up_regions, low_regions
+    _recount_untranslated(up)
+    _recount_untranslated(low)
     return True
+
+
+_UNTRANSLATED_NOTE = re.compile(r"\d+ lines? still had no translation")
+
+
+def _recount_untranslated(result: dict) -> None:
+    """The count and warning of lines left without English, after a join gave a cut half its English. The count
+    of the phone's warning must follow the regions, or a finished page still says a line is missing."""
+    left = sum(1 for r in result["regions"] if r.get("untranslated"))
+    notes = [n for n in result.get("notes") or [] if not (n and _UNTRANSLATED_NOTE.match(str(n[1])))]
+    if left:
+        notes.append(["warning", f"{left} line{'s' if left != 1 else ''} still had no translation after a retry"])
+    result["notes"], result["untranslated_lines"] = notes, left
 
 
 def _replace_regions(regions: list, cut: list, joined: dict, shift: int, top: int, bottom: int) -> list:
@@ -194,9 +233,7 @@ def submit(run_id: str, image: dict, result: dict, emit, token, read_window) -> 
                 _release_free(other)
         _release_free(held)
         if not held.done:
-            held.timer = threading.Timer(HOLD_SECONDS, _expire, args=(held,))
-            held.timer.daemon = True
-            held.timer.start()
+            _arm(held)
     _flush()
     for upper, lower in pairs:
         try:
@@ -256,11 +293,23 @@ def _flush() -> None:
                 _cond.notify_all()
 
 
+def _arm(held) -> None:
+    left = HOLD_SECONDS - (time.monotonic() - held.born)
+    held.timer = threading.Timer(max(0.0, min(IDLE_CHECK_SECONDS, left)), _expire, args=(held,))
+    held.timer.daemon = True
+    held.timer.start()
+
+
 def _expire(held) -> None:
     with _cond:
-        if held.merging:
+        if held.merging or held.done:
             return      # the joining sends it
-        get_logger().info("seam at p%s-p%s: timed out after %.1f s, sent as read", held.first, held.last, time.monotonic() - held.born)
+        waited = time.monotonic() - held.born
+        if waited < HOLD_SECONDS and not quick_read_runs.idle(held.run_id):
+            _arm(held)
+            return
+        get_logger().info("seam at p%s-p%s: %s after %.1f s, sent as read", held.first, held.last,
+                          "timed out" if waited >= HOLD_SECONDS else "no more pages coming", waited)
         held.waiting.clear()
         _release_free(held)
     _flush()

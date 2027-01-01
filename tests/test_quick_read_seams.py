@@ -1,4 +1,5 @@
 """Quick read seams: a balloon cut between two pictures is read once across the seam and pasted into both."""
+import time
 import base64
 import io
 import threading
@@ -126,3 +127,42 @@ def test_a_picture_between_two_seams_gets_both_joins_whichever_pair_arrives_last
     seams.wait(token)
     assert len(sent) == 3 and len(seen) == 2
     assert [r.get("seam_joined") for r in b["regions"]].count(True) == 2
+
+
+def test_a_join_that_gives_a_cut_half_its_english_clears_the_missing_line_warning():
+    sent, seen, token = [], [], object()
+    upper_image, upper = _picture("p20", region_at_bottom=True)
+    lower_image, lower = _picture("p21", region_at_top=True)
+    upper["regions"][0].update(translated_text="", untranslated=True)
+    upper["untranslated_lines"] = 1
+    upper["notes"] = [["warning", "1 line still had no translation after a retry"], ["info", "kept"]]
+    seams.submit("run-h", upper_image, upper, sent.append, token, _window_reader(seen))
+    seams.submit("run-h", lower_image, lower, sent.append, token, _window_reader(seen))
+    seams.wait(token)
+    assert upper["untranslated_lines"] == 0 and upper["notes"] == [["info", "kept"]]
+
+
+def test_a_seam_whose_joined_region_covers_another_balloon_of_the_page_is_left_as_read():
+    sent, seen, token = [], [], object()
+    upper_image, upper = _picture("p30", region_at_bottom=True)
+    lower_image, lower = _picture("p31", region_at_top=True)
+    lower["regions"].append({"x": 60, "y": 20, "w": 120, "h": 40, "source_text": "熱搜", "translated_text": "Trending"})
+    seams.submit("run-i", upper_image, upper, sent.append, token, _window_reader(seen))
+    seams.submit("run-i", lower_image, lower, sent.append, token, _window_reader(seen))
+    seams.wait(token)
+    assert len(sent) == 2 and not any(r.get("seam_joined") for r in upper["regions"] + lower["regions"])
+
+
+def test_the_last_picture_of_a_run_goes_out_once_nothing_else_is_in_flight(monkeypatch):
+    monkeypatch.setattr(seams, "HOLD_SECONDS", 30.0)
+    monkeypatch.setattr(seams, "IDLE_CHECK_SECONDS", 0.05)
+    idle = {"now": False}
+    monkeypatch.setattr(seams.quick_read_runs, "idle", lambda run_id: idle["now"])
+    sent, token = [], object()
+    image, result = _picture("p40", region_at_bottom=True)
+    seams.submit("run-j", image, result, sent.append, token, _window_reader([]))
+    time.sleep(0.2)
+    assert sent == []      # another page of the run is still working: its neighbour may be coming
+    idle["now"] = True
+    seams.wait(token, timeout=2)
+    assert len(sent) == 1
