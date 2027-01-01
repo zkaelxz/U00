@@ -391,6 +391,17 @@ class TestFontSize:
         assert korean < other
         assert korean <= round(380 * scanlate_tuning.TYPESET_KO_MAX_PER_BOX_SIDE)
 
+    def test_a_short_floating_korean_word_in_a_tight_box_starts_near_its_lettering_not_at_the_balloon_scale(self):
+        gray = self._gray_with(34)
+        tight = {"x": 70, "y": 170, "w": 190, "h": 60, "orientation": "horizontal", "language": "ko",
+                 "source_text": "그렁"}
+        balloon_scale = scanlate.suggest_font_size(gray, tight)
+        floating = scanlate.suggest_font_size(gray, dict(tight, kind_rule="light"))
+        assert balloon_scale <= max(scanlate_tuning.TYPESET_START_MIN_PX, round(60 * scanlate_tuning.TYPESET_KO_MAX_PER_BOX_SIDE)) < floating <= scanlate_tuning.TYPESET_START_MAX_PX
+        # A sentence, or a word in a balloon, keeps the balloon scale.
+        assert scanlate.suggest_font_size(gray, dict(tight, kind_rule="light", source_text="그렁그렁그렁그렁그렁")) == balloon_scale
+        assert scanlate.suggest_font_size(gray, dict(tight, kind_rule="detector")) == balloon_scale
+
     def test_korean_english_starts_no_bigger_than_the_source_lettering(self):
         gray = self._gray_with(24)
         box = {"x": 10, "y": 10, "w": 380, "h": 380, "orientation": "horizontal", "language": "ko"}
