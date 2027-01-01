@@ -264,3 +264,32 @@ def test_the_marks_in_a_coloured_balloon_stay():
     box = {"x": 98, "y": 68, "w": 265, "h": 165, "kind": "bubble", "kind_rule": "detector"}
     assert tm.erase_region(page, box, letters, inside[68:233, 98:363])
     assert (page[marks] == before[marks]).all()
+
+
+def _page_with_a_dark_glow(width_px: int):
+    """Light letters on bright ground, with a dark glow that brightens step by step out to `width_px`."""
+    letters = np.zeros((140, 260), np.uint8)
+    cv2.putText(letters, "AB", (50, 90), cv2.FONT_HERSHEY_SIMPLEX, 1.6, 255, 7)
+    away = cv2.distanceTransform((letters == 0).astype(np.uint8), cv2.DIST_L2, 5)
+    value = np.where(away < width_px, 100 + 150 * away / width_px, 250).astype(np.uint8)
+    page = np.dstack([value] * 3)
+    page[letters > 0] = 255
+    return page, letters > 0
+
+
+def test_a_dark_glow_is_followed_out_to_where_it_fades_and_a_little_past():
+    page, letters = _page_with_a_dark_glow(10)
+    erased = scanlate_glow_erase.dark_halo_beyond(page, letters)
+    away = cv2.distanceTransform((~letters).astype(np.uint8), cv2.DIST_L2, 5)
+    assert erased[(away > 0) & (away <= 10)].all()
+    assert not erased[away > 15].any()
+
+
+def test_a_dark_glow_is_not_followed_past_the_cap_or_round_plain_ground():
+    page, letters = _page_with_a_dark_glow(30)
+    away = cv2.distanceTransform((~letters).astype(np.uint8), cv2.DIST_L2, 5)
+    assert not scanlate_glow_erase.dark_halo_beyond(page, letters)[away > 14].any()
+    flat = np.full_like(page, 250)
+    flat[letters] = 255
+    assert scanlate_glow_erase.dark_halo_beyond(flat, letters).sum() == (
+        (away > 0) & (away <= 8)).sum()

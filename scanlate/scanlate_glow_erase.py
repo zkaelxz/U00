@@ -20,6 +20,14 @@ GLOW_MIN_VALUE = 40
 _GLOW_RIM_SAT_GAP = 8
 _GLOW_RIM_REACH_PX = 6
 _GLOW_MIN_GROUND_PX = 40
+# A dark glow is followed out to where a band of the ring is within this much (HSV value) of the ground, which is
+# read this far from the letters; the reach is never less or more than these.
+_DARK_HALO_FADED_GAP = 4
+_DARK_HALO_GROUND_PX = 16
+_DARK_HALO_MIN_REACH_PX = 4
+_DARK_HALO_MAX_REACH_PX = 14
+# The fill still copies the last faint tone of the glow, so the erase goes this far past where it looks faded.
+_DARK_HALO_MARGIN_PX = 4
 
 
 def glow_beyond(roi_bgr: np.ndarray, found: np.ndarray, glow_rgb: tuple) -> np.ndarray:
@@ -91,6 +99,25 @@ def haze_beyond(roi_bgr: np.ndarray, found: np.ndarray) -> np.ndarray:
     touching = np.zeros(count, bool)
     touching[np.unique(labels[found]).astype(np.intp)] = True
     return haze & touching[labels.astype(np.intp)]
+
+
+def dark_halo_beyond(roi_bgr: np.ndarray, letters: np.ndarray) -> np.ndarray:
+    """The pixels round the `letters` mask (the model's own, not grown) out to where a dark glow has faded back
+    to the ground. The mask's growth stops inside such a glow, and the fill then copies what is left of it as a
+    blurred ghost of the lettering. The reach is measured per sign, brightness band by band, up to a cap."""
+    import cv2
+    none = np.zeros(letters.shape, bool)
+    value = cv2.cvtColor(roi_bgr, cv2.COLOR_BGR2HSV)[:, :, 2]
+    away = cv2.distanceTransform((~letters).astype(np.uint8), cv2.DIST_L2, 5)
+    ground = (away > _DARK_HALO_GROUND_PX) & (away <= 2 * _DARK_HALO_GROUND_PX)
+    if int(ground.sum()) < _GLOW_MIN_GROUND_PX or not letters.any():
+        return none
+    faded = float(np.median(value[ground])) - _DARK_HALO_FADED_GAP
+    for reach in range(_DARK_HALO_MIN_REACH_PX, _DARK_HALO_MAX_REACH_PX + 1):
+        band = (away > reach - 1) & (away <= reach)
+        if band.any() and float(np.median(value[band])) >= faded:
+            break
+    return (away <= min(reach + _DARK_HALO_MARGIN_PX, _DARK_HALO_MAX_REACH_PX)) & ~letters
 
 
 # A trailing dot (the end of "...") is a small, squarish mark of the lettering's own colour in line with the
