@@ -582,24 +582,28 @@ def test_transcribe_job_uses_offline_whisper_folder(isolated_db, env_file, monke
 
 
 def test_url_download_passes_saved_cookies(isolated_db, env_file, monkeypatch, tmp_path):
+    """The saved login is held back on the first try and passed once, after a refusal it can fix."""
     from services import url_media_service, ytdlp_child
     specs = []
 
     def fake_run_download(tmp_dir, spec, timeout, cancel, on_start=None):
         specs.append(spec)
+        if not spec.get("cookies_file"):
+            yield {"event": {"error": "ERROR: [generic] x: Sign in to view this video"}}
+            yield {"returncode": 1, "timed_out": False, "cancelled": False}
+            return
         path = os.path.join(tmp_dir, "x.wav")
         open(path, "wb").close()
         yield {"event": {"path": path}}
         yield {"returncode": 0, "timed_out": False, "cancelled": False}
     monkeypatch.setattr(ytdlp_child, "run_download", fake_run_download)
-    url_media_service._download("urlmedia_1", "https://example.com/v", str(tmp_path), True)
-    assert specs[-1]["cookies_browser"] is None and specs[-1]["cookies_file"] is None
     assert not [k for k in ytdlp_child.ydl_options(str(tmp_path), None, None) if "cookie" in k.lower()]
     settings_service.set_settings({"cookies_browser": "chrome",
                                    "cookies_file": "/home/me/cookies.txt"})
     url_media_service._download("urlmedia_1", "https://example.com/v", str(tmp_path), True)
-    assert specs[-1]["cookies_browser"] == "chrome"
-    assert specs[-1]["cookies_file"] == "/home/me/cookies.txt"
+    assert len(specs) == 2 and "cookies_file" not in specs[0]
+    assert specs[1]["cookies_browser"] == "chrome"
+    assert specs[1]["cookies_file"] == "/home/me/cookies.txt"
 
 
 def test_live_saved_cookies_only_when_asked(isolated_db, env_file, monkeypatch):
