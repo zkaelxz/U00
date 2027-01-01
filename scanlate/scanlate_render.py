@@ -1027,7 +1027,8 @@ def _standing_beside(b: dict, mask, regions: list, censored, standing: list | No
 
 def _roomier(page, fit: tuple, others: list, start: int, lines, style: TypesetStyle, draw) -> tuple:
     """`fit`, the (box, mask, size) at which floating text fits in those `lines`, or the same for the blank paper
-    round it or, when it is tiny, for its whole box, where that sets it larger. `draw`: the scratch pass."""
+    round it or, when it is tiny or a column with chopped words, for its whole box, where that sets it better.
+    `draw`: the scratch pass."""
     b, mask, size = fit
     wanted = min(start, style.scaled(scanlate_tuning.FLOATING_ROOM_BELOW_PX))
     column = mask is None and scanlate_room.is_column_over_art(b)
