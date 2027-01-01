@@ -1099,7 +1099,7 @@ def _letter_turned_or_effected(pil_img, gray, b, m, size, ink, angle, line, repo
     if outlined and style.halo and _floats(b, m, pil_img) \
             and scanlate_halo.over_art(pil_img, _lettering_box(gray, b) if b.get("kind") == "sfx" else b):
         box_style = box_style.outlined()
-    elif b.get("own_rim") and not box_style.stroke and _keeps_its_edge(b, fill):
+    if _keeps_its_edge(b, fill) and not box_style.stroke:
         box_style = box_style.outlined()
     turned = bool(angle or line)
 

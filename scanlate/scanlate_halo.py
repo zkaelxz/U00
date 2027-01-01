@@ -130,6 +130,8 @@ def dark_edge(page_bgr, box: dict, letters) -> bool:
     erased. Lettering with a dark edge reads on dark and pale ground alike, which its English must keep."""
     import cv2
     h, w = page_bgr.shape[:2]
+    if np.shape(letters)[:2] != (h, w):
+        return False
     x0, y0 = max(0, box["x"]), max(0, box["y"])
     crop = page_bgr[y0:min(h, box["y"] + box["h"]), x0:min(w, box["x"] + box["w"])]
     if crop.shape[0] < 8 or crop.shape[1] < 8:

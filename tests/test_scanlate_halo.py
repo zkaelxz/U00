@@ -276,6 +276,7 @@ def test_light_english_keeps_the_dark_edge_of_its_sign_unless_the_outline_is_off
 
 
 def _erased_with(monkeypatch, sign: dict) -> list:
+    pytest.importorskip("cv2")
     from scanlate import scanlate_text_mask
     calls = []
     monkeypatch.setattr(scanlate_text_mask, "clear_on_flat_ground", lambda *_a: False)
@@ -292,3 +293,9 @@ def test_a_sign_whose_lettering_has_a_dark_edge_is_erased_by_the_mask_not_painte
     box = {"x": 10, "y": 20, "w": 280, "h": 100, "kind": "sign", "source_text": "abc", "translated_text": "Hi"}
     assert _erased_with(monkeypatch, {**box, "dark_edge": True}) == ["mask"]
     assert _erased_with(monkeypatch, box) == ["whole box"]
+
+
+def test_dark_edge_is_false_for_a_mask_of_another_size():
+    page, _ = _lettering_page(True)
+    box = {"x": 0, "y": 0, "w": page.shape[1], "h": page.shape[0]}
+    assert scanlate_halo.dark_edge(page, box, np.ones((10, 10), bool)) is False

@@ -69,7 +69,7 @@ def test_lettering_of_the_text_beside_the_box_is_not_taken():
 
 
 def _on_paper(pad, board):
-    """(page, box, text mask, whether a pixel is off the paper) of two lines in a small balloon or on a board."""
+    """(page, box, text mask) of two lines in a small balloon or on a board."""
     page, mask = _toned(), np.zeros((220, 340), np.uint8)
     for text, y in (("HELLO", 100), ("WORLD", 130)):
         cv2.putText(mask, text, (100, y), cv2.FONT_HERSHEY_SIMPLEX, 0.8, 255, 2)
@@ -85,19 +85,19 @@ def _on_paper(pad, board):
     page[paper > 0] = 255
     page[mask > 100] = 0
     box = {"x": x0 - 3, "y": y0 - 3, "w": x1 - x0 + 7, "h": y1 - y0 + 7, "kind": "bubble", "kind_rule": "light"}
-    return page, box, mask > 100, paper == 0
+    return page, box, mask > 100
 
 
 @pytest.mark.parametrize("board", [True, False])
 @pytest.mark.parametrize("pad", [6, 10, 14])
 def test_the_paper_of_a_small_balloon_or_a_board_is_no_rim(pad, board):
-    page, box, mask, _ = _on_paper(pad, board)
+    page, box, mask = _on_paper(pad, board)
     assert scanlate_outlined.outlined_letters(page, box, mask) is None
 
 
 def test_a_small_balloon_in_the_box_of_a_caption_keeps_its_outline():
     page, lettering, mask = _lettered(_toned())
-    balloon, _, its_mask, _ = _on_paper(10, False)
+    balloon, _, its_mask = _on_paper(10, False)
     wide = np.vstack([page, balloon])
     masks = np.vstack([mask, its_mask])
     found = scanlate_outlined.outlined_letters(wide, dict(BOX, h=330), masks)
