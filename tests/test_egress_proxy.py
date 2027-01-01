@@ -935,3 +935,36 @@ def test_a_request_whose_handshake_or_headers_trickle_ends_at_the_deadline(proxy
     finally:
         pump.halt()
         origin.close()
+
+
+def test_media_is_copied_in_big_pieces_so_a_busy_app_does_not_cap_the_speed():
+    """Each recv/send hands the GIL away; at 64 KB a piece a busy app held a download to ~3 MB/s."""
+    sizes = []
+
+    class Counting:
+        def __init__(self, sock):
+            self._s = sock
+
+        def recv(self, n):
+            sizes.append(n)
+            return self._s.recv(n)
+
+        def __getattr__(self, name):
+            return getattr(self._s, name)
+
+    up_a, up_b = socket.socketpair()
+    cl_a, cl_b = socket.socketpair()
+    payload = b"x" * (3 << 20)
+
+    def feed():
+        up_a.sendall(payload)
+        up_a.close()
+
+    threading.Thread(target=feed, daemon=True).start()
+    done = threading.Thread(target=egress_proxy._pump, args=(Counting(cl_b), Counting(up_b), False), daemon=True)
+    done.start()
+    got = 0
+    while got < len(payload):
+        got += len(cl_a.recv(1 << 20))
+    done.join(10)
+    assert max(sizes) >= 1 << 20

@@ -50,6 +50,11 @@ UPSTREAM_HEAD_TIMEOUT = 30.0
 # A kept-alive CONNECT tunnel can sit idle between HLS playlist refreshes.
 IDLE_TIMEOUT = 120.0
 _CHUNK = 65_536
+# Media bytes are copied in big pieces. Every recv and send gives up the GIL and must win it
+# back, and when the app's other threads are busy that wait is up to the 5 ms switch interval:
+# 64 KB a time capped a download at about 3 MB/s (measured with one busy thread) however fast
+# the site was.
+_PUMP_CHUNK = 4 << 20
 # https://fetch.spec.whatwg.org/#bad-port
 BLOCKED_PORTS = frozenset({
     0, 1, 7, 9, 11, 13, 15, 17, 19, 20, 21, 22, 23, 25, 37, 42, 43, 53, 69, 77, 79, 87,
@@ -175,7 +180,7 @@ def _pump(client, upstream, forward_client: bool):
         if not ready:
             return
         for s in ready:
-            data = s.recv(_CHUNK)
+            data = s.recv(_PUMP_CHUNK)
             if s is upstream:
                 if not data:
                     return
@@ -187,6 +192,7 @@ def _pump(client, upstream, forward_client: bool):
                 socks.remove(client)
             elif forward_client:
                 upstream.sendall(data)
+            data = None  # an idle tunnel must not keep its last big piece alive
 
 
 def _connect(client, target: str, rest: bytes, sockets: _Sockets):
