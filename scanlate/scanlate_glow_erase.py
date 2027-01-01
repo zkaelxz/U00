@@ -26,6 +26,16 @@ _PALE_GROUND_MIN_VALUE = 200
 _FLAT_GROUND_SPREAD = 8
 _PALE_RING_PX = 5
 _PALE_GLOW_GAP = 12
+# Pale glow on art that is not flat: read by hue (see _tinted_band).
+_TINT_RING_PX = 8
+_TINT_REACH_PX = 20
+_TINT_MAX_HUE_SPREAD = 0.1
+_TINT_MIN_SAT = 30
+_TINT_HUE_TOLERANCE = 22
+_TINT_SAT_SHARE = 0.3
+_TINT_GROW_PX = 5
+_TINT_MIN_VALUE = 170
+_TINT_DARK_BELOW = 140
 # A dark glow is followed out to where a band of the ring is within this much (HSV value) of the ground, which is
 # read this far from the letters; the reach is never less or more than these.
 _DARK_HALO_FADED_GAP = 4
@@ -132,6 +142,35 @@ def dark_halo_beyond(roi_bgr: np.ndarray, letters: np.ndarray) -> np.ndarray:
     return (away <= reach) & ~letters
 
 
+def _tinted_band(hsv: np.ndarray, away: np.ndarray, letters: np.ndarray) -> np.ndarray:
+    """A pale glow of one clear hue round light lettering on art that is not flat (lavender round white letters
+    over pink speckle): the pixels within reach of the letters that keep the hue of the ring beside them. Hue
+    alone tells the band from the art here, so nothing unless the ring is tinted, bright and of one hue, and
+    never a pixel next to dark art (hair shares the band's blue at its rim)."""
+    import cv2
+    none = np.zeros(letters.shape, bool)
+    ring = (away > 0) & (away <= _TINT_RING_PX)
+    if int(ring.sum()) < _GLOW_MIN_GROUND_PX:
+        return none
+    hue = hsv[:, :, 0] * 2.0
+    sat, value = hsv[:, :, 1], hsv[:, :, 2]
+    angle = np.deg2rad(hue[ring])
+    spread = 1.0 - float(np.hypot(np.sin(angle).mean(), np.cos(angle).mean()))
+    ring_sat = float(np.median(sat[ring]))
+    if spread > _TINT_MAX_HUE_SPREAD or ring_sat < _TINT_MIN_SAT or float(np.median(value[ring])) < _PALE_GROUND_MIN_VALUE:
+        return none
+    if float(np.median(value[letters])) < float(np.median(value[ring])):
+        return none     # a glow is round light lettering; dark letters on a tinted ground are that ground
+    mean_hue = float(np.rad2deg(np.arctan2(np.sin(angle).mean(), np.cos(angle).mean())) % 360)
+    off_hue = np.abs((hue - mean_hue + 180) % 360 - 180)
+    band = (off_hue < _TINT_HUE_TOLERANCE) & (sat >= _TINT_SAT_SHARE * ring_sat) & (value >= _TINT_MIN_VALUE) \
+        & (away <= _TINT_REACH_PX) & ~letters
+    near_dark = cv2.dilate((value < _TINT_DARK_BELOW).astype(np.uint8), np.ones((7, 7), np.uint8)) > 0
+    # The band fades out; what is left of its rim would be what the art model continues into the gap.
+    band = cv2.dilate(band.astype(np.uint8), np.ones((2 * _TINT_GROW_PX + 1,) * 2, np.uint8)) > 0
+    return band & ~near_dark & (away <= _TINT_REACH_PX + _TINT_GROW_PX)
+
+
 def pale_halo_beyond(roi_bgr: np.ndarray, letters: np.ndarray) -> np.ndarray:
     """Like `dark_halo_beyond` for a faint tinted glow on flat pale ground (a blue-grey sentence in a white
     balloon): the ring beside the letters is more saturated or darker than the ground, though nowhere near a
@@ -146,7 +185,7 @@ def pale_halo_beyond(roi_bgr: np.ndarray, letters: np.ndarray) -> np.ndarray:
     sat, value = hsv[:, :, 1], hsv[:, :, 2]
     sat_g, value_g = float(np.median(sat[ground])), float(np.median(value[ground]))
     if value_g < _PALE_GROUND_MIN_VALUE or max(float(sat[ground].std()), float(value[ground].std())) > _FLAT_GROUND_SPREAD:
-        return none
+        return _tinted_band(hsv, away, letters)
     off = np.maximum(value_g - value, sat - sat_g)
     ring = (away > 0) & (away <= _PALE_RING_PX)
     if not ring.any() or float(np.median(off[ring])) < _PALE_GLOW_GAP:
