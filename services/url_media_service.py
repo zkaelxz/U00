@@ -24,14 +24,15 @@ restart like every other in-memory job.
 Job `urlmedia_<drama_id>` downloads into a fresh `.urldl_*` temp folder in
 the drama folder (removed in `finally`) with capped yt-dlp options (see
 `services.ytdlp_child.ydl_options`): one item, no live streams, at most 6 h long
-(12 h with "Download anyway") and 2 h of wall clock (6 h for a clip past the cap or a
-re-encoded section, see _WallClock), no byte cap (a free-disk-space floor, polled on a
+(12 h with "Download anyway") and 2 h of wall clock, after which one that is still receiving
+bytes goes on until it stalls for 10 minutes or reaches 6 h (see _WallClock), no byte cap (a free-disk-space floor, polled on a
 timer, stops it instead, see _SpaceWatch), native downloader only (except a chosen
 part, and an HLS playlist the native downloader refuses (ytdlp_child.HLS_NATIVE_REFUSAL),
-which yt-dlp hands to ffmpeg: refused when cookie login is on), no
+which yt-dlp hands to ffmpeg, so never with the login), no
 cookie option in those caps (the saved Settings yt-dlp cookies, a browser
-or a cookies.txt path, are passed separately, and only for a download asked
-for at the PC; from away only the bot-check retry above), and
+or a cookies.txt path, are passed separately: for a download asked for at the
+PC only as one retry after a refusal the login can fix; from away only the
+bot-check retry above), and
 never yt-dlp's `generic` extractor (security review LOW-1: it
 follows any embedded media URL and redirect without our address guard).
 A plain direct media link (the URL path ends in an audio/video extension
@@ -106,6 +107,11 @@ from services.sources_url_service import check_public_url
 # parallelism because every download is its own yt-dlp child process.
 MAX_PARALLEL_DOWNLOADS = 3
 START_SPACING_SECONDS = 20.0
+# YouTube flags an account that downloads many videos in a short time, and the saved login
+# is used for these downloads, so YouTube links go one at a time with a pause after each
+# one ends. Other sites keep the limits above and are never held up by a waiting YouTube link.
+YOUTUBE_PAUSE_SECONDS = 120.0
+_YOUTUBE_HOSTS = ("youtube.com", "youtu.be", "youtube-nocookie.com")
 # Running plus waiting, so a pile of links can't pile up threads without limit.
 MAX_QUEUED_DOWNLOADS = 20
 
@@ -134,7 +140,12 @@ _DISK_NEARLY_FULL = "The drive is almost full, so the download was stopped."
 MIN_FREE_BYTES = 2 * 1024 ** 3
 FOLDER_ALLOWANCE = 3
 SPACE_CHECK_SECONDS = 2.0
-_TOO_SLOW = "The download took longer than 2 hours, so it was stopped."
+_SMALLER = "Audio only, or a lower picture quality, is much smaller and finishes sooner."
+_TOO_SLOW = f"The download took longer than 2 hours, so it was stopped. {_SMALLER}"
+_STALLED = f"The download made no progress for 10 minutes, so it was stopped. {_SMALLER}"
+# Past the normal limit a download that is still receiving bytes keeps going (a slow site, a very
+# long video); it is stopped when the bytes stop for this long, or at MAX_WALL_SECONDS_LONG.
+STALL_SECONDS = 10 * 60
 # A "Download anyway" video, or a re-encoded exact cut (about real time), can't
 # finish inside the normal wall clock.
 MAX_WALL_SECONDS_LONG = 6 * 60 * 60
@@ -145,11 +156,8 @@ _DNS_BLOCKED_OTHER = ("Your network or a DNS filter (for example Pi-hole) is blo
 _NOW_BUSY = "This title now has audio or video. Start again and confirm replacing it."
 # ffmpeg, which yt-dlp uses for a section, takes the media link and the cookies
 # on its command line, where other programs on the PC can read them.
-_PART_NO_COOKIES = ("Downloading only part of a video can't use your saved cookie login. Turn "
-                    "cookie login off in Settings, or download the whole video.")
-# The same reason stops ffmpeg standing in for yt-dlp's own downloader on a stream it refuses.
-_HLS_NO_COOKIES = ("This stream's video can only be fetched by ffmpeg, which can't use your saved "
-                   "cookie login. Turn cookie login off in Settings and try again.")
+_PART_NO_LOGIN = ("Downloading only part of a video can't use your saved login, and this video needs "
+                  "it. Download the whole video instead.")
 _HLS_FFMPEG_FAILED = ("yt-dlp's own downloader can't join this stream's video pieces, and ffmpeg "
                       "couldn't fetch it either.")
 _EXTRACT_FAILED = "Could not read audio from the downloaded video."
@@ -168,6 +176,8 @@ _slots = threading.Condition()
 _waiting = []        # job ids in line, oldest first; guarded by _slots
 _running = set()     # job ids holding a slot; guarded by _slots
 _last_start = float("-inf")
+_youtube_jobs = set()   # job ids (waiting or running) for a YouTube link; guarded by _slots
+_youtube_last_end = float("-inf")
 _clock = time.monotonic
 DIRECT_MEDIA_EXTENSIONS = (media_upload_service.AUDIO_EXTENSIONS
                            + media_upload_service.VIDEO_EXTENSIONS)
@@ -398,6 +408,8 @@ _DNS_RE = re.compile(r"failed to resolve|getaddrinfo|name or service not known|"
                      r"temporary failure in name resolution|nodename nor servname|"
                      r"no address associated with hostname", re.I)
 _PRIVATE = "The video is private or unavailable."
+_MEMBERS_ONLY = "The video is members-only."
+_AGE_RESTRICTED = "The video is age-restricted."
 _SIGN_IN = "The site asked to sign in, or is treating this PC as a bot."
 _SIGN_IN_USED_COOKIES = ("Your saved login was used and refused, so it may have expired. Save a fresh "
                          "cookies file in Settings (Advanced, Program locations).")
@@ -409,9 +421,9 @@ _SIGN_IN_NO_COOKIES = ("No login is saved. A cookies file from a signed-in brows
 # private, age-gated and members-only messages also ask to sign in.
 _FAILURE_REASONS = (
     (r"members[- ]only|join this channel|premium",
-     "The video is members-only."),
+     _MEMBERS_ONLY),
     (r"age[- ]restrict|confirm your age|inappropriate for some users",
-     "The video is age-restricted."),
+     _AGE_RESTRICTED),
     (r"not available in your country|geo[- ]?restrict|blocked it in your country|region",
      "The video isn't available in this region."),
     (r"private video", _PRIVATE),
@@ -431,6 +443,12 @@ _FAILURE_REASONS = (
      _PRIVATE),
 )
 _FAILURE_RES = tuple((re.compile(pattern, re.I), text) for pattern, text in _FAILURE_REASONS)
+# What the saved login can fix: a bot check, or a video that needs an account. Region, rate
+# limits and missing videos are not, so they never spend a second try with the login.
+_LOGIN_REASONS = frozenset({_SIGN_IN, _MEMBERS_ONLY, _AGE_RESTRICTED, _PRIVATE})
+_LOGIN_HELPS_RE = re.compile(
+    r"confirm you.re not a bot|sign in|log in|login required|members[- ]only|join this channel|"
+    r"premium|age[- ]restrict|confirm your age|inappropriate for some users|private video", re.I)
 
 
 def _failure_reason(exc: BaseException) -> str:
@@ -450,6 +468,65 @@ def is_signed_in_account(principal) -> bool:
 
 
 _BOT_CHECK_RE = re.compile(r"confirm you.re not a bot", re.I)
+# After YouTube answers a login-free try with its bot check, every such try from this connection
+# is bound to fail and only prolongs the block, so later YouTube links skip it for this long.
+BOT_MEMORY_SECONDS = 24 * 60 * 60
+_BOT_BLOCKED = ("YouTube is asking this connection to sign in, so it is not giving videos to it "
+                "right now. Try again later.")
+_bot_blocked_until = float("-inf")
+
+
+def _bot_block_active(url: str) -> bool:
+    return _is_youtube(url) and _clock() < _bot_blocked_until
+
+
+def _note_bot_check(url: str, result: dict) -> None:
+    """Remembers a bot check on a login-free YouTube try, and forgets it after a login-free success."""
+    global _bot_blocked_until
+    video_id = _youtube_video_id(url)
+    if video_id is None:
+        return
+    if "path" in result:
+        _bot_blocked_until = float("-inf")
+        return
+    # Only yt-dlp's own message for this very video counts: other errors quote the pasted link
+    # (a clip or channel link can even put the phrase in the id), so anyone who may paste a link
+    # could fake the phrase.
+    own = re.compile(rf"(?:ERROR: )?\[youtube\] {re.escape(video_id)}: Sign in to confirm you.re not a bot")
+    if own.match(str(result.get("error") or "")):
+        _bot_blocked_until = _clock() + BOT_MEMORY_SECONDS
+
+
+def _apply_remembered_bot_check(job_id: str, url: str, options: dict, spec: dict) -> dict:
+    """While a bot check is remembered for a YouTube link, puts the saved login into `spec` for the
+    first try, where the rules allow it (same login and rules as the retry, without the wasted
+    request), and returns the login given; else raises the clear message. {} when nothing is remembered."""
+    if not _bot_block_active(url):
+        return {}
+    lent_first = _login_first(url, options, settings_service.get_cookie_settings())
+    if lent_first is None:
+        applog.get_logger().info("URL download %s: a bot check is remembered and no login may be used.", job_id)
+        raise RuntimeError(_BOT_BLOCKED)
+    applog.get_logger().info("URL download %s: a bot check is remembered; starting with the saved login.", job_id)
+    spec.update(lent_first)
+    return {k: lent_first[k] for k in ("cookies_browser", "cookies_file")}
+
+
+def _login_first(url: str, options: dict, saved: dict) -> dict | None:
+    """The spec changes that send the saved login on the first try while a bot check is
+    remembered, where the rules allow the login at all, else None: a download at the PC
+    (never a part, which ffmpeg fetches), or one started from a signed-in account away from
+    the PC, for a plain public YouTube video only."""
+    if not (saved.get("cookies_browser") or saved.get("cookies_file")):
+        return None
+    if options.get("part_start") is not None or options.get("part_end") is not None:
+        return None
+    if options.get("use_saved_cookies", True):
+        return dict(saved)
+    video_id = _youtube_video_id(url)
+    if options.get("login_after_bot_check") and video_id:
+        return {**saved, "public_only": True, "url": f"https://www.youtube.com/watch?v={video_id}"}
+    return None
 _VIDEO_ID_RE = re.compile(r"[A-Za-z0-9_-]{11}")
 _YOUTUBE_PAGES = ("youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com")
 
@@ -489,15 +566,37 @@ def _login_retry_wanted(url: str, spec: dict, result: dict, end: dict, state: di
     return bool(_BOT_CHECK_RE.search(str(result.get("error") or "")))
 
 
+def _owner_login_wanted(spec: dict, result: dict, end: dict, state: dict, job_id: str, options: dict) -> bool:
+    """True when a download started at the PC, which went without the saved login, was refused
+    for a reason the login can fix (a bot check, or a video that needs an account). Never for a
+    part or an ffmpeg fetch: ffmpeg would show the cookies on its command line."""
+    if not options.get("use_saved_cookies", True) or spec.get("hls_ffmpeg") \
+            or options.get("part_start") is not None or options.get("part_end") is not None:
+        return False
+    if "path" in result or "rejected" in result or background_jobs.is_cancel_requested(job_id):
+        return False
+    if state["out_of_space"] or state["too_slow"] or end.get("timed_out") or end.get("cancelled"):
+        return False
+    return bool(_LOGIN_HELPS_RE.search(str(result.get("error") or "")))
+
+
 def _login_run(job_id: str, url: str, tmp: str, spec: dict, options: dict, cookies: dict,
                last: tuple, wall, watch):
-    """The run with the PC owner's saved login for a download refused as a bot check, as
-    (login, (result, end, state)), or None when it does not apply. It asks for the canonical
-    address of the video and only public videos (the child refuses the rest)."""
+    """The one run with the PC owner's saved login, as (login, (result, end, state)), or None
+    when it does not apply. At the PC it follows a refusal the login can fix, for any site, with
+    the same address. For a download started away it follows a bot check only, asks for the
+    canonical address of the video and only public videos (the child refuses the rest)."""
     result, end, state = last
     saved = settings_service.get_cookie_settings()
-    if not (saved.get("cookies_browser") or saved.get("cookies_file")) or not _login_retry_wanted(
-            url, spec, result, end, state, job_id, options, cookies):
+    if not (saved.get("cookies_browser") or saved.get("cookies_file")) or cookies:
+        return None
+    if options.get("use_saved_cookies", True):
+        if not _owner_login_wanted(spec, result, end, state, job_id, options):
+            return None
+        applog.get_logger().info("URL download %s: refused without the login; retrying once with the "
+                                 "saved login.", job_id)
+        return saved, _run_child(job_id, tmp, {**spec, **saved}, wall, watch)
+    if not _login_retry_wanted(url, spec, result, end, state, job_id, options, cookies):
         return None
     applog.get_logger().info("URL download %s: refused as a bot check; retrying with the saved login "
                              "for a public video.", job_id)
@@ -509,6 +608,10 @@ def _login_run(job_id: str, url: str, tmp: str, spec: dict, options: dict, cooki
 def _failure_text(reason: str, cookies: dict, options: dict) -> str:
     """The error line for a failed download. A sign-in refusal names what the saved login did,
     because the generic "may be private or need an update" advice sends people the wrong way."""
+    part = options.get("part_start") is not None or options.get("part_end") is not None
+    if part and reason in _LOGIN_REASONS and options.get("use_saved_cookies", True) \
+            and any(settings_service.get_cookie_settings().values()):
+        return f"{reason} {_PART_NO_LOGIN}"
     if reason != _SIGN_IN:
         return f"{reason} {_FAILED}" if reason else _FAILED
     if cookies.get("cookies_browser") or cookies.get("cookies_file"):
@@ -519,9 +622,9 @@ def _failure_text(reason: str, cookies: dict, options: dict) -> str:
 
 
 def _log_cookie_use(job_id: str, cookies: dict, options: dict) -> None:
-    """One log line saying whether the saved login went to yt-dlp, for a refusal that asks for a sign-in."""
+    """One log line saying whether the saved login is going to yt-dlp, for a refusal that asks for a sign-in."""
     if cookies.get("cookies_browser") or cookies.get("cookies_file"):
-        state = "used"
+        state = "held back for the first try (used only if the site refuses without it)"
     elif not options.get("use_saved_cookies", True):
         state = "not used (started away from the PC)"
     else:
@@ -606,9 +709,24 @@ def _refusal_text(detail: dict, part: bool, allow_long: bool) -> str:
     return _REFUSALS.get(reason or "", _REJECTED)
 
 
+def _progress_text(event: dict) -> str:
+    """"Downloading... 0.8 MB/s, 3 h 12 min left": the speed and time left yt-dlp reports, when it does."""
+    text = "Downloading..."
+    speed, eta = event.get("speed"), event.get("eta")
+    if speed:
+        text += f" {speed / 1024 ** 2:.1f} MB/s"
+        if eta:
+            hours, rest = divmod(int(eta), 3600)
+            text += ", " + (f"{hours} h {rest // 60} min" if hours else f"{max(rest // 60, 1)} min") + " left"
+    return text
+
+
 def _too_slow(wall) -> str:
-    return _TOO_SLOW if wall == MAX_WALL_SECONDS else (
-        f"The download took longer than {int(wall // 3600)} hours, so it was stopped.")
+    if wall.stop_reason == "stalled":
+        return _STALLED
+    limit = wall.long if wall.stop_reason == "hard" else wall.allowed
+    return _TOO_SLOW if limit == MAX_WALL_SECONDS else (
+        f"The download took longer than {int(limit // 3600)} hours, so it was stopped. {_SMALLER}")
 
 
 class _WallClock:
@@ -624,7 +742,8 @@ class _WallClock:
         self.clock, self.started = clock, clock()
         self.base, self.long = MAX_WALL_SECONDS, MAX_WALL_SECONDS_LONG
         self.extended = extended
-        self.ceiling = self.long if (extended or may_extend) else self.base
+        self.stop_reason = None
+        self._bytes, self._moved_at, self._receiving = None, None, False
 
     @property
     def allowed(self) -> float:
@@ -633,8 +752,31 @@ class _WallClock:
     def extend(self) -> None:
         self.extended = True
 
+    def note_bytes(self, count: int) -> None:
+        """The child reports bytes received; a changed count is progress (it restarts per file)."""
+        if count != self._bytes:
+            self._bytes, self._moved_at = count, self.clock()
+        self._receiving = True
+
+    def note_finished(self) -> None:
+        self._receiving = False
+
     def expired(self) -> bool:
-        return self.clock() - self.started > self.allowed
+        now = self.clock()
+        elapsed = now - self.started
+        if elapsed <= self.allowed:
+            return False
+        if elapsed > self.long:
+            self.stop_reason = "hard"
+            return True
+        if self._moved_at is not None:
+            # Between files and while ffmpeg joins them no bytes arrive, which is not a stall.
+            if not self._receiving or now - self._moved_at <= STALL_SECONDS:
+                return False
+            self.stop_reason = "stalled"
+            return True
+        self.stop_reason = "limit"
+        return True
 
 
 def _free_floor() -> int:
@@ -704,7 +846,7 @@ def _run_child(job_id: str, tmp: str, spec: dict, wall, watch) -> tuple:
             return True
         return False
     path_ignored_logged = False
-    events = ytdlp_child.run_download(tmp, spec, wall.ceiling, stop_now,
+    events = ytdlp_child.run_download(tmp, spec, wall.long, stop_now,
                                       on_start=lambda pid: background_jobs.note_child(job_id, pid))
     try:
         for item in events:
@@ -721,10 +863,14 @@ def _run_child(job_id: str, tmp: str, spec: dict, wall, watch) -> tuple:
                 if event["estimate"] and free is not None and free < event["estimate"] + _free_floor():
                     state["out_of_space"] = result["no_room"] = True
                     break
+            elif "finished" in event:
+                wall.note_finished()
             elif "progress" in event:
+                if "bytes" in event:
+                    wall.note_bytes(event["bytes"])
                 background_jobs.update_progress(
                     job_id, 0.05 + 0.8 * min(max(float(event["progress"]), 0.0), 1.0),
-                    "Downloading...")
+                    _progress_text(event))
             elif "path" in event and "path" in result:
                 if not path_ignored_logged:
                     path_ignored_logged = True
@@ -743,27 +889,30 @@ def _download(job_id: str, url: str, tmp: str, audio_only: bool, options: dict |
     options = options or {}
     ranged = options.get("part_start") is not None or options.get("part_end") is not None
     # The saved login is the PC owner's: a link someone gave from another device is fetched without it, as Live does.
-    cookies = settings_service.get_cookie_settings() if options.get("use_saved_cookies", True) else {}
-    if ranged and (cookies.get("cookies_browser") or cookies.get("cookies_file")):
-        raise RuntimeError(_PART_NO_COOKIES)
-    _log_cookie_use(job_id, cookies, options)
+    # At the PC it is held back too: it goes to yt-dlp only for the one retry after a refusal it can
+    # fix (_login_run), because a login on every download is what gets an account flagged.
+    saved = settings_service.get_cookie_settings() if options.get("use_saved_cookies", True) else {}
+    _log_cookie_use(job_id, saved, options)
     section = ranged and options.get("part_end") is not None
     wall = _WallClock(extended=bool(options.get("exact_cuts") and section),
                       may_extend=bool(options.get("allow_long")))
-    spec = {"url": url, "audio_only": audio_only, **cookies}
+    spec = {"url": url, "audio_only": audio_only}
+    cookies = _apply_remembered_bot_check(job_id, url, options, spec)
     if options.get("allow_long"):
         spec["max_seconds"] = ytdlp_child.HARD_MAX_DURATION_SECONDS
     for key in ("part_start", "part_end", "exact_cuts", "max_height"):
         if options.get(key) is not None:
             spec[key] = options[key]
-    if options.get("captions"):
+    # No captions on a first try that carries the login (only while a bot check is remembered): a
+    # caption failure would repeat the run, and the login goes once.
+    if options.get("captions") and not cookies:
         spec["captions"] = list(options["captions"])
     watch = _SpaceWatch(tmp, floor=_free_floor, cap=options.get("member_cap"))
     lent = None
     with egress_proxy.GuardedProxy() as proxy:
         spec["proxy"] = proxy.url
         result, end, state = _run_child(job_id, tmp, spec, wall, watch)
-        if (spec.get("captions") and "path" not in result and "rejected" not in result
+        if (spec.get("captions") and not cookies and "path" not in result and "rejected" not in result
                 and "subtitle" in str(result.get("error") or "").lower()
                 and not (state["out_of_space"] or state["too_slow"] or end.get("timed_out")
                          or end.get("cancelled") or background_jobs.is_cancel_requested(job_id))):
@@ -773,17 +922,22 @@ def _download(job_id: str, url: str, tmp: str, audio_only: bool, options: dict |
             applog.get_logger().info("URL download failed with captions requested; trying without them.")
             result, end, state = _run_child(job_id, tmp, spec, wall, watch)
         if _hls_refused(result, end, state, job_id):
-            if cookies.get("cookies_browser") or cookies.get("cookies_file"):
-                raise RuntimeError(_HLS_NO_COOKIES)
             applog.get_logger().info("yt-dlp's HLS downloader refused the playlist; trying ffmpeg.")
             spec["hls_ffmpeg"] = True
+            # ffmpeg shows cookies on its command line, so it never gets the login.
+            spec.pop("cookies_browser", None)
+            spec.pop("cookies_file", None)
+            cookies = {}
             background_jobs.update_progress(job_id, 0.02, "Downloading with ffmpeg...")
             result, end, state = _run_child(job_id, tmp, spec, wall, watch)
-        if _retryable(result, end, state):
+        # A run that carries the login is not repeated: the login goes to the site once per download.
+        if not cookies and _retryable(result, end, state):
             applog.get_logger().info("URL download failed with a likely temporary error; retrying once.")
             if _cancel_aware_sleep(job_id, RETRY_BACKOFF_SECONDS):
                 background_jobs.update_progress(job_id, 0.02, "Retrying the download...")
                 result, end, state = _run_child(job_id, tmp, spec, wall, watch)
+        if not cookies:
+            _note_bot_check(url, result)
         lent = _login_run(job_id, url, tmp, spec, options, cookies, (result, end, state), wall, watch)
         if lent:
             cookies, (result, end, state) = lent
@@ -794,7 +948,7 @@ def _download(job_id: str, url: str, tmp: str, audio_only: bool, options: dict |
     if state["out_of_space"]:
         raise RuntimeError(_NO_ROOM if result.get("no_room") else _DISK_NEARLY_FULL)
     if state["too_slow"] or end.get("timed_out"):
-        raise RuntimeError(_too_slow(wall.allowed))
+        raise RuntimeError(_too_slow(wall))
     if end.get("cancelled"):
         raise background_jobs.JobCancelled(job_id)
     path = result.get("path")
@@ -814,11 +968,11 @@ def _download(job_id: str, url: str, tmp: str, audio_only: bool, options: dict |
             str(result.get("error") or "")))) or (_HLS_FFMPEG_FAILED if spec.get("hls_ffmpeg") else "")
         if reason in (_DNS_BLOCKED, _DNS_BLOCKED_OTHER):
             raise RuntimeError(reason)
-        if lent and reason and reason != _SIGN_IN:
+        if cookies and not options.get("use_saved_cookies", True) and reason and reason != _SIGN_IN:
             # A private or members-only answer would tell the member what the owner's account can open.
             raise RuntimeError(_REFUSALS["not_public"])
-        # Not kept after a run that lent the login: a cookie file yt-dlp cannot parse can be quoted in its error.
-        snippet = "" if lent else _error_snippet(result.get("error"))
+        # Not kept after a run that carried the login: a cookie file yt-dlp cannot parse can be quoted in its error.
+        snippet = "" if cookies else _error_snippet(result.get("error"))
         if snippet:
             # Shown only in the Jobs page's Details panel, never in the error line.
             background_jobs.set_result(job_id, {"kind": "url_media", "error_detail": snippet})
@@ -836,16 +990,27 @@ def _ordinal(n: int) -> str:
     return f"{n}{ {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th') }"
 
 
-def _enqueue(job_id: str) -> None:
+def _is_youtube(url: str) -> bool:
+    host = (urlsplit(url).hostname or "").lower()
+    return any(host == h or host.endswith("." + h) for h in _YOUTUBE_HOSTS)
+
+
+def _enqueue(job_id: str, youtube: bool = False) -> None:
     with _slots:
         _waiting.append(job_id)
+        if youtube:
+            _youtube_jobs.add(job_id)
 
 
 def _leave_queue(job_id: str) -> None:
+    global _youtube_last_end
     with _slots:
         if job_id in _waiting:
             _waiting.remove(job_id)
+        if job_id in _running and job_id in _youtube_jobs:
+            _youtube_last_end = _clock()
         _running.discard(job_id)
+        _youtube_jobs.discard(job_id)
         _slots.notify_all()
 
 
@@ -855,11 +1020,13 @@ def _queued_total() -> int:
 
 
 def _wait_for_slot(job_id: str, recheck) -> None:
-    """Blocks until this job is first in line, a slot is free and the spacing
-    since the last start has passed; then takes the slot. First in, first out:
-    a later request never overtakes an earlier one. `recheck` runs once the
-    slot is taken, outside the lock (it resolves DNS); if it raises, the job
-    fails and its `finally` gives the slot back. Cancel is polled, so a
+    """Blocks until this job is first in line among its own kind, a slot is free and the
+    spacing has passed; then takes the slot. First in, first out within a kind: a later
+    request never overtakes an earlier one of the same kind, but a waiting YouTube link
+    does not hold other sites back. YouTube links run one at a time, YOUTUBE_PAUSE_SECONDS
+    after the last one ended; other sites MAX_PARALLEL_DOWNLOADS at once, START_SPACING_SECONDS
+    apart. `recheck` runs once the slot is taken, outside the lock (it resolves DNS); if it
+    raises, the job fails and its `finally` gives the slot back. Cancel is polled, so a
     waiting job stops within half a second."""
     global _last_start
     shown = None
@@ -868,21 +1035,30 @@ def _wait_for_slot(job_id: str, recheck) -> None:
             if background_jobs.is_cancel_requested(job_id):
                 raise background_jobs.JobCancelled(job_id)
             with _slots:
-                position = _waiting.index(job_id) + 1
-                spacing_left = START_SPACING_SECONDS - (_clock() - _last_start)
-                free = len(_running) < MAX_PARALLEL_DOWNLOADS
-                if position == 1 and free and spacing_left <= 0:
+                youtube = job_id in _youtube_jobs
+                line = [j for j in _waiting if (j in _youtube_jobs) == youtube]
+                position = line.index(job_id) + 1
+                if youtube:
+                    free = not (_running & _youtube_jobs)
+                    wait_left = YOUTUBE_PAUSE_SECONDS - (_clock() - _youtube_last_end)
+                else:
+                    free = len(_running - _youtube_jobs) < MAX_PARALLEL_DOWNLOADS
+                    wait_left = START_SPACING_SECONDS - (_clock() - _last_start)
+                if position == 1 and free and wait_left <= 0:
                     _waiting.remove(job_id)
                     _running.add(job_id)
-                    _last_start = _clock()
+                    if not youtube:
+                        _last_start = _clock()
                     _slots.notify_all()
                     break
             text = f"Queued: {_ordinal(position)} in line"
+            if youtube:
+                text = f"Waiting for its turn: YouTube videos download one at a time, with a pause between them ({_ordinal(position)} in line)"
             if text != shown:
                 shown = text
                 background_jobs.update_progress(job_id, 0.0, text)
             with _slots:
-                _slots.wait(min(0.5, max(spacing_left, 0.05)) if position == 1 and free else 0.5)
+                _slots.wait(min(0.5, max(wait_left, 0.05)) if position == 1 and free else 0.5)
     except BaseException:
         _leave_queue(job_id)
         raise
@@ -1138,11 +1314,6 @@ def start_url_download(drama_id, url, audio_only, confirm_replace_audio=False, a
     url, _ = _check_request(drama_id, url, audio_only, confirm_replace_audio)
     if direct_media_ext(url) is not None and (ranged or exact_cuts):
         raise InvalidInputError("Choosing a part works for video-site links, not direct file links.")
-    # A request from away runs without the saved cookies, so they can't conflict with a part.
-    if ranged and use_saved_cookies is True:
-        cookies = settings_service.get_cookie_settings()
-        if cookies.get("cookies_browser") or cookies.get("cookies_file"):
-            raise InvalidInputError(_PART_NO_COOKIES)
     options = {"allow_long": allow_long, "part_start": start if ranged else None,
                "part_end": end, "exact_cuts": exact_cuts if ranged else None,
                "max_height": None if audio_only else max_height, "keep_lines": keep_lines,
@@ -1164,7 +1335,7 @@ def start_url_download(drama_id, url, audio_only, confirm_replace_audio=False, a
                 raise ConflictError(_QUEUE_FULL)
             job_id = job_id_for(drama_id)
             background_jobs.clear_finished_job(job_id)
-            _enqueue(job_id)
+            _enqueue(job_id, youtube=_is_youtube(url))
             try:
                 started = job_launch.start_job(
                     job_id, _download_job, job_id, drama_id, url, audio_only,

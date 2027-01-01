@@ -222,7 +222,7 @@ def release_whisper_models():
             pass  # a broken CUDA install must not fail the stage that follows
 
 
-def release_gpu_models():
+def release_gpu_models(*, ctranslate2: bool = True):
     """Call after a GPU stage (transcription, alignment, diarization)
     finishes: drops the cached Whisper / Qwen3-ASR / forced-aligner models (and the comic
     eraser's GPU copy)
@@ -230,11 +230,16 @@ def release_gpu_models():
     translation model in Ollama, or TTS -- isn't fighting leftovers for
     the same VRAM. The next run of a stage reloads its model (seconds, from
     disk). Only touches modules that are already loaded, so it never
-    imports torch or a model library just to clear it."""
+    imports torch or a model library just to clear it.
+
+    ctranslate2=False leaves the cached Whisper (CTranslate2) models alone: a
+    caller on a thread that did not load them (the GPU guard's poller) crashed
+    the app with an access violation in ctranslate2.dll by freeing one."""
     import gc
     import sys
-    _whisper_model_cache.clear()
-    _whisper_device_info.clear()
+    if ctranslate2:
+        _whisper_model_cache.clear()
+        _whisper_device_info.clear()
     for module_name, cache_name in (("asr_backend", "_asr_model_cache"),
                                     ("forced_align", "_aligner_model_cache"),
                                     ("scanlate.scanlate_lama", "_lama_gpu")):
