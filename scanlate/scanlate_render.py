@@ -25,6 +25,7 @@ from scanlate import scanlate_halo
 from scanlate import scanlate_hand_erase
 from scanlate import scanlate_mopup
 from scanlate import scanlate_outlined
+from scanlate import scanlate_regions
 from scanlate import scanlate_room
 from scanlate import scanlate_sfx
 from scanlate import scanlate_text_mask
@@ -339,6 +340,19 @@ def _is_a_line_of_the_drawing(b: dict, text_mask) -> bool:
         and not scanlate_text_mask.holds_lettering(text_mask, b)
 
 
+def _sized_from_the_mask(b: dict, gray, text_mask) -> dict:
+    """`b` with the English start size taken from the text mask when the page's dark ink measured its Korean
+    lettering far smaller: coloured and pale lettering is mostly missed by that threshold."""
+    if b.get("language") != "ko" or gray is None or b.get("size_by_hand") or (b.get("kind") or "bubble") not in SHAPE_FITTED_KINDS:
+        return b
+    ink = scanlate_regions.lettering_size(gray, b, b.get("orientation"))
+    in_mask = scanlate_regions.lettering_size_in_mask(text_mask, b, b.get("orientation"))
+    if not in_mask or (ink and ink >= scanlate_tuning.INK_MEASURE_MIN_OF_MASK * in_mask):
+        return b
+    from scanlate.scanlate import suggest_font_size
+    return dict(b, font_size=max(b.get("font_size", 0), suggest_font_size(gray, b, measured=in_mask)))
+
+
 def _read_lettering(image_path: str, page, bubbles: list, match_color: bool, erase_marks: list | None,
                     text_mask=None) -> _Lettering:
     censored = scanlate_censor.Protected(page, bubbles, erase_marks)
@@ -365,6 +379,8 @@ def _read_lettering(image_path: str, page, bubbles: list, match_color: bool, era
                     for b in balloons]
         balloons = [dict(b, own_rim=True) if scanlate_outlined.may_have_rim(b)
                     and scanlate_outlined.outlined_letters(page, b, text_mask) is not None else b for b in balloons]
+    if text_mask is not None:
+        balloons = [_sized_from_the_mask(b, gray, text_mask) for b in balloons]
     # The ink is read before the erase removes it.
     inks, fades = _sampled_inks(page, balloons, match_color)
     angles, lines = _tilts_and_lines(page, balloons)
