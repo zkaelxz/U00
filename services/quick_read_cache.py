@@ -67,11 +67,11 @@ def _dir() -> str:
 # "22" (DRAW_VERSION only): black lettering in a white rim on dark or toned art is erased with its rim, and its English uses the whole box.
 # "23" (DRAW_VERSION only): a faint tinted glow on flat pale ground is erased out to where it fades.
 # "11" (READ_VERSION only): a short Korean word floating on the art starts its English near its own lettering, not at the balloon scale.
-# "24" (DRAW_VERSION only): Korean balloon lettering that the dark-ink threshold measures far too small starts its English from the text mask's size.
 READ_VERSION = "11"
+# "24" (DRAW_VERSION only): Korean balloon lettering that the dark-ink threshold measures far too small starts its English from the text mask's size.
 # "25" (DRAW_VERSION only): a text whose start is already at the normal size step is not put on the small step by a page of big balloons.
 # "26" (DRAW_VERSION only): a pale glow of one hue round light lettering on art that is not flat is erased, hair beside it kept.
-# "28" (DRAW_VERSION only): a caption or sign on the art larger than the big size step starts at it, not at the balloons' step.
+# "28" (DRAW_VERSION only): a caption or sign on the art larger than the big size step starts at it, not at the balloons' step; a sign blended into the art is lettered across its whole box.
 # "29" (DRAW_VERSION only): a column of letters on the art whose English has chopped words gets more room at any size.
 DRAW_VERSION = "29"
 # Path prefixes of that code; tools/check_change.py reads this tuple (by AST) to hint at a bump.
