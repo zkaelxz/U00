@@ -1424,9 +1424,24 @@ def _run_job(*args, **kwargs):
 
 def _start_text_reader_gpu(ocr_backend: str, lang: str) -> None:
     """The GPU engine takes seconds to load; started now it is ready by the first page read."""
-    if ocr_backend == "rapidocr":
+    if ocr_backend in ("rapidocr", "rapidocr+hayai"):
         from image_ocr import ocr_worker
         ocr_worker.start_gpu_load("ko" if lang == "ko" else "medium")
+
+
+def _fetch_hayai_weights(jid: str, ocr_backend: str) -> bool:
+    """One visible download for a run that reads with Hayai OCR on a PC that lacks its weights (the first
+    run after the update). A failed download leaves the run to read as it can: Korean falls back to
+    RapidOCR alone, and the next run tries again once the hub answers."""
+    from image_ocr import ocr
+    if ocr_backend not in ("hayai_ocr", ocr.KO_HAYAI_BACKEND) or ocr.hayai_ocr_on_disk():
+        return False
+    background_jobs.update_progress(jid, 0.0, "Downloading the Hayai text reader (about 0.6 GB, once)")
+    try:
+        ocr.ensure_hayai_weights()
+    except Exception as exc:
+        log.warning("Hayai OCR's weights could not be downloaded: %s", redact_secrets(str(exc)))
+    return True
 
 
 def _finish_run(jid: str, drama_id: int, counts: dict, left_out: list, limits, first_errors: list):
@@ -1470,6 +1485,8 @@ def _run_job_pages(jid: str, drama_id: int, mode: str, page_ids: list, engine_na
     memory = _TitleMemory.load(drama_id)
     ocr_backend = settings_service.resolve_ocr_backend(lang)
     _start_text_reader_gpu(ocr_backend, lang)
+    if _fetch_hayai_weights(jid, ocr_backend):
+        ocr_backend = settings_service.resolve_ocr_backend(lang)   # Auto now knows whether Hayai can read
     detect_kwargs = {"detect_backend": settings_service.resolve_detect_backend(detect_backend, lang),
                      "hf_token": settings_service.resolve_key("hf_token") or None,
                      "ocr_backend": ocr_backend,

@@ -69,7 +69,7 @@ REVISIONS = {
     # Hayai OCR (Apache-2.0). Its model repo ships the Python the app runs (trust_remote_code), so the
     # commit that was tested is the only one loaded. Its vision config is fetched by the repo's own code
     # from the SigLIP2 repo by name and can't be pinned from here.
-    "JustANormalTinkerer/hayai-ocr-v2.7-supernova": "90fc61482c33858ee9ea227cd797f6fdff33345c",
+    "perennialtech/hayai-ocr-v2.7-supernova-cjk": "f0cf14cfdd55523894a80a00ca8353b374094104",
     # manga-ocr-ar (CC BY-NC-SA 4.0, personal use only; its infer.py is imported from this commit). The
     # card calls it an experimental preview whose weights may change, so only this commit is loaded.
     # PaddleOCR-VL 1.8 manga fine-tune (Apache-2.0; only its v1.2 folder is loaded, which the owner's side-by-side test preferred to v1.1).
