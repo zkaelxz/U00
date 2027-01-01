@@ -126,7 +126,22 @@ def merge(upper: dict, lower: dict, read_window) -> bool:
     # Assigned only once everything is drawn: a failure half way leaves both pictures exactly as read.
     up["typeset_image"], low["typeset_image"] = _encode(top_pic), _encode(low_pic)
     up["regions"], low["regions"] = up_regions, low_regions
+    _recount_untranslated(up)
+    _recount_untranslated(low)
     return True
+
+
+_UNTRANSLATED_NOTE = re.compile(r"\d+ lines? still had no translation")
+
+
+def _recount_untranslated(result: dict) -> None:
+    """The count and warning of lines left without English, after a join gave a cut half its English. The count
+    of the phone's warning must follow the regions, or a finished page still says a line is missing."""
+    left = sum(1 for r in result["regions"] if r.get("untranslated"))
+    notes = [n for n in result.get("notes") or [] if not (n and _UNTRANSLATED_NOTE.match(str(n[1])))]
+    if left:
+        notes.append(["warning", f"{left} line{'s' if left != 1 else ''} still had no translation after a retry"])
+    result["notes"], result["untranslated_lines"] = notes, left
 
 
 def _replace_regions(regions: list, cut: list, joined: dict, shift: int, top: int, bottom: int) -> list:

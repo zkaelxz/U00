@@ -126,3 +126,16 @@ def test_a_picture_between_two_seams_gets_both_joins_whichever_pair_arrives_last
     seams.wait(token)
     assert len(sent) == 3 and len(seen) == 2
     assert [r.get("seam_joined") for r in b["regions"]].count(True) == 2
+
+
+def test_a_join_that_gives_a_cut_half_its_english_clears_the_missing_line_warning():
+    sent, seen, token = [], [], object()
+    upper_image, upper = _picture("p20", region_at_bottom=True)
+    lower_image, lower = _picture("p21", region_at_top=True)
+    upper["regions"][0].update(translated_text="", untranslated=True)
+    upper["untranslated_lines"] = 1
+    upper["notes"] = [["warning", "1 line still had no translation after a retry"], ["info", "kept"]]
+    seams.submit("run-h", upper_image, upper, sent.append, token, _window_reader(seen))
+    seams.submit("run-h", lower_image, lower, sent.append, token, _window_reader(seen))
+    seams.wait(token)
+    assert upper["untranslated_lines"] == 0 and upper["notes"] == [["info", "kept"]]
