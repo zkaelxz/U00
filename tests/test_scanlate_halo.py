@@ -276,6 +276,7 @@ def test_light_english_keeps_the_dark_edge_of_its_sign_unless_the_outline_is_off
 
 
 def _erased_with(monkeypatch, sign: dict) -> list:
+    pytest.importorskip("cv2")
     from scanlate import scanlate_text_mask
     calls = []
     monkeypatch.setattr(scanlate_text_mask, "clear_on_flat_ground", lambda *_a: False)
