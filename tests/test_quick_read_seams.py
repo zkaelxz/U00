@@ -114,3 +114,15 @@ def test_a_failed_window_leaves_both_pictures_as_read():
     seams.submit("run-f", lower_image, lower, sent.append, token, broken)
     seams.wait(token)
     assert len(sent) == 2 and "seam_joined" not in upper["regions"][0]
+
+
+def test_a_picture_between_two_seams_gets_both_joins_whichever_pair_arrives_last():
+    sent, seen, token = [], [], object()
+    a_image, a = _picture("p10", region_at_bottom=True)
+    b_image, b = _picture("p11", region_at_bottom=True, region_at_top=True)
+    c_image, c = _picture("p12", region_at_top=True)
+    for image, result in ((a_image, a), (c_image, c), (b_image, b)):
+        seams.submit("run-g", image, result, sent.append, token, _window_reader(seen))
+    seams.wait(token)
+    assert len(sent) == 3 and len(seen) == 2
+    assert [r.get("seam_joined") for r in b["regions"]].count(True) == 2

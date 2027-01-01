@@ -113,27 +113,33 @@ def merge(upper: dict, lower: dict, read_window) -> bool:
     if not crossing:
         return False
     s_window = picture.width / answer["width"]
+    up_regions, low_regions = list(up["regions"]), list(low["regions"])
     s_up, s_low = top_pic.width / width, low_pic.width / width
     for r in crossing:
         x0, x1 = max(0, r["x"] - PASTE_MARGIN_PX), min(width, r["x"] + r["w"] + PASTE_MARGIN_PX)
         y0, y1 = max(0, r["y"] - PASTE_MARGIN_PX), min(2 * rows, r["y"] + r["h"] + PASTE_MARGIN_PX)
         _patch(picture, s_window, (x0, y0, x1, min(y1, rows)), top_pic, s_up, (x0, u_height - rows + y0))
         _patch(picture, s_window, (x0, max(y0, rows), x1, y1), low_pic, s_low, (x0, max(y0, rows) - rows))
-        _replace_regions(up, cut_up, r, u_height - rows, 0, u_height)
-        _replace_regions(low, cut_low, r, -rows, 0, l_height)
+        up_regions = _replace_regions(up_regions, cut_up, r, u_height - rows, 0, u_height)
+        low_regions = _replace_regions(low_regions, cut_low, r, -rows, 0, l_height)
+    # Assigned only once everything is drawn: a failure half way leaves both pictures exactly as read.
     up["typeset_image"], low["typeset_image"] = _encode(top_pic), _encode(low_pic)
+    up["regions"], low["regions"] = up_regions, low_regions
     return True
 
 
-def _replace_regions(result: dict, cut: list, joined: dict, shift: int, top: int, bottom: int) -> None:
-    """The cut halves of `joined` in `result` give way to `joined` clipped to the picture."""
+def _replace_regions(regions: list, cut: list, joined: dict, shift: int, top: int, bottom: int) -> list:
+    """`regions` with the cut halves of `joined` given way to `joined` clipped to the picture."""
     first, last = max(joined["y"] + shift, top), min(joined["y"] + joined["h"] + shift, bottom)
     if last <= first:
-        return
+        return regions
     mine = [c for c in cut if _shared(joined, c)]
-    kept = [r for r in result["regions"] if not any(r is c for c in mine)]
+    kept = [r for r in regions if not any(r is c for c in mine)]
     kept.append({**joined, "y": first, "h": last - first, "seam_joined": True})
-    result["regions"] = kept
+    return kept
+
+
+_merge_lock = threading.Lock()
 
 
 class _Held:
@@ -148,6 +154,7 @@ class _Held:
         self.done = False
         self.emitted = False
         self.merging = False
+        self.timer = None
 
 
 def submit(run_id: str, image: dict, result: dict, emit, token, read_window) -> None:
@@ -184,14 +191,16 @@ def submit(run_id: str, image: dict, result: dict, emit, token, read_window) -> 
                 _release_free(other)
         _release_free(held)
         if not held.done:
-            timer = threading.Timer(HOLD_SECONDS, _expire, args=(held,))
-            timer.daemon = True
-            timer.start()
+            held.timer = threading.Timer(HOLD_SECONDS, _expire, args=(held,))
+            held.timer.daemon = True
+            held.timer.start()
     _flush()
     for upper, lower in pairs:
         try:
-            merge({"content": upper.image["content"], "result": upper.result},
-                  {"content": lower.image["content"], "result": lower.result}, read_window)
+            # One at a time: a picture between two seams is in two pairs, and the second join must see the first.
+            with _merge_lock:
+                merge({"content": upper.image["content"], "result": upper.result},
+                      {"content": lower.image["content"], "result": lower.result}, read_window)
         except Exception:
             pass    # a failed window leaves both pictures as read
         with _cond:
@@ -234,6 +243,8 @@ def _flush() -> None:
         try:
             held.emit(held.result)
         finally:
+            if held.timer is not None:
+                held.timer.cancel()
             with _cond:
                 held.emitted = True
                 held.image = held.result = None
