@@ -142,7 +142,7 @@ def test_a_join_that_gives_a_cut_half_its_english_clears_the_missing_line_warnin
     assert upper["untranslated_lines"] == 0 and upper["notes"] == [["info", "kept"]]
 
 
-def test_a_seam_whose_joined_region_covers_another_balloon_of_the_page_is_left_as_read():
+def test_a_balloon_the_joined_region_covers_is_taken_over_by_it():
     sent, seen, token = [], [], object()
     upper_image, upper = _picture("p30", region_at_bottom=True)
     lower_image, lower = _picture("p31", region_at_top=True)
@@ -150,7 +150,9 @@ def test_a_seam_whose_joined_region_covers_another_balloon_of_the_page_is_left_a
     seams.submit("run-i", upper_image, upper, sent.append, token, _window_reader(seen))
     seams.submit("run-i", lower_image, lower, sent.append, token, _window_reader(seen))
     seams.wait(token)
-    assert len(sent) == 2 and not any(r.get("seam_joined") for r in upper["regions"] + lower["regions"])
+    assert len(sent) == 2
+    assert any(r.get("seam_joined") for r in lower["regions"])
+    assert not any(r.get("translated_text") == "Trending" for r in lower["regions"])
 
 
 def test_the_last_picture_of_a_run_goes_out_once_nothing_else_is_in_flight(monkeypatch):
