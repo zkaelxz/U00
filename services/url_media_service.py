@@ -550,8 +550,13 @@ def _youtube_video_id(url: str) -> str | None:
     return found if _VIDEO_ID_RE.fullmatch(found) else None
 
 
+def youtube_video_id(url: str) -> str | None:
+    """The id of one YouTube video link, else None (for callers outside this module)."""
+    return _youtube_video_id(url or "")
+
+
 def is_youtube_video_link(url: str) -> bool:
-    return _youtube_video_id(url or "") is not None
+    return youtube_video_id(url) is not None
 
 
 def _login_retry_wanted(url: str, spec: dict, result: dict, end: dict, state: dict, job_id: str,

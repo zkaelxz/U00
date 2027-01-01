@@ -137,7 +137,6 @@ export function YouTubeWatchPlayer({ videoId, clockRef, caption, onUnplayable, r
           title="Video from YouTube"
           sandbox="allow-scripts allow-same-origin allow-presentation"
           allow="encrypted-media; picture-in-picture; fullscreen"
-          allowFullScreen
           referrerPolicy="strict-origin-when-cross-origin"
           onLoad={() => frame.current?.contentWindow?.postMessage(ytListenMessage(), YT_ORIGIN)}
         />
