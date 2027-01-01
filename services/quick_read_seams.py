@@ -94,10 +94,13 @@ def _swallows(joined: dict, other: dict) -> bool:
 
 
 def _said_in(other: dict, joined: dict) -> bool:
-    """Whether the joined read already says what `other` says: only a box that repeats it may be dropped, never
-    a neighbouring balloon with words of its own."""
-    words = re.sub(r"\W+", " ", other.get("translated_text") or "").strip().lower()
-    return bool(words) and words in re.sub(r"\W+", " ", joined.get("translated_text") or "").lower()
+    """Whether the joined read already says what `other` says, by its source text or by its English: only a box
+    that repeats it may be dropped, never a neighbouring balloon with words of its own. Both are checked because a
+    box can hold a misread of the heading (different source) or be translated a little differently."""
+    def letters(text):
+        return re.sub(r"[\W_]+", "", text or "").lower()
+    return any(mine and mine in letters(joined.get(field)) for field in ("source_text", "translated_text")
+               for mine in [letters(other.get(field))])
 
 
 def _patch(window, scale_from: float, box: tuple, target, scale_to: float, at: tuple) -> None:
