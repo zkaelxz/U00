@@ -2294,7 +2294,7 @@ def test_the_memory_ends_after_a_day_and_a_login_free_success_clears_it(client, 
     now = [svc._clock() + 10.0]
     monkeypatch.setattr(svc, "_clock", lambda: now[0])
     monkeypatch.setattr(svc.settings_service, "get_cookie_settings", lambda: SAVED)
-    svc._note_bot_check(YOUTUBE, {"error": "Sign in to confirm you're not a bot"})
+    svc._note_bot_check(YOUTUBE, {"error": "ERROR: [youtube] abc123XYZ_-: Sign in to confirm you're not a bot"})
     assert svc._bot_block_active(YOUTUBE)
     now[0] += svc.BOT_MEMORY_SECONDS + 1
     assert not svc._bot_block_active(YOUTUBE)
@@ -2302,6 +2302,47 @@ def test_the_memory_ends_after_a_day_and_a_login_free_success_clears_it(client, 
     svc.start_url_download(did, YOUTUBE, True, use_saved_cookies=True)
     assert wait_for_job(f"urlmedia_{did}", missing_ok=True)["status"] == "done"
     assert "cookiefile" not in FakeYDL.last_opts and svc._bot_blocked_until == float("-inf")
+
+
+def test_a_made_up_link_cannot_fake_a_bot_check(client, env, monkeypatch):
+    fake = {"error": "ERROR: No suitable extractor found for URL https://www.youtube.com/signin?x="
+                     "confirm you're not a bot"}
+    svc._note_bot_check("https://www.youtube.com/signin?x=confirm you're not a bot", fake)
+    svc._note_bot_check(YOUTUBE, {"error": "ERROR: Unsupported URL: [youtube] abc: Sign in to confirm you're not a bot"})
+    assert not svc._bot_block_active(YOUTUBE)
+    svc._note_bot_check(YOUTUBE, {"error": "ERROR: [youtube] abc123XYZ_-: Sign in to confirm you're not a bot"})
+    assert svc._bot_block_active(YOUTUBE)
+
+
+def test_a_run_that_starts_with_the_login_is_not_repeated_and_never_reaches_ffmpeg(client, env, monkeypatch):
+    monkeypatch.setattr(svc, "_bot_blocked_until", svc._clock() + 1000)
+    monkeypatch.setattr(svc.settings_service, "get_cookie_settings", lambda: SAVED)
+    seen = []
+
+    def native_refuses(self, url, download=True):
+        seen.append(dict(self.opts))
+        if self.opts["external_downloader"].get("m3u8") != "ffmpeg":
+            raise RuntimeError(_HLS_REFUSED)
+        raise RuntimeError("ERROR: HTTP Error 429: Too Many Requests")
+    monkeypatch.setattr(FakeYDL, "extract_info", native_refuses)
+    did = _drama()
+    assert _run(client, did, url=YOUTUBE)["status"] == "error"
+    ffmpeg_runs = [o for o in seen if o["external_downloader"].get("m3u8") == "ffmpeg"]
+    assert ffmpeg_runs and all("cookiefile" not in o for o in ffmpeg_runs)
+    assert sum("cookiefile" in o for o in seen) == 1      # the login went once
+
+
+def test_a_member_away_learns_nothing_from_a_login_first_run_about_a_private_video(client, env, monkeypatch):
+    monkeypatch.setattr(svc, "_bot_blocked_until", svc._clock() + 1000)
+    monkeypatch.setattr(svc.settings_service, "get_cookie_settings", lambda: SAVED)
+
+    def private(self, url, download=True):
+        raise RuntimeError("ERROR: [youtube] abc: Private video. Sign in if you've been granted access")
+    monkeypatch.setattr(FakeYDL, "extract_info", private)
+    did = _drama()
+    st = _away_download(did)
+    assert st["status"] == "error" and st["error"].endswith(svc._REFUSALS["not_public"])
+    assert "error_detail" not in (st.get("result") or {})
 
 
 def test_only_a_bot_check_on_youtube_is_remembered():

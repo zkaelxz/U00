@@ -471,6 +471,9 @@ _BOT_CHECK_RE = re.compile(r"confirm you.re not a bot", re.I)
 # After YouTube answers a login-free try with its bot check, every such try from this connection
 # is bound to fail and only prolongs the block, so later YouTube links skip it for this long.
 BOT_MEMORY_SECONDS = 24 * 60 * 60
+# Only yt-dlp's own YouTube message counts: other errors quote the pasted link ("No suitable
+# extractor found for URL ..."), so anyone who may paste a link could fake the phrase inside one.
+_OWN_BOT_CHECK_RE = re.compile(r"(?:ERROR: )?\[youtube(?::\w+)?\] [\w-]+: [^\n]*confirm you.re not a bot", re.I)
 _BOT_BLOCKED = ("YouTube is asking this connection to sign in, so it is not giving videos to it "
                 "right now. Try again later.")
 _bot_blocked_until = float("-inf")
@@ -487,7 +490,7 @@ def _note_bot_check(url: str, result: dict) -> None:
         return
     if "path" in result:
         _bot_blocked_until = float("-inf")
-    elif _BOT_CHECK_RE.search(str(result.get("error") or "")):
+    elif _OWN_BOT_CHECK_RE.match(str(result.get("error") or "")):
         _bot_blocked_until = _clock() + BOT_MEMORY_SECONDS
 
 
@@ -897,14 +900,15 @@ def _download(job_id: str, url: str, tmp: str, audio_only: bool, options: dict |
     for key in ("part_start", "part_end", "exact_cuts", "max_height"):
         if options.get(key) is not None:
             spec[key] = options[key]
-    if options.get("captions"):
+    # No captions on a run that carries the login: a caption failure would repeat the run, and the login goes once.
+    if options.get("captions") and not cookies:
         spec["captions"] = list(options["captions"])
     watch = _SpaceWatch(tmp, floor=_free_floor, cap=options.get("member_cap"))
     lent = None
     with egress_proxy.GuardedProxy() as proxy:
         spec["proxy"] = proxy.url
         result, end, state = _run_child(job_id, tmp, spec, wall, watch)
-        if (spec.get("captions") and "path" not in result and "rejected" not in result
+        if (spec.get("captions") and not cookies and "path" not in result and "rejected" not in result
                 and "subtitle" in str(result.get("error") or "").lower()
                 and not (state["out_of_space"] or state["too_slow"] or end.get("timed_out")
                          or end.get("cancelled") or background_jobs.is_cancel_requested(job_id))):
@@ -916,9 +920,14 @@ def _download(job_id: str, url: str, tmp: str, audio_only: bool, options: dict |
         if _hls_refused(result, end, state, job_id):
             applog.get_logger().info("yt-dlp's HLS downloader refused the playlist; trying ffmpeg.")
             spec["hls_ffmpeg"] = True
+            # ffmpeg shows cookies on its command line, so it never gets the login.
+            spec.pop("cookies_browser", None)
+            spec.pop("cookies_file", None)
+            cookies = {}
             background_jobs.update_progress(job_id, 0.02, "Downloading with ffmpeg...")
             result, end, state = _run_child(job_id, tmp, spec, wall, watch)
-        if _retryable(result, end, state):
+        # A run that carries the login is not repeated: the login goes to the site once per download.
+        if not cookies and _retryable(result, end, state):
             applog.get_logger().info("URL download failed with a likely temporary error; retrying once.")
             if _cancel_aware_sleep(job_id, RETRY_BACKOFF_SECONDS):
                 background_jobs.update_progress(job_id, 0.02, "Retrying the download...")
@@ -955,11 +964,11 @@ def _download(job_id: str, url: str, tmp: str, audio_only: bool, options: dict |
             str(result.get("error") or "")))) or (_HLS_FFMPEG_FAILED if spec.get("hls_ffmpeg") else "")
         if reason in (_DNS_BLOCKED, _DNS_BLOCKED_OTHER):
             raise RuntimeError(reason)
-        if lent and reason and reason != _SIGN_IN:
+        if cookies and not options.get("use_saved_cookies", True) and reason and reason != _SIGN_IN:
             # A private or members-only answer would tell the member what the owner's account can open.
             raise RuntimeError(_REFUSALS["not_public"])
-        # Not kept after a run that lent the login: a cookie file yt-dlp cannot parse can be quoted in its error.
-        snippet = "" if lent else _error_snippet(result.get("error"))
+        # Not kept after a run that carried the login: a cookie file yt-dlp cannot parse can be quoted in its error.
+        snippet = "" if cookies else _error_snippet(result.get("error"))
         if snippet:
             # Shown only in the Jobs page's Details panel, never in the error line.
             background_jobs.set_result(job_id, {"kind": "url_media", "error_detail": snippet})
