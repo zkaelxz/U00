@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from api.schemas.common import ConfirmRequest, PlaceTime
 
 __all__ = [
+    "ExternalVideo",
     "ReaderPageResponse",
     "NovelAttachTextRequest",
     "NovelAttachResult",
@@ -203,6 +204,12 @@ class WatchBookmarkDeleted(BaseModel):
     id: int
 
 
+class ExternalVideo(BaseModel):
+    """A picture that plays from the video site's own player (only its id, never a link)."""
+    kind: Literal["youtube"]
+    id: str
+
+
 class ReaderMediaAvailability(BaseModel):
     """What the Watch / listen panel can show -- booleans and labels only.
     React plays the files through /api/media and /api/listen."""
@@ -211,6 +218,7 @@ class ReaderMediaAvailability(BaseModel):
     narration: bool
     caption_tracks: List[str]
     captions_overlay: bool
+    external_video: Optional[ExternalVideo] = None
 
 
 class EarMark(BaseModel):

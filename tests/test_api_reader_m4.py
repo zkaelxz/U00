@@ -216,7 +216,7 @@ def test_media_availability_no_paths(client, drama):
     assert r.status_code == 200
     assert r.json() == {"drama_id": drama, "original": "video", "narration": False,
                         "caption_tracks": ["Source", "English", "Bilingual"],
-                        "captions_overlay": True}
+                        "captions_overlay": True, "external_video": None}
     assert "source.mp4" not in r.text and folder not in r.text
 
 
