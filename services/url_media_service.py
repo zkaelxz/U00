@@ -478,6 +478,10 @@ def _youtube_video_id(url: str) -> str | None:
     return found if _VIDEO_ID_RE.fullmatch(found) else None
 
 
+def is_youtube_video_link(url: str) -> bool:
+    return _youtube_video_id(url or "") is not None
+
+
 def _login_retry_wanted(url: str, spec: dict, result: dict, end: dict, state: dict, job_id: str,
                         options: dict, cookies: dict) -> bool:
     """True when a download started away from the PC was refused as a bot check and may try again
@@ -1094,6 +1098,10 @@ def _run_download_job(job_id: str, drama_id: int, url: str, audio_only: bool, op
                 raise RuntimeError(_SAVE_FAILED) from None
             raise
         drama_service.set_source_url_once(drama_id, url)
+        # Every download states it: a later normal download brings its own picture back, and a
+        # part is never a picture that YouTube's player could show.
+        if (drama.get("external_video_id") or None) != options.get("external_video_id"):
+            db.update_drama(drama_id, external_video_id=options.get("external_video_id"))
         filled = link_details_service.fill_after_download(drama_id, link) if link is not None else []
         captions = _keep_site_captions(drama_id, captions_file, bool(options.get("use_site_captions")))
         background_jobs.set_result(job_id, {"kind": "url_media", "audio_only": bool(audio_only),
@@ -1123,6 +1131,37 @@ def parse_clock(text, label: str):
     return seconds
 
 
+_KEEP_ON_SITE_WHOLE = "Keeping the video on YouTube works for a whole video, not a part or a download again."
+_KEEP_ON_SITE_YOUTUBE = "Keeping the video on YouTube needs a link to one YouTube video."
+
+
+def _redownload_link(drama_id, url, part_start, part_end, exact_cuts) -> str:
+    """The link to fetch the title's video again from: the one given, else the title's own."""
+    drama = ownership_service.require_drama(drama_id)
+    if not media_upload_service.has_media(drama, drama_id):
+        raise InvalidInputError(_NOTHING_TO_REDOWNLOAD)
+    if part_start is not None or part_end is not None or exact_cuts:
+        raise InvalidInputError(_REDOWNLOAD_PART)
+    if not (url or "").strip():
+        url = _title_link(drama_id)
+        if not url:
+            raise InvalidInputError(_NO_LINK_TO_REDOWNLOAD)
+    return url
+
+
+def _keep_on_site_id(url, keep_video_on_site, keep_lines, part_start, part_end, exact_cuts):
+    """The YouTube id to keep the picture of, or None when it isn't asked for; refuses what can't play from YouTube."""
+    if not keep_video_on_site:
+        return None
+    # A part or a re-download would put the lines on another clock than the YouTube player's.
+    if keep_lines or part_start is not None or part_end is not None or exact_cuts:
+        raise InvalidInputError(_KEEP_ON_SITE_WHOLE)
+    found = _youtube_video_id(url or "")
+    if found is None:
+        raise InvalidInputError(_KEEP_ON_SITE_YOUTUBE)
+    return found
+
+
 def _title_link(drama_id) -> str:
     drama = ownership_service.require_drama(drama_id)
     return (drama.get("source_url_full") or drama.get("source_url") or "").strip()
@@ -1131,7 +1170,7 @@ def _title_link(drama_id) -> str:
 def start_url_download(drama_id, url, audio_only, confirm_replace_audio=False, allow_long=False,
                        part_start=None, part_end=None, exact_cuts=False, max_height=None,
                        keep_lines=False, use_saved_cookies=True, use_site_captions=False, principal=None,
-                       login_after_bot_check=False) -> dict:
+                       login_after_bot_check=False, keep_video_on_site=False) -> dict:
     """Starts `urlmedia_<drama_id>`; poll GET /api/jobs/{job_id}. The job
     waits in line when MAX_PARALLEL_DOWNLOADS are running or the last start
     was under START_SPACING_SECONDS ago. 422 bad or private URL, wrong
@@ -1153,24 +1192,19 @@ def start_url_download(drama_id, url, audio_only, confirm_replace_audio=False, a
     which skips recognition. principal is the request's: a member's own upload size limit
     holds for a direct file link (three times it for a video-site download's folder),
     read when the download runs, and their rights are checked again when a queued
-    download starts."""
-    flags = (audio_only, confirm_replace_audio, allow_long, exact_cuts, keep_lines, use_site_captions)
+    download starts. keep_video_on_site (a plain YouTube video link only) downloads just the
+    sound and records the video's id, so the Watch page plays the picture from YouTube."""
+    flags = (audio_only, confirm_replace_audio, allow_long, exact_cuts, keep_lines, use_site_captions,
+             keep_video_on_site)
     if not all(isinstance(f, bool) for f in flags):
         raise InvalidInputError("audio_only, confirm_replace_audio, allow_long, exact_cuts, "
-                                "keep_lines and use_site_captions must be true or false.")
+                                "keep_lines, use_site_captions and keep_video_on_site must be true or false.")
+    external_id = _keep_on_site_id(url, keep_video_on_site, keep_lines, part_start, part_end, exact_cuts)
+    audio_only = audio_only or external_id is not None
     if use_site_captions and keep_lines:
         raise InvalidInputError("Downloading again keeps the lines, so it can't also take them from the site's captions.")
     if keep_lines:
-        drama = ownership_service.require_drama(drama_id)
-        if not media_upload_service.has_media(drama, drama_id):
-            raise InvalidInputError(_NOTHING_TO_REDOWNLOAD)
-        if part_start is not None or part_end is not None or exact_cuts:
-            raise InvalidInputError(_REDOWNLOAD_PART)
-        if not (url or "").strip():
-            url = _title_link(drama_id)
-            if not url:
-                raise InvalidInputError(_NO_LINK_TO_REDOWNLOAD)
-        confirm_replace_audio = True
+        url, confirm_replace_audio = _redownload_link(drama_id, url, part_start, part_end, exact_cuts), True
     if max_height is not None and (isinstance(max_height, bool)
                                    or max_height not in ytdlp_child.VIDEO_HEIGHTS):
         raise InvalidInputError("Unknown video quality.",
@@ -1195,6 +1229,7 @@ def start_url_download(drama_id, url, audio_only, confirm_replace_audio=False, a
                "part_end": end, "exact_cuts": exact_cuts if ranged else None,
                "max_height": None if audio_only else max_height, "keep_lines": keep_lines,
                "starter_id": (principal or {}).get("user_id"),
+               "external_video_id": external_id,
                "use_saved_cookies": use_saved_cookies is True, "use_site_captions": use_site_captions,
                "login_after_bot_check": login_after_bot_check is True and use_saved_cookies is not True,
                # A part's cues would start at the part's zero, and a direct file has no site.
