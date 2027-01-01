@@ -4,6 +4,8 @@ import pytest
 
 from scanlate import scanlate_regions, scanlate_render
 
+pytest.importorskip("cv2")
+
 
 def _page_and_mask():
     gray = np.full((200, 300), 255, np.uint8)
