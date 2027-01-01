@@ -17449,6 +17449,11 @@ export interface components {
             /** Episode Summary Engine */
             episode_summary_engine: string;
             /**
+             * Fuse Retime
+             * @default true
+             */
+            fuse_retime: boolean;
+            /**
              * Gap Fill Min Gap Seconds
              * @default 2
              */
@@ -17896,6 +17901,8 @@ export interface components {
             episode_brief?: boolean | null;
             /** Episode Summary Engine */
             episode_summary_engine?: string | null;
+            /** Fuse Retime */
+            fuse_retime?: boolean | null;
             /** Gap Fill Min Gap Seconds */
             gap_fill_min_gap_seconds?: number | null;
             /** Gemini Free Tier */
