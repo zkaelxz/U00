@@ -38,6 +38,23 @@ _CJK_LANGUAGES = ("ja", "zh", "ko")
 _FOUND_BALLOON_RULES = ("detector", "outlined_interior", "outlined_dark")
 
 
+# Clause punctuation inside a sentence; a title or slogan ending in "!" has none, and 、 also separates the
+# items of a slogan or credit.
+_CLAUSE_MARK = re.compile(r"[，。,；;]")
+_SOURCE_LETTER = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7a3]")
+COVER_SENTENCE_MIN_CHARS = 10
+
+
+def reads_as_story_sentence(text: str) -> bool:
+    """Whether a region of a cover reads as a told sentence rather than a title, logo, credit or notice:
+    COVER_SENTENCE_MIN_CHARS or more source-script letters and a clause mark inside it, and no colon, credit
+    line or copyright wording."""
+    text = text or ""
+    return (len(_SOURCE_LETTER.findall(text)) >= COVER_SENTENCE_MIN_CHARS and bool(_CLAUSE_MARK.search(text))
+            and not re.search(r"[:：©]", text) and not _CREDIT_LINE.search(text) and not _COPYRIGHT.search(text)
+            and not _MAGAZINE_AD.search(text))
+
+
 def region_excluded_from_auto(region: dict) -> bool:
     """True for a region the automated inpaint-and-replace pass (and the
     translate call) leaves alone: an SFX region, unless the person set its
@@ -259,24 +276,40 @@ def drop_read_again_fragments(regions: list) -> int:
     """Removes a balloon region whose box lies mostly inside a bigger one's and whose text is a
     piece of the bigger one's: the same lettering read twice, which was erased, translated and
     lettered twice over itself. A different text inside a bigger box is its own balloon and stays.
+    A text of READ_AGAIN_PARTIAL_MIN_CHARS or more that is the head or tail of a longer one is dropped
+    on a smaller overlap, whichever box is bigger (a refrain of one or two characters, "ha ha ha ha", is
+    not a half read and stays): the detector sometimes boxes one balloon twice, the
+    second box shifted over only part of it, so its overlap is under half and its area can be the larger.
+    The longer text may also be a sign or caption box, but only one that covers the balloon's box
+    (READ_AGAIN_COVERED_SHARE), so the balloon's own Chinese is not left to the sign's smaller box.
     Returns how many it dropped."""
     def squash(region):
         return "".join((region.get("source_text") or "").split())
 
-    def inside(small, big):
+    def overlap_share(small, big):
         w = min(small["x"] + small["w"], big["x"] + big["w"]) - max(small["x"], big["x"])
         h = min(small["y"] + small["h"], big["y"] + big["h"]) - max(small["y"], big["y"])
-        return w > 0 and h > 0 and w * h >= scanlate_tuning.READ_AGAIN_OVERLAP * small["w"] * small["h"]
+        return w * h / (small["w"] * small["h"]) if w > 0 and h > 0 else 0.0
 
+    t = scanlate_tuning
     drop = []
     for i, small in enumerate(regions):
         text = squash(small)
         if len(text) < 2 or (small.get("kind") or "bubble") != "bubble":
             continue
         for j, big in enumerate(regions):
-            if (j != i and (big.get("kind") or "bubble") == "bubble"
-                    and small["w"] * small["h"] < big["w"] * big["h"]
-                    and inside(small, big) and text in squash(big)):
+            big_kind = big.get("kind") or "bubble"
+            if j == i or big_kind not in ("bubble", "sign", "caption") or text not in squash(big):
+                continue
+            share = overlap_share(small, big)
+            mostly_inside = (big_kind == "bubble" and share >= t.READ_AGAIN_OVERLAP
+                             and small["w"] * small["h"] < big["w"] * big["h"])
+            whole = squash(big)
+            half_read = (len(text) >= t.READ_AGAIN_PARTIAL_MIN_CHARS and len(text) < len(whole)
+                         and len(set(text)) > 2 and (whole.startswith(text) or whole.endswith(text))
+                         and share >= (t.READ_AGAIN_PARTIAL_OVERLAP if big_kind == "bubble"
+                                       else t.READ_AGAIN_COVERED_SHARE))
+            if mostly_inside or half_read:
                 drop.append(i)
                 break
     for i in reversed(drop):

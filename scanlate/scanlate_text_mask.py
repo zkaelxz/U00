@@ -1001,10 +1001,14 @@ def erase_region(page: np.ndarray, box: dict, page_mask: np.ndarray, inside=None
     spared, art = _spare_art(page, page_mask, found, ax0, ay0)
     erase = spared | cut
     # After the spare: the glow's own colour reaches far from the letters, which the spare takes for art.
-    glow = scanlate_halo.sample_glow(page, box)
+    glow = scanlate_halo.sample_glow_of_lettering(page, box, page_mask)
     extra = scanlate_glow_erase.haze_beyond(roi, found)
     if glow is not None:
         extra |= scanlate_glow_erase.glow_beyond(roi, found, glow)
+    if box.get("dark_edge"):
+        own_roi = np.zeros(roi.shape[:2], bool)
+        own_roi[in_box] = own
+        extra |= scanlate_glow_erase.dark_halo_beyond(roi, own_roi)
     if extra.any():
         if inside is not None and np.shape(inside) == local.shape:
             # A balloon's outline and the art round it are not glow: only what lies inside the balloon goes.
@@ -1067,7 +1071,7 @@ def erase_plain_letters(page: np.ndarray, box: dict, page_mask: np.ndarray) -> b
     that a glow needs took the board or the sheet of paper that the letters stand on. False when it is not one."""
     own = _box_of(page_mask, box)
     return int(own.sum()) >= _MIN_MASK_PX and max(_span(own)) >= _WHOLE_TEXT_SPAN \
-        and scanlate_halo.sample_glow(page, box) is None and not _missed_a_column(page, page_mask, box) \
+        and scanlate_halo.sample_glow_of_lettering(page, box, page_mask) is None and not _missed_a_column(page, page_mask, box) \
         and erase_region(page, {**box, "kind_rule": "light"}, page_mask)
 
 

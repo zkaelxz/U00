@@ -1024,7 +1024,10 @@ def draw_caption(pil_img, box: dict, text: str, style: dict | None = None, font_
         halo = layer.filter(ImageFilter.GaussianBlur(max(2, size // 8)))
         halo = ImageChops.add(halo, halo)
         pil_img.paste(Image.new("RGB", pil_img.size, tuple(style["glow"])), (0, 0), halo)
-        stroke, stroke_fill = 0, None
+        # The glow alone vanishes where light lettering runs onto pale art; a thin edge in the glow's own colour
+        # keeps it readable and the look.
+        light = sum(style["fill"][:3]) / 3 >= _DARK_FILL_LUMA
+        stroke, stroke_fill = (max(1, size // 14), tuple(style["glow"])) if light else (0, None)
     else:
         fill_luma = sum(style["fill"][:3]) / 3
         if fill_luma < _DARK_FILL_LUMA:

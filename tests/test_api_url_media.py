@@ -117,6 +117,10 @@ def env(isolated_db, monkeypatch):
     monkeypatch.setattr(svc, "_last_start", float("-inf"))
     monkeypatch.setattr(svc, "_waiting", [])
     monkeypatch.setattr(svc, "_running", set())
+    monkeypatch.setattr(svc, "YOUTUBE_PAUSE_SECONDS", 0.0)
+    monkeypatch.setattr(svc, "_bot_blocked_until", float("-inf"))
+    monkeypatch.setattr(svc, "_youtube_jobs", set())
+    monkeypatch.setattr(svc, "_youtube_last_end", float("-inf"))
     ffmpeg = []
 
     def fake_run(job_id, cmd, cwd=None, timeout=None, **kw):
@@ -981,7 +985,8 @@ def test_a_sign_in_refusal_says_what_the_saved_login_did(client, env, monkeypatc
         applog.get_logger().removeHandler(grab)
     assert st["status"] == "error" and st["error"].endswith(f"{svc._SIGN_IN} {getattr(svc, advice)}")
     assert "abc" not in st["error"] and svc._FAILED not in st["error"]
-    expected = ("used" if advice == "_SIGN_IN_USED_COOKIES" else
+    expected = ("held back for the first try (used only if the site refuses without it)"
+                if advice == "_SIGN_IN_USED_COOKIES" else
                 "not used (started away from the PC)" if away else "not used (none saved)")
     assert any(f"saved cookies {expected}." in line for line in lines)
     _no_tmp(did)
@@ -1039,31 +1044,21 @@ def test_a_stream_the_native_downloader_refuses_is_fetched_with_ffmpeg(client, e
     assert FakeYDL.last_opts.get("proxy")
 
 
-def test_a_refused_stream_with_cookie_login_on_says_why_instead_of_handing_cookies_to_ffmpeg(
-        client, env, monkeypatch):
-    attempts = []
+def test_a_refused_stream_is_fetched_by_ffmpeg_without_the_saved_login(client, env, monkeypatch):
+    opts_seen = []
+    real = FakeYDL.extract_info
 
     def native_refuses(self, url, download=True):
-        attempts.append(url)
-        raise RuntimeError(_HLS_REFUSED)
+        opts_seen.append(dict(self.opts))
+        if self.opts["external_downloader"].get("m3u8") != "ffmpeg":
+            raise RuntimeError(_HLS_REFUSED)
+        return real(self, url, download)
     monkeypatch.setattr(FakeYDL, "extract_info", native_refuses)
     monkeypatch.setattr(svc.settings_service, "get_cookie_settings",
                         lambda: {"cookies_browser": None, "cookies_file": "cookies.txt"})
     did = _drama()
-    st = _run(client, did)
-    assert st["status"] == "error" and st["error"].endswith(svc._HLS_NO_COOKIES)
-    assert len(attempts) == 1
-    _no_tmp(did)
-
-
-def test_a_part_with_saved_cookies_is_refused_at_the_pc_but_not_from_away(client, env, monkeypatch):
-    monkeypatch.setattr(svc.settings_service, "get_cookie_settings",
-                        lambda: {"cookies_browser": None, "cookies_file": "cookies.txt"})
-    did = _drama()
-    assert _start(client, did, part_start="0:00:01").status_code == 422
-    assert svc.start_url_download(did, URL, True, part_start="0:00:01",
-                                  use_saved_cookies=False) == {"job_id": f"urlmedia_{did}"}
-    wait_for_job(f"urlmedia_{did}", missing_ok=True)
+    assert _run(client, did)["status"] == "done"
+    assert len(opts_seen) == 2 and all("cookiefile" not in o for o in opts_seen)
 
 
 def test_a_stream_ffmpeg_cannot_fetch_either_says_so(client, env, monkeypatch):
@@ -1232,6 +1227,58 @@ def test_up_to_three_run_at_once_and_the_fourth_waits_in_line(client, env):
     assert set(FakeYDL.calls[:3]) == {_link(n) for n in range(3)}
     assert set(FakeYDL.calls[3:]) == {_link(3), _link(4)}
     assert svc._queued_total() == 0
+
+
+def _yt(n):
+    return f"https://www.youtube.com/watch?v=abcdefghi{n:02d}"
+
+
+def test_youtube_links_run_one_at_a_time_and_say_why_they_wait(client, env):
+    gate = Gate()
+    a, b = _drama(), _drama()
+    assert _start(client, a, url=_yt(1)).status_code == 200
+    assert _start(client, b, url=_yt(2)).status_code == 200
+    _until(lambda: len(gate.starts) == 1)
+    _until(lambda: "YouTube videos download one at a time" in (_message(b) or ""))
+    time.sleep(0.2)
+    assert len(gate.starts) == 1
+    gate.open()
+    for did in (a, b):
+        assert wait_for_job(f"urlmedia_{did}", missing_ok=True)["status"] == "done"
+
+
+def test_a_waiting_youtube_link_does_not_hold_other_sites_back(client, env):
+    gate = Gate()
+    a, b, c = _drama(), _drama(), _drama()
+    assert _start(client, a, url=_yt(1)).status_code == 200
+    assert _start(client, b, url=_yt(2)).status_code == 200    # waits for a
+    assert _start(client, c, url=_link(3)).status_code == 200  # another site: starts at once
+    _until(lambda: {call for _, call in gate.starts} >= {_yt(1), _link(3)})
+    assert _yt(2) not in {call for _, call in gate.starts}
+    gate.open()
+    for did in (a, b, c):
+        assert wait_for_job(f"urlmedia_{did}", missing_ok=True)["status"] == "done"
+
+
+def test_the_next_youtube_link_waits_for_the_pause_after_the_last_one_ended(client, env, monkeypatch):
+    now = [svc._clock() + 1000.0]
+    monkeypatch.setattr(svc, "_clock", lambda: now[0])
+    monkeypatch.setattr(svc, "YOUTUBE_PAUSE_SECONDS", 120.0)
+    a, b = _drama(), _drama()
+    assert _run(client, a, url=_yt(1))["status"] == "done"     # nothing before it: starts right away
+    assert _start(client, b, url=_yt(2)).status_code == 200
+    _until(lambda: "pause" in (_message(b) or ""))
+    time.sleep(0.7)
+    assert _yt(2) not in FakeYDL.calls
+    now[0] += 121
+    assert wait_for_job(f"urlmedia_{b}", missing_ok=True)["status"] == "done"
+    assert _yt(2) in FakeYDL.calls
+
+
+def test_only_youtube_addresses_count_as_youtube():
+    assert svc._is_youtube("https://www.youtube.com/watch?v=x") and svc._is_youtube("https://youtu.be/x")
+    assert svc._is_youtube("https://m.youtube.com/watch?v=x")
+    assert not svc._is_youtube("https://notyoutube.com/x") and not svc._is_youtube("https://video.example/youtube.com")
 
 
 class _TakesRecorded(set):
@@ -1523,15 +1570,21 @@ def test_another_host_that_does_not_resolve_gets_the_general_sentence():
 
 # ---- review fixes: parts need no cookies, idle disk floor, narrow long clock ----------
 
-def test_a_part_is_refused_while_cookie_login_is_on(client, env, monkeypatch):
+def test_a_part_starts_without_the_login_even_while_cookie_login_is_on(client, env, monkeypatch):
     monkeypatch.setattr(svc.settings_service, "get_cookie_settings",
                         lambda: {"cookies_browser": "firefox", "cookies_file": None})
     did = _drama()
-    r = _start(client, did, part_start="1:00", part_end="2:00")
-    assert r.status_code == 422 and "cookie login" in r.text
-    assert background_jobs.get_status(f"urlmedia_{did}") is None
-    assert _run(client, did)["status"] == "done"   # the whole video still works with cookies
+    assert _run(client, did, part_start="0:00:01")["status"] == "done"
+    assert "cookiesfrombrowser" not in FakeYDL.last_opts
 
+
+def test_a_part_that_needs_the_login_says_it_cannot_use_it(client, env, monkeypatch):
+    tries = _bot_check_without_login(monkeypatch)
+    did = _drama()
+    svc.start_url_download(did, YOUTUBE, True, use_saved_cookies=True, part_start="0:00:01", part_end="0:00:09")
+    st = wait_for_job(f"urlmedia_{did}", missing_ok=True)
+    assert st["status"] == "error" and st["error"].endswith(svc._PART_NO_LOGIN)
+    assert {t["login"] for t in tries} == {False}
 
 
 @pytest.mark.parametrize("saved", [True, False])
@@ -1542,20 +1595,8 @@ def test_the_saved_cookie_login_is_used_only_when_asked(client, env, monkeypatch
     did = _drama()
     svc.start_url_download(did, URL, True, use_saved_cookies=saved)
     assert wait_for_job(f"urlmedia_{did}", missing_ok=True)["status"] == "done"
-    assert ("cookiesfrombrowser" in FakeYDL.last_opts) is saved
-
-def test_cookies_turned_on_while_a_part_waits_stop_it_at_start(client, env, monkeypatch):
-    monkeypatch.setattr(svc, "MAX_PARALLEL_DOWNLOADS", 1)
-    gate = Gate()
-    a, b = _drama(), _drama()
-    assert _start(client, a, url=_link(1)).status_code == 200
-    assert _start(client, b, url=_link(2), part_start="1:00", part_end="2:00").status_code == 200
-    monkeypatch.setattr(svc.settings_service, "get_cookie_settings",
-                        lambda: {"cookies_browser": None, "cookies_file": "cookies.txt"})
-    gate.open()
-    st = wait_for_job(f"urlmedia_{b}", missing_ok=True)
-    assert st["status"] == "error" and st["error"].endswith(svc._PART_NO_COOKIES)
-    assert _link(2) not in FakeYDL.calls
+    # Even at the PC the login is held back until the site refuses without it.
+    assert "cookiesfrombrowser" not in FakeYDL.last_opts
 
 
 def test_a_section_with_no_progress_events_still_stops_at_the_floor(client, env, monkeypatch):
@@ -2015,7 +2056,8 @@ def _bot_check_without_login(monkeypatch, availability="public", extractor="Yout
     def refuse(self, url, download=True):
         tries.append({"login": bool(self.opts.get("cookiefile")), "url": url})
         if not self.opts.get("cookiefile"):
-            raise RuntimeError("ERROR: [youtube] abc123: Sign in to confirm you're not a bot.")
+            raise RuntimeError(f"ERROR: [youtube] {svc._youtube_video_id(url) or 'abc123'}: "
+                               "Sign in to confirm you're not a bot.")
         tries[-1]["url"] = url
         FakeYDL.script.update(extractor_key=extractor, **({"availability": availability} if availability else {}))
         return real(self, url, download)
@@ -2134,12 +2176,185 @@ def test_an_away_download_never_retries_with_the_login_when_nothing_is_saved(cli
     assert st["status"] == "error" and {t["login"] for t in tries} == {False}
 
 
-def test_a_download_at_the_pc_uses_the_login_from_the_start_and_does_not_limit_it_to_public(client, env, monkeypatch):
+def test_a_download_at_the_pc_starts_without_the_login_and_uses_it_once_after_a_bot_check(client, env, monkeypatch):
     tries = _bot_check_without_login(monkeypatch, "private")
     did = _drama()
     svc.start_url_download(did, YOUTUBE, True, use_saved_cookies=True, login_after_bot_check=True)
     st = wait_for_job(f"urlmedia_{did}", missing_ok=True)
+    # Not limited to public videos, and the address is the one given.
+    assert st["status"] == "done" and [t["login"] for t in tries] == [False, True]
+    assert tries[1]["url"] == YOUTUBE
+
+
+def test_a_download_at_the_pc_that_needs_no_login_never_sends_it(client, env, monkeypatch):
+    monkeypatch.setattr(svc.settings_service, "get_cookie_settings", lambda: SAVED)
+    did = _drama()
+    svc.start_url_download(did, YOUTUBE, True, use_saved_cookies=True)
+    assert wait_for_job(f"urlmedia_{did}", missing_ok=True)["status"] == "done"
+    assert "cookiefile" not in FakeYDL.last_opts
+
+
+@pytest.mark.parametrize("message", [
+    "ERROR: [youtube] abc: Join this channel to get access to members-only content",
+    "ERROR: [youtube] abc: Sign in to confirm your age. This video may be inappropriate for some users.",
+    "ERROR: [youtube] abc: Private video. Sign in if you've been granted access to this video"])
+def test_a_video_that_needs_an_account_gets_the_one_login_retry_at_the_pc(client, env, monkeypatch, message):
+    tries = []
+    real = FakeYDL.extract_info
+
+    def refuse(self, url, download=True):
+        tries.append(bool(self.opts.get("cookiefile")))
+        if not self.opts.get("cookiefile"):
+            raise RuntimeError(message)
+        return real(self, url, download)
+    monkeypatch.setattr(FakeYDL, "extract_info", refuse)
+    monkeypatch.setattr(svc.settings_service, "get_cookie_settings", lambda: SAVED)
+    did = _drama()
+    svc.start_url_download(did, YOUTUBE, True, use_saved_cookies=True)
+    assert wait_for_job(f"urlmedia_{did}", missing_ok=True)["status"] == "done"
+    assert tries == [False, True]
+
+
+@pytest.mark.parametrize("message", [
+    "ERROR: [youtube] abc: The uploader has not made this video available in your country",
+    "ERROR: [youtube] abc: HTTP Error 429: Too Many Requests",
+    "ERROR: [youtube] abc: Video unavailable. This video has been removed"])
+def test_a_refusal_the_login_cannot_fix_does_not_spend_the_login(client, env, monkeypatch, message):
+    tries = []
+
+    def refuse(self, url, download=True):
+        tries.append(bool(self.opts.get("cookiefile")))
+        raise RuntimeError(message)
+    monkeypatch.setattr(FakeYDL, "extract_info", refuse)
+    monkeypatch.setattr(svc.settings_service, "get_cookie_settings", lambda: SAVED)
+    did = _drama()
+    svc.start_url_download(did, YOUTUBE, True, use_saved_cookies=True)
+    assert wait_for_job(f"urlmedia_{did}", missing_ok=True)["status"] == "error"
+    assert set(tries) == {False}
+
+
+def test_a_guest_link_never_gets_the_login(client, env, monkeypatch):
+    tries = _bot_check_without_login(monkeypatch)
+    did = _drama()
+    svc.start_url_download(did, YOUTUBE, True, use_saved_cookies=False, login_after_bot_check=False)
+    assert wait_for_job(f"urlmedia_{did}", missing_ok=True)["status"] == "error"
+    assert {t["login"] for t in tries} == {False}
+
+
+def test_a_bot_check_is_remembered_so_the_next_youtube_link_starts_with_the_login(client, env, monkeypatch):
+    tries = _bot_check_without_login(monkeypatch)
+    a, b = _drama(), _drama()
+    svc.start_url_download(a, YOUTUBE, True, use_saved_cookies=True)
+    assert wait_for_job(f"urlmedia_{a}", missing_ok=True)["status"] == "done"
+    assert [t["login"] for t in tries] == [False, True]
+    tries.clear()
+    svc.start_url_download(b, "https://www.youtube.com/watch?v=zzzzzzzzzzz", True, use_saved_cookies=True)
+    assert wait_for_job(f"urlmedia_{b}", missing_ok=True)["status"] == "done"
+    assert [t["login"] for t in tries] == [True]      # no request that is bound to fail
+
+
+def test_a_remembered_bot_check_does_not_touch_other_sites(client, env, monkeypatch):
+    monkeypatch.setattr(svc, "_bot_blocked_until", svc._clock() + 1000)
+    monkeypatch.setattr(svc.settings_service, "get_cookie_settings", lambda: SAVED)
+    did = _drama()
+    svc.start_url_download(did, URL, True, use_saved_cookies=True)
+    assert wait_for_job(f"urlmedia_{did}", missing_ok=True)["status"] == "done"
+    assert "cookiefile" not in FakeYDL.last_opts
+
+
+def test_a_guest_link_while_a_bot_check_is_remembered_gets_a_clear_message_and_no_request(client, env, monkeypatch):
+    tries = _bot_check_without_login(monkeypatch)
+    monkeypatch.setattr(svc, "_bot_blocked_until", svc._clock() + 1000)
+    did = _drama()
+    svc.start_url_download(did, YOUTUBE, True, use_saved_cookies=False, login_after_bot_check=False)
+    st = wait_for_job(f"urlmedia_{did}", missing_ok=True)
+    assert st["status"] == "error" and st["error"].endswith(svc._BOT_BLOCKED) and tries == []
+
+
+def test_a_part_while_a_bot_check_is_remembered_gets_the_message_not_a_login(client, env, monkeypatch):
+    tries = _bot_check_without_login(monkeypatch)
+    monkeypatch.setattr(svc, "_bot_blocked_until", svc._clock() + 1000)
+    did = _drama()
+    svc.start_url_download(did, YOUTUBE, True, use_saved_cookies=True, part_start="0:00:01", part_end="0:00:09")
+    st = wait_for_job(f"urlmedia_{did}", missing_ok=True)
+    assert st["status"] == "error" and st["error"].endswith(svc._BOT_BLOCKED) and tries == []
+
+
+def test_a_signed_in_account_away_goes_straight_to_the_public_only_login_while_a_bot_check_is_remembered(
+        client, env, monkeypatch):
+    tries = _bot_check_without_login(monkeypatch)
+    monkeypatch.setattr(svc, "_bot_blocked_until", svc._clock() + 1000)
+    did = _drama()
+    st = _away_download(did, url="https://m.youtube.com/watch?v=abcdefghijk&list=PLx")
     assert st["status"] == "done" and [t["login"] for t in tries] == [True]
+    assert tries[0]["url"] == "https://www.youtube.com/watch?v=abcdefghijk"
+    assert FakeYDL.last_opts["allowed_extractors"] == ["youtube"]
+
+
+def test_the_memory_ends_after_a_day_and_a_login_free_success_clears_it(client, env, monkeypatch):
+    now = [svc._clock() + 10.0]
+    monkeypatch.setattr(svc, "_clock", lambda: now[0])
+    monkeypatch.setattr(svc.settings_service, "get_cookie_settings", lambda: SAVED)
+    svc._note_bot_check(YOUTUBE, {"error": "ERROR: [youtube] abc123XYZ_-: Sign in to confirm you're not a bot"})
+    assert svc._bot_block_active(YOUTUBE)
+    now[0] += svc.BOT_MEMORY_SECONDS + 1
+    assert not svc._bot_block_active(YOUTUBE)
+    did = _drama()
+    svc.start_url_download(did, YOUTUBE, True, use_saved_cookies=True)
+    assert wait_for_job(f"urlmedia_{did}", missing_ok=True)["status"] == "done"
+    assert "cookiefile" not in FakeYDL.last_opts and svc._bot_blocked_until == float("-inf")
+
+
+def test_a_made_up_link_cannot_fake_a_bot_check(client, env, monkeypatch):
+    fake = {"error": "ERROR: No suitable extractor found for URL https://www.youtube.com/signin?x="
+                     "confirm you're not a bot"}
+    svc._note_bot_check("https://www.youtube.com/signin?x=confirm you're not a bot", fake)
+    svc._note_bot_check(YOUTUBE, {"error": "ERROR: Unsupported URL: [youtube] abc: Sign in to confirm you're not a bot"})
+    # A clip or channel link can carry the phrase in its own id, which yt-dlp then prints.
+    svc._note_bot_check("https://www.youtube.com/clip/foo: confirm you're not a bot",
+                        {"error": "ERROR: [youtube:clip] foo: confirm you're not a bot: Unable to download webpage"})
+    svc._note_bot_check("https://www.youtube.com/watch?v=abcdefghijk",
+                        {"error": "ERROR: [youtube] zzzzzzzzzzz: Sign in to confirm you're not a bot"})
+    assert not svc._bot_block_active(YOUTUBE)
+    svc._note_bot_check(YOUTUBE, {"error": "ERROR: [youtube] abc123XYZ_-: Sign in to confirm you're not a bot"})
+    assert svc._bot_block_active(YOUTUBE)
+
+
+def test_a_run_that_starts_with_the_login_is_not_repeated_and_never_reaches_ffmpeg(client, env, monkeypatch):
+    monkeypatch.setattr(svc, "_bot_blocked_until", svc._clock() + 1000)
+    monkeypatch.setattr(svc.settings_service, "get_cookie_settings", lambda: SAVED)
+    seen = []
+
+    def native_refuses(self, url, download=True):
+        seen.append(dict(self.opts))
+        if self.opts["external_downloader"].get("m3u8") != "ffmpeg":
+            raise RuntimeError(_HLS_REFUSED)
+        raise RuntimeError("ERROR: HTTP Error 429: Too Many Requests")
+    monkeypatch.setattr(FakeYDL, "extract_info", native_refuses)
+    did = _drama()
+    assert _run(client, did, url=YOUTUBE)["status"] == "error"
+    ffmpeg_runs = [o for o in seen if o["external_downloader"].get("m3u8") == "ffmpeg"]
+    assert ffmpeg_runs and all("cookiefile" not in o for o in ffmpeg_runs)
+    assert sum("cookiefile" in o for o in seen) == 1      # the login went once
+
+
+def test_a_member_away_learns_nothing_from_a_login_first_run_about_a_private_video(client, env, monkeypatch):
+    monkeypatch.setattr(svc, "_bot_blocked_until", svc._clock() + 1000)
+    monkeypatch.setattr(svc.settings_service, "get_cookie_settings", lambda: SAVED)
+
+    def private(self, url, download=True):
+        raise RuntimeError("ERROR: [youtube] abc: Private video. Sign in if you've been granted access")
+    monkeypatch.setattr(FakeYDL, "extract_info", private)
+    did = _drama()
+    st = _away_download(did)
+    assert st["status"] == "error" and st["error"].endswith(svc._REFUSALS["not_public"])
+    assert "error_detail" not in (st.get("result") or {})
+
+
+def test_only_a_bot_check_on_youtube_is_remembered():
+    svc._note_bot_check("https://video.example/watch?v=1", {"error": "Sign in to confirm you're not a bot"})
+    svc._note_bot_check(YOUTUBE, {"error": "HTTP Error 429: Too Many Requests"})
+    assert not svc._bot_block_active(YOUTUBE)
 
 
 def test_only_a_real_account_counts_as_signed_in():

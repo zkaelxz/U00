@@ -489,6 +489,19 @@ def _is_cover_page(bubbles) -> bool:
         b.get("kind") in scanlate.BALLOON_KINDS and (b.get("source_text") or "").strip() for b in bubbles)
 
 
+def _leave_cover_raw(bubbles, cover_confirmed: bool) -> bool:
+    """Marks a cover's regions as left alone, except story captions on a guessed cover: a splash first
+    page can hold a told sentence, which a title or logo beside it does not. Returns whether anything is
+    left to translate."""
+    from scanlate import scanlate_regions
+    told = [] if cover_confirmed else [b for b in bubbles if not b.get("skip")
+                                       and scanlate_regions.reads_as_story_sentence(b.get("source_text"))]
+    for b in bubbles:
+        if not any(b is t for t in told):
+            b["skip"] = True   # counted as left alone on purpose, so the page is cached as complete
+    return bool(told)
+
+
 def _translate_read_page(bubbles, config, drama, drama_id, source_url, notes, member,
                          image: bytes = b"", in_order: bool = True, language: str = "",
                          turn=page_turns.UNORDERED, cover: bool = False,
@@ -510,9 +523,7 @@ def _translate_read_page(bubbles, config, drama, drama_id, source_url, notes, me
     if not bubbles:
         return 0.0
     # A cover the person confirmed is left raw whatever it holds; a guessed one only when it has no balloon.
-    if cover_confirmed or (cover and _is_cover_page(bubbles)):
-        for b in bubbles:
-            b["skip"] = True   # counted as left alone on purpose, so the page is cached as complete
+    if (cover_confirmed or (cover and _is_cover_page(bubbles))) and not _leave_cover_raw(bubbles, cover_confirmed):
         return 0.0
     if engine is None:
         notes.append(_no_engine_note(config, "read"))
@@ -817,11 +828,11 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
                     ocr_backend=ocr_backend,
                     art_captions=_reads_art_captions(lang, ocr_backend),
                     art_captions_max_regions=_ART_CAPTION_MAX_REGIONS,
-                    art_caption_stamps=False,
+                    art_caption_stamps=False, small_sound_words=True,
                     tesseract_cmd=config.get("tesseract_cmd") or None,
                     page_id=(page or {}).get("id"), right_to_left=_title_reads_right_to_left(lang, drama))
                 read_seconds = time.monotonic() - read_started
-                page_capture_checks.leave_cut_lines(bubbles, cut_edges, data, detect_notes)
+                page_capture_checks.leave_cut_lines(bubbles, cut_edges, data)
                 # Saved before release so a re-capture or Redo finds the read.
                 if page is not None:
                     read_notes = page_capture_checks.save_read_bubbles(

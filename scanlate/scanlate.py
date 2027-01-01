@@ -34,12 +34,12 @@ from memory_headroom import HeadroomError
 from image_ocr.ocr import auto_ocr_backend, take_read_confidence
 
 from scanlate import scanlate_censor
-from scanlate.scanlate_box_merge import merge_fragment_boxes
+from scanlate.scanlate_box_merge import merge_fragment_boxes, without_same_read_twice
 from scanlate.scanlate_joined_balloons import split_joined_balloons
 from scanlate.scanlate_detect import BubbleModelUnavailable, detect_bubbles, detect_bubbles_cv, inset_box_for_ocr
 from scanlate.scanlate_page_decode import decode_page, page_gray
 from scanlate.scanlate_panels import split_webtoon_strip
-from scanlate import scanlate_text_gate, scanlate_tuning
+from scanlate import scanlate_detect, scanlate_small_sfx, scanlate_text_gate, scanlate_tuning
 from scanlate.scanlate_regions import (analyze_page_regions, detect_script_language, lettering_fill,
                               split_separate_lettering, strip_stray_sfx_mark,
                               lettering_size, reclassify_wordy_sfx, flag_katakana_effects, flag_corner_marks, is_corner_mark,
@@ -376,7 +376,7 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
                         tesseract_cmd: str | None = None,
                         page_id: int | None = None, art_captions: bool = False,
                         art_captions_max_regions: int | None = None, art_caption_stamps: bool = True,
-                        right_to_left: bool | None = None):
+                        right_to_left: bool | None = None, small_sound_words: bool = False):
     """Detect -> structure (analyze_page_regions) -> OCR -> font-style
     sample for one page. Shared by the single-page Detect button and the
     run service's per-page loop, so both do exactly the same thing per page.
@@ -389,6 +389,9 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
 
     detect_backend "koharu" reads the page with the Koharu high-res detector
     (scanlate_koharu), and with "auto" when it can't run, after a note.
+
+    small_sound_words: Korean only; also read the small and medium sound words the finder scores under
+    its bar (scanlate_small_sfx) and return them as regions of kind "caption".
 
     art_captions: also find lettering drawn straight onto the artwork (see
     scanlate_art_text), which the bubble detector never sees, and return it as
@@ -452,17 +455,14 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
         b.update(translated_text="", font_size=suggest_font_size(gray, b), skip=bool(b.get("skip")),
                  include_sfx=False)
         bubbles.append(b)
-    for order, b in enumerate(bubbles):
-        b["reading_order"] = order
-    if left_out:
-        notes.append(("info", "Left out 1 area that does not look like text." if left_out == 1
-                      else f"Left out {left_out} areas that do not look like text."))
+    bubbles = _in_reading_order(bubbles)
+    _note_left_out(notes, left_out)
     _post_classify_flags(bubbles, source_language, notes, gray)
     if art_captions and _within_caption_limit(_balloons_with_lines(bubbles), art_captions_max_regions):
-        if captions is None:
-            captions = _art_caption_regions(image_path, source_language, bubbles, page, notes,
-                                            ocr_backend, art_caption_stamps)
-        bubbles = with_captions(bubbles, captions)
+        bubbles = with_captions(bubbles, captions if captions is not None else _art_caption_regions(
+            image_path, source_language, bubbles, page, notes, ocr_backend, art_caption_stamps))
+    bubbles = (_with_small_sound_words(image_path, page, bubbles, boxes, ocr_backend, tesseract_cmd)
+               if small_sound_words and source_language == "ko" and detect_backend != "koharu" else bubbles)
     # After the captions on the art joined: titles are mostly read there.
     _leave_credits_and_titles(bubbles, source_language, gray, notes)
     if ocr_failed:
@@ -471,6 +471,14 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
         notes.append(("error", f"OCR failed on {ocr_failed} of {len(bubbles)} regions. Check "
                                "that the OCR backend is installed (Diagnostics)."))
     return bubbles, notes
+
+
+def _in_reading_order(bubbles: list) -> list:
+    """The read regions, each caption once, numbered in the order they were found."""
+    bubbles = without_same_read_twice(bubbles)
+    for order, b in enumerate(bubbles):
+        b["reading_order"] = order
+    return bubbles
 
 
 def _detected_boxes(image_path: str, detect_backend: str, hf_token, page, notes: list) -> list:
@@ -802,6 +810,46 @@ def caption_line_backend(source_language: str, ocr_backend: str):
     on_disk = all(os.path.isfile(ocr.rapidocr_model_path(spec))
                   for spec in (ocr.RAPIDOCR_MEDIUM_DET_MODEL, ocr.RAPIDOCR_MEDIUM_REC_MODEL))
     return "rapidocr" if source_language != "ko" and on_disk else None
+
+
+def _note_left_out(notes: list, left_out: int) -> None:
+    if left_out:
+        notes.append(("info", "Left out 1 area that does not look like text." if left_out == 1
+                      else f"Left out {left_out} areas that do not look like text."))
+
+
+def _with_small_sound_words(image_path: str, page, bubbles: list, boxes: list, ocr_backend: str | None,
+                            tesseract_cmd: str | None) -> list:
+    """Caption regions for the small and medium sound words the finder scores under its bar. A second,
+    low-score finder run; any failure of it leaves the page as the normal read made it."""
+    # Without the model the normal read fell back to the heuristic finder; retrying a failed load on every page
+    # would only repeat it.
+    if page is None or not scanlate_detect.bubble_ml_weights_cached():
+        return bubbles
+    try:
+        found = scanlate_detect.detect_bubbles_ml(
+            image_path, confidence=scanlate_small_sfx.LOW_CONFIDENCE, image=page)
+    except HeadroomError:
+        raise
+    except Exception:
+        return bubbles
+    words = scanlate_small_sfx.small_sound_word_regions(
+        page, found, bubbles + boxes,
+        lambda box: _ocr_scored(image_path, box, "ko", backend=ocr_backend,
+                                tesseract_cmd=tesseract_cmd, image=page))
+    if not words:
+        return bubbles
+    return with_captions(bubbles, [_sound_word_caption(w, len(bubbles) + i) for i, w in enumerate(words)])
+
+
+def _sound_word_caption(word: dict, order: int) -> dict:
+    return {"x": word["x"], "y": word["y"], "w": word["w"], "h": word["h"], "reading_order": order,
+            "language": "ko", "confidence": None,
+            "orientation": "vertical" if word["h"] > 1.4 * word["w"] else "horizontal",
+            "panel_id": None, "kind": "caption", "kind_confidence": 0.5,
+            "source_text": word["source_text"], "ocr_confidence": word["ocr_confidence"],
+            "line_boxes": [], "font_category": "bold", "ink_ratio": None, "irregular": None,
+            "translated_text": "", "font_size": 18, "skip": False, "include_sfx": False}
 
 
 def _art_caption_regions(image_path: str, source_language: str, bubbles: list, page,
