@@ -1442,6 +1442,12 @@ class TestEnglishIsLetteredInAFewSizes:
         starts, steps, _ = scanlate_render._starts_on_steps(boxes, 690)
         assert starts == [steps[0], steps[1], steps[1], steps[1]]
 
+    def test_a_sign_blended_into_the_art_is_lettered_across_its_whole_box(self):
+        gray = np.full((200, 400), 240, np.uint8)
+        gray[80:120, 140:260] = 20
+        box = {"x": 0, "y": 0, "w": 400, "h": 200, "kind": "sign", "kind_rule": "blends"}
+        assert scanlate_render._lettering_box(gray, box) == box
+
     def test_a_text_that_does_not_fit_drops_a_whole_step_never_in_between(self):
         steps = scanlate_render.size_steps(760)
         far = [{"x": 0, "y": 0, "w": 100, "h": 100}, {"x": 600, "y": 600, "w": 100, "h": 100}]

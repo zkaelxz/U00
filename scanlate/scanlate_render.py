@@ -1171,7 +1171,7 @@ def _lettering_box(gray, b: dict) -> dict:
     # A sentence read as a sign has no rim to keep off, and English in capitals is wider than the
     # Korean or Chinese it replaces, so narrowing the box to the source ink left it a few pixels tall.
     # Letters with a rim of their own stand on the picture, whose specks passed for them here.
-    if b.get("kind_rule") == "wordy_sfx" or b.get("own_rim"):
+    if b.get("kind_rule") in ("wordy_sfx", "blends") or b.get("own_rim"):
         return b
     import cv2
     x0, y0 = max(0, b["x"]), max(0, b["y"])
