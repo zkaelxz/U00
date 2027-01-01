@@ -11,12 +11,11 @@ _READING_RIM_LEVEL = 210  # the grain of a toned wall has such strokes too, but 
 _RIM_LEVEL = 180  # the mean of the pixels round a stroke that is in a rim; a screen's dots have a greyer one
 _RIM_MAX_PX = 14
 _RIM_MAX_SIZE = 0.4  # of a letter
-_RIM_SHARE = 0.5  # of the pixels at one distance from the strokes that are as light as a rim
 _RIM_SOFT_PX = 2  # its blurred edge, which a saved picture spreads
 _MIN_STROKE_PX = 8
 _GROUND_GAP_PX = 6  # beyond the rim: past the frame line of a sign board, whose paper lies round its letters like a rim
 _GROUND_RING_PX = 8  # from there: what the lettering was drawn on
-_GROUND_LIGHT_SHARE = 0.43  # of it; on lighter ground the "rim" is the paper itself
+_GROUND_LIGHT_SHARE = 0.55  # of it; on lighter ground the "rim" is the paper itself
 _AGREED_SHARE = 0.5  # of a stroke, and of all of them, that the text mask has found too
 # A letter the mask missed is about as big as the ones it found; smaller marks are specks of the art unless
 # they lie at a found letter, as its dots do.
@@ -25,6 +24,8 @@ _READING_MAX_SIZE = 0.6
 _MISSED_MIN_SIZE = 0.4
 _MISSED_MAX_SIZE = 1.5
 _EXPLAINED_SHARE = 0.75  # of the text mask in the box, that the strokes and their rim cover
+_PAPER_SOLIDITY = 0.85  # of its convex outline that the light round some letters fills: a balloon or a sign board
+_PAPER_MIN_SIZE = 3  # letters across; two whose rims meet can be as solid
 _MARGIN_SHARE = 0.25  # of the box's shorter side: a tight box cuts the rim and the last letter
 
 
@@ -52,12 +53,31 @@ def _length(mark) -> int:
     return max(int(np.ptp(mark[0])), int(np.ptp(mark[1]))) + 1
 
 
+def _paper_under(strokes: np.ndarray, light: np.ndarray, size: float) -> np.ndarray:
+    """The paper that some of the `strokes` stand on: a small balloon or a sign board, which is as `light` round its
+    letters as a rim but does not follow them. Round a single letter of `size` a rim is as solid as paper."""
+    import cv2
+
+    _, labels = cv2.connectedComponents(light.astype(np.uint8), connectivity=4)
+    paper = np.zeros(strokes.shape, np.uint8)
+    for i in np.unique(labels[strokes]):
+        edges, _ = cv2.findContours((labels == i).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+        edge = max(edges, key=cv2.contourArea)
+        hull = cv2.contourArea(cv2.convexHull(edge))
+        if hull > (_PAPER_MIN_SIZE * size) ** 2 and cv2.contourArea(edge) >= _PAPER_SOLIDITY * hull:
+            cv2.drawContours(paper, [edge], -1, 1, -1)
+    return paper > 0
+
+
 def _rim_width(light: np.ndarray, away: np.ndarray, most: int) -> int:
-    """How far from the strokes the rim goes, up to `most`: `light` by the distance `away` from them."""
+    """How far from the strokes the rim goes, up to `most`: `light` by the distance `away` from them. It ends where
+    the light has dropped halfway to what the ground farther out has."""
+    ground = (away > most + _GROUND_GAP_PX) & (away <= most + _GROUND_GAP_PX + _GROUND_RING_PX)
+    halfway = (1 + (float(light[ground].mean()) if ground.any() else 0.0)) / 2
     width = 0
     for d in range(1, most + 1):
         at = (away > d - 0.5) & (away <= d + 0.5)
-        if d > 1 and (not at.any() or float(light[at].mean()) < _RIM_SHARE):
+        if d > 1 and (not at.any() or float(light[at].mean()) < halfway):
             break
         width = d
     return width
@@ -130,7 +150,7 @@ def _with_rim(gray: np.ndarray, own: np.ndarray, box: tuple) -> np.ndarray | Non
     strokes = np.zeros(gray.shape, bool)
     for rows, columns in known:
         strokes[rows, columns] = True
-    agreed, size = int(strokes.sum()), float(np.median([_length(m) for m in known]))
+    sure, size = strokes.copy(), float(np.median([_length(m) for m in known]))
     away, deep = away_from(strokes), cv2.distanceTransform((gray < _STROKE_LEVEL).astype(np.uint8), cv2.DIST_L2, 5)
     thickest = float(deep[strokes].max()) + 1
     for rows, columns in marks:
@@ -139,14 +159,21 @@ def _with_rim(gray: np.ndarray, own: np.ndarray, box: tuple) -> np.ndarray | Non
         if length <= _MISSED_MAX_SIZE * size and deep[rows, columns].max() <= thickest \
                 and float(away[rows, columns].min()) <= near:
             strokes[rows, columns] = True
-    light, away = gray >= _RIM_LEVEL, away_from(strokes)
+    light = gray >= _RIM_LEVEL
+    paper = _paper_under(strokes, light | (away_from(strokes) <= 1.5), size)
+    sure, strokes = sure & ~paper, strokes & ~paper
+    if not strokes.any():
+        return None
+    away = away_from(strokes)
     rim = _rim_width(light, away, min(_RIM_MAX_PX, round(_RIM_MAX_SIZE * size)))
     found = away <= rim + _RIM_SOFT_PX
+    if paper.any():                               # a small balloon in the same box keeps its paper and its outline
+        found = (found & ~paper) | (paper & (away_from(paper & ~light) <= _RIM_SOFT_PX + 1))
     beyond = (away > rim + _GROUND_GAP_PX) & (away <= rim + _GROUND_GAP_PX + _GROUND_RING_PX)
     inside = np.zeros_like(own)
     here = np.s_[max(0, y0):y1, max(0, x0):x1]
     inside[here] = own[here]
-    if rim < 2 or agreed < _AGREED_SHARE * int(strokes.sum()) or not beyond.any() \
+    if rim < 2 or int(sure.sum()) < _AGREED_SHARE * int(strokes.sum()) or not beyond.any() \
             or float(light[beyond].mean()) > _GROUND_LIGHT_SHARE \
             or not inside.any() or float(found[inside].mean()) < _EXPLAINED_SHARE:
         return None

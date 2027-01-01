@@ -62,7 +62,48 @@ def test_lettering_on_white_paper_or_without_a_rim_is_not_taken():
 
 def test_lettering_of_the_text_beside_the_box_is_not_taken():
     page, _, mask = _lettered(_toned())
-    assert scanlate_outlined.outlined_letters(page, dict(BOX, y=165, h=40), mask) is None
+    first_line = dict(BOX, h=55)                  # its margin reaches into the letters of the second
+    found = scanlate_outlined.outlined_letters(page, first_line, mask)
+    assert found is not None and mask[120:130].any()
+    assert found[70:95].any() and not found[125:].any()
+
+
+def _on_paper(pad, board):
+    """(page, box, text mask, whether a pixel is off the paper) of two lines in a small balloon or on a board."""
+    page, mask = _toned(), np.zeros((220, 340), np.uint8)
+    for text, y in (("HELLO", 100), ("WORLD", 130)):
+        cv2.putText(mask, text, (100, y), cv2.FONT_HERSHEY_SIMPLEX, 0.8, 255, 2)
+    rows, columns = np.nonzero(mask)
+    x0, x1, y0, y1 = int(columns.min()), int(columns.max()), int(rows.min()), int(rows.max())
+    paper = np.zeros(mask.shape, np.uint8)
+    if board:
+        cv2.rectangle(paper, (x0 - pad, y0 - pad), (x1 + pad, y1 + pad), 1, -1)
+    else:
+        axes = (int((x1 - x0) * 0.65 + pad), int((y1 - y0) * 0.65 + pad))
+        cv2.ellipse(paper, ((x0 + x1) // 2, (y0 + y1) // 2), axes, 0, 0, 360, 1, -1)
+        page[cv2.dilate(paper, np.ones((5, 5), np.uint8)) > 0] = 0
+    page[paper > 0] = 255
+    page[mask > 100] = 0
+    box = {"x": x0 - 3, "y": y0 - 3, "w": x1 - x0 + 7, "h": y1 - y0 + 7, "kind": "bubble", "kind_rule": "light"}
+    return page, box, mask > 100, paper == 0
+
+
+@pytest.mark.parametrize("board", [True, False])
+@pytest.mark.parametrize("pad", [6, 10, 14])
+def test_the_paper_of_a_small_balloon_or_a_board_is_no_rim(pad, board):
+    page, box, mask, _ = _on_paper(pad, board)
+    assert scanlate_outlined.outlined_letters(page, box, mask) is None
+
+
+def test_a_small_balloon_in_the_box_of_a_caption_keeps_its_outline():
+    page, lettering, mask = _lettered(_toned())
+    balloon, _, its_mask, _ = _on_paper(10, False)
+    wide = np.vstack([page, balloon])
+    masks = np.vstack([mask, its_mask])
+    found = scanlate_outlined.outlined_letters(wide, dict(BOX, h=330), masks)
+    assert found is not None and found[:220][lettering].all() and found[220:][its_mask].all()
+    grown = cv2.dilate(its_mask.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
+    assert not (found[220:] & ~grown).any()
 
 
 def _with_a_model(monkeypatch, tone=118):
@@ -133,6 +174,17 @@ def test_an_outlined_column_is_widened_rather_than_cut_into_half_words(monkeypat
     assert sum(n.endswith("-") for n in lines) > 1
     wider_size, wider = _column(monkeypatch, own_rim=True)
     assert not any(n.endswith("-") for n in wider) and wider_size >= size
+
+
+def test_tilted_english_for_outlined_lettering_is_outlined_too(monkeypatch):
+    strokes = []
+    monkeypatch.setattr(scanlate_render, "render_text_in_box", lambda *_a, style, **_k: strokes.append(style.stroke))
+    monkeypatch.setattr(scanlate_render.scanlate_halo, "over_art", lambda *_: False)
+    page, box = Image.new("RGB", (340, 220), (90, 90, 90)), dict(BOX, translated_text="House of trees")
+    for own_rim in (False, True):
+        scanlate_render._letter_turned_or_effected(page, None, dict(box, own_rim=own_rim), None, 16, None, 8.0, None,
+                                                   None, None, scanlate_render.TypesetStyle(), None, None, False)
+    assert not strokes[0] and strokes[-1]
 
 
 def test_a_box_set_by_hand_is_not_widened():
