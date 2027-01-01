@@ -670,7 +670,7 @@ def _is_short_word(text) -> bool:
     return 0 < len(re.findall(r"[\uac00-\ud7a3]", text or "")) <= scanlate_tuning.SHORT_SOUND_WORD_LETTERS
 
 
-def suggest_font_size(gray, region: dict) -> int:
+def suggest_font_size(gray, region: dict, measured: float | None = None) -> int:
     """The size the English starts at for a region: its source lettering's
     size scaled by scanlate_tuning.TYPESET_FONT_PER_SOURCE_PX, within
     TYPESET_START_MIN_PX..TYPESET_START_MAX_PX; the render then shrinks it to fit
@@ -681,7 +681,7 @@ def suggest_font_size(gray, region: dict) -> int:
     misses, say), the default grows with the box's short side, so a large
     balloon is not left with one small line of English."""
     t = scanlate_tuning
-    size = lettering_size(gray, region, region.get("orientation")) if gray is not None else None
+    size = measured or (lettering_size(gray, region, region.get("orientation")) if gray is not None else None)
     if not size:
         by_box = round(min(region["w"], region["h"]) * t.TYPESET_UNMEASURED_PER_BOX_SIDE)
         return int(min(max(t.TYPESET_DEFAULT_FONT_PX, by_box), t.TYPESET_START_MAX_PX))

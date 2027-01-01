@@ -881,6 +881,21 @@ def lettering_size(gray, box: dict, orientation: str | None):
     return float(np.median(runs))
 
 
+def lettering_size_in_mask(mask, box: dict, orientation: str | None):
+    """`lettering_size` read off the text mask `mask` instead of the page's dark ink, which misses coloured and
+    pale lettering (an orange caption measured at 18 px for letters of 45)."""
+    x0, y0 = max(0, int(box["x"])), max(0, int(box["y"]))
+    part = np.asarray(mask, bool)[y0:int(box["y"] + box["h"]), x0:int(box["x"] + box["w"])]
+    if part.size == 0 or not part.any():
+        return None
+    profile = part.any(axis=0) if orientation == "vertical" else part.any(axis=1)
+    runs = [r for r in _runs(profile, bridge=3) if r >= 6]
+    if not runs:
+        return None
+    runs = [r for r in runs if r >= scanlate_tuning.LETTERING_RUN_OF_LARGEST * max(runs)]
+    return float(np.median(runs))
+
+
 def lettering_fill(gray, box: dict):
     """Share of the box's OCR-inset area taken by the block around all its
     lettering, or None when no lettering is found. A small share means short
