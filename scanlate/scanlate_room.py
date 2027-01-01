@@ -77,7 +77,8 @@ def is_guessed_outline(b: dict) -> bool:
 
 def is_column_over_art(b: dict) -> bool:
     """Whether `b` is one long column of letters drawn on the picture, which English fits only at its smallest."""
-    return b.get("kind") == "sign" and b.get("kind_confidence") == t.ON_ART_SIGN_CONFIDENCE and not b.get("locked") \
+    on_art = b.get("own_rim") or b.get("kind_confidence") == t.ON_ART_SIGN_CONFIDENCE
+    return bool(b.get("kind") == "sign" and on_art) and not b.get("locked") \
         and b["h"] >= t.FLOATING_ROOM_LONG_COLUMN * b["w"]
 
 
