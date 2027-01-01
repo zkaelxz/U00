@@ -26,6 +26,7 @@ import asr_backend
 import background_jobs
 from jobs import process_worker
 import core as core_module
+import fuse_retime
 import whisper_transcribe
 import whisper_models
 from whisper_hallucination import filter_hallucinated_segments
@@ -763,6 +764,7 @@ class _PipelineRun:
             if failed:
                 return failed
             self.raw_backend, self.raw_model = "qwen3_asr", "Qwen3-ASR"
+        self._retime_starts()
         duration = _audio_duration_seconds(self.audio_path)
         self.segments = segment_splitting.sanitize_segment_times(self.segments or [], duration)
         self._convert_to_simplified()
@@ -772,6 +774,33 @@ class _PipelineRun:
             self.segments, duration,
             qwen3_asr=self.raw_backend == "qwen3_asr") or ""]).strip() or None
         return None
+
+    def _retime_starts(self):
+        """Chinese lines that Whisper wrote (or Qwen3-ASR wrote on Whisper's segments, or Groq) get their
+        starts checked against the speech. The detector-driven Qwen3 engines draw their own boundaries
+        from the speech, a mixed-language run has spans in other languages, and a supplied transcript
+        is aligned elsewhere, so none of those come here."""
+        o, rep = self.o, self.rep
+        if (not (o.timing or {}).get("fuse_retime") or o.source_language not in fuse_retime.LANGUAGES
+                or o.transcript_mode != "whisper" or self.vad_run or self.mixed_whisper_run
+                or not self.segments or rep.cancelled()):
+            return
+        started = time.monotonic()
+
+        def progress(frac, text):
+            rep.progress(self.stage_max * (REALIGN_START + (1 - REALIGN_START) * frac), text)
+
+        self.segments, note, stats = fuse_retime.run(
+            self.segments, self.audio_path, use_gpu=o.use_gpu, cancel_check=rep.raise_if_cancelled,
+            stage=lambda text: rep.stage(text, frac=self.stage_max * REALIGN_START).start(),
+            progress=progress, on_device=lambda label: self.qwen_device.__setitem__("FuseAlign timing", label),
+            on_gpu_fallback=lambda exc: self._qwen_on_fallback("FuseAlign timing", exc),
+            release=whisper_models.release_gpu_models)
+        self.stage_seconds["retime"] = time.monotonic() - started
+        if note:
+            self.detector_notices.append(note)
+        elif stats:
+            self.stage_counts["line starts moved by FuseAlign"] = stats["moved"]
 
     def _convert_to_simplified(self):
         """Whisper only sees the script hint in its first window and drifts to Traditional

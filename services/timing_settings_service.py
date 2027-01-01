@@ -39,6 +39,7 @@ def values() -> dict:
                 out[key] = settings_schema.default_of(settings_schema.BY_KEY[key])
     # Not a Timing row (no field on that card), but a run is handed it with the rest.
     out["blocked_phrases"] = settings_service.get("blocked_phrases")
+    out["fuse_retime"] = settings_service.get("fuse_retime")
     return out
 
 

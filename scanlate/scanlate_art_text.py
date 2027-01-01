@@ -12,6 +12,7 @@ import re
 
 import numpy as np
 
+from scanlate import scanlate_outlined
 from scanlate.scanlate_inpaint import background_is_dark
 from scanlate.scanlate_watermark import looks_like_site_mark
 
@@ -654,6 +655,8 @@ def paint_out_captions(page, boxes: list, backend: str = "auto", text_mask=None)
     all_by_model = model_usable
     panels = [f for f in (_light_frame_round(page, box) for box in boxes) if f is not None]
     for box in boxes:
+        if text_mask is not None and model_usable and scanlate_outlined.erase(page, box, text_mask):
+            continue
         if text_mask is not None and not _ground_is_dark(page, box) and erase_plain_letters(page, box, text_mask):
             continue
         mask = caption_mask(page, box, for_erase=True)
