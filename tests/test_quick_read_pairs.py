@@ -225,3 +225,25 @@ def test_a_chapter_run_answers_every_page_in_order_with_a_pair_between_two_plain
     assert [o[1]["key"] for o in outcomes] == ["s0", "p4", "p5", "s1"]
     assert sorted(p["key"] for p in seen) == ["p4", "p5", "s0", "s1"]
     assert [o[1]["height"] for o in outcomes] == [100, UPPER, LOWER, 100]
+
+
+def test_a_part_is_read_without_its_pages_address():
+    # Saved under the page's address, a part would be served as the whole page on the next visit.
+    _, pages = _pair()
+    for page in pages:
+        page.update(fetch_url=f"https://img.example/{page['key']}.png", fetch_origin="https://site.example")
+    seen = []
+    outs, _ = _read(pages, lambda image, turn: (seen.append(image), ("page", _answer(image)))[1])
+    assert len(seen) == 2 and not any(k in part for part in seen for k in ("fetch_url", "fetch_origin"))
+    assert [page["pair_half"] for _, page in outs] == [True, True]
+
+
+def test_a_lower_page_a_pixel_narrower_is_still_put_back_as_a_pair():
+    # Its part is scaled to the upper's width, so its height in the stack is not its own height.
+    strip, pages = _pair()
+    narrower = strip.crop((0, UPPER, WIDTH, UPPER + LOWER)).resize((WIDTH - 1, LOWER + 7))
+    pages[1]["content"] = _png(narrower)
+    calls = []
+    outs, kept = _read(pages, lambda image, turn: (calls.append(1), ("page", _answer(image)))[1])
+    assert len(calls) == 2 and [outcome for outcome, _ in outs] == ["page", "page"]
+    assert [page["pair_half"] for _, page in outs] == [True, True] and [key for key, _ in kept] == ["p0", "p1"]
