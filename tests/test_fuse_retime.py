@@ -139,6 +139,12 @@ class TestRun:
         assert self.stages[0] == "Loading the FuseAlign timing model"
         assert self.progress[-1][1].startswith("Re-timing line starts with FuseAlign... 100%")
 
+    def test_the_timing_model_is_handed_back_when_the_step_ends(self, monkeypatch):
+        released = []
+        monkeypatch.setattr(fuse_retime, "load_aligner", lambda *a, **k: _Aligner())
+        self._run([_seg(10.0, 14.0)], release=lambda: released.append(1))
+        assert len(released) == 2
+
     def test_a_first_run_says_it_is_downloading_and_how_big(self, monkeypatch):
         monkeypatch.setattr(fuse_retime, "weights_cached", lambda: False)
         monkeypatch.setattr(fuse_retime, "load_aligner", lambda *a, **k: _Aligner())

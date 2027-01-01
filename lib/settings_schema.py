@@ -325,7 +325,7 @@ SETTINGS = (
           help="After a transcription, the lines Whisper was least sure of (up to 30) are heard again by Qwen3-ASR, or by Whisper on a Qwen3 title, and flagged where the two disagree. Nothing is rewritten. It adds a second model load and some GPU time to every run, and waits like any GPU job.",
           tab="system", section="Performance"),
     _pref("fuse_retime", "bool", True, label="Start Chinese lines where the voice starts",
-          help="After a Chinese transcription, each line's start is checked against the speech with a second model (FuseAlign, a 1.3 GB download the first time) and moved to where the voice starts, so lines stop appearing seconds early. It adds about a second per line, and ends stay as Whisper wrote them. Off keeps Whisper's own starts. Applies to transcriptions that start afterwards; saved titles and hand-edited lines are not touched.",
+          help="After a Chinese transcription, each line's start is checked against the speech with a second model (FuseAlign, a 1.3 GB download the first time) and moved to where the voice starts, so lines stop appearing seconds early. It adds about a quarter of a second per line on the graphics card (1 to 1.5 seconds on the processor), and ends stay as Whisper wrote them. Off keeps Whisper's own starts. Applies to transcriptions that start afterwards; saved titles and hand-edited lines are not touched.",
           tab="system", section="Performance"),
     _pref("keep_free_vram_gb", "float", 0.0, min=0, max=_KEEP_FREE_GB_MAX, digits=1,
           label="Keep free graphics memory", unit="GB", placeholder="Off",

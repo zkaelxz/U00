@@ -193,8 +193,6 @@ def run(segments, audio_path, *, use_gpu, cancel_check, stage, progress, on_devi
         out, stats = retime_segments(segments, audio, aligner, cancel_check, report)
         return out, None, stats
     except background_jobs.JobCancelled:
-        if release:
-            release()
         raise
     except ImportError as exc:
         return segments, f"{problem_prefix} ({redact_secrets(str(exc))[:200]})", None
@@ -206,3 +204,6 @@ def run(segments, audio_path, *, use_gpu, cancel_check, stage, progress, on_devi
     finally:
         if ticker is not None:
             ticker.stop()
+        # The model is needed only for this step; later steps (speakers, word timing) want the card.
+        if release:
+            release()
