@@ -2,6 +2,7 @@
 
 import base64
 import io
+import logging
 import re
 import threading
 import time
@@ -17,6 +18,7 @@ REMEMBER_SECONDS = 600.0
 PASTE_MARGIN_PX = 6
 MIN_SHARED_WIDTH = 0.3
 WIDTH_TOLERANCE_PX = 3
+_log = logging.getLogger(__name__)
 _KEY = re.compile(r"p(\d+)$")
 
 _lock = threading.Lock()
@@ -175,6 +177,8 @@ def submit(run_id: str, image: dict, result: dict, emit, token, read_window) -> 
                 pairs.append((held, below))
             else:
                 held.waiting.discard("bottom")
+                if held.bottom or below.top:
+                    _log.info("seam p%s|p%s: nothing to join, a side has no text on the cut", held.last, below.first)
                 if below.top:
                     below.waiting.discard("top")    # this picture has nothing on the seam to join
         if above is not None:
@@ -199,10 +203,12 @@ def submit(run_id: str, image: dict, result: dict, emit, token, read_window) -> 
         try:
             # One at a time: a picture between two seams is in two pairs, and the second join must see the first.
             with _merge_lock:
-                merge({"content": upper.image["content"], "result": upper.result},
-                      {"content": lower.image["content"], "result": lower.result}, read_window)
+                joined = merge({"content": upper.image["content"], "result": upper.result},
+                               {"content": lower.image["content"], "result": lower.result}, read_window)
+            _log.info("seam p%s|p%s: %s after %.1f s", upper.last, lower.first,
+                      "joined" if joined else "window read, nothing to join", time.monotonic() - upper.born)
         except Exception:
-            pass    # a failed window leaves both pictures as read
+            _log.warning("seam p%s|p%s: window failed, both left as read", upper.last, lower.first)
         with _cond:
             upper.waiting.discard("bottom")
             lower.waiting.discard("top")
@@ -255,6 +261,7 @@ def _expire(held) -> None:
     with _cond:
         if held.merging:
             return      # the joining sends it
+        _log.info("seam at p%s-p%s: timed out after %.1f s, sent as read", held.first, held.last, time.monotonic() - held.born)
         held.waiting.clear()
         _release_free(held)
     _flush()
