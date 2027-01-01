@@ -69,7 +69,8 @@ def _dir() -> str:
 # "11" (READ_VERSION only): a short Korean word floating on the art starts its English near its own lettering, not at the balloon scale.
 # "24" (DRAW_VERSION only): Korean balloon lettering that the dark-ink threshold measures far too small starts its English from the text mask's size.
 READ_VERSION = "11"
-DRAW_VERSION = "24"
+# "25" (DRAW_VERSION only): a text whose start is already at the normal size step is not put on the small step by a page of big balloons.
+DRAW_VERSION = "25"
 # Path prefixes of that code; tools/check_change.py reads this tuple (by AST) to hint at a bump.
 # One tuple: scanlate/ holds both the read and the draw code, so splitting it would only mislead.
 PIPELINE_PATHS = ("image_ocr/", "comic/page_turns.py", "scanlate/", "engine_backends/", "translate/translation_guide.py")
