@@ -1002,7 +1002,10 @@ def _starts_on_steps(boxes: list, page_width: int) -> tuple:
     steps, stepped = size_steps(page_width), [i for i, b in enumerate(boxes)
                                                  if b.get("kind") != "sfx" and not b.get("size_by_hand")]
     for i, step in zip(stepped, start_steps(steps, [starts[i] for i in stepped])):
-        starts[i] = step
+        # Lettering drawn on the art that is already larger than the big step keeps it, whatever size the
+        # balloons around it have: against their median a 41 px caption would drop to half its size.
+        floating = boxes[i].get("kind") in ("sign", "caption")
+        starts[i] = steps[0] if floating and starts[i] > steps[0] else step
     return starts, steps, stepped
 
 
@@ -1168,7 +1171,7 @@ def _lettering_box(gray, b: dict) -> dict:
     # A sentence read as a sign has no rim to keep off, and English in capitals is wider than the
     # Korean or Chinese it replaces, so narrowing the box to the source ink left it a few pixels tall.
     # Letters with a rim of their own stand on the picture, whose specks passed for them here.
-    if b.get("kind_rule") == "wordy_sfx" or b.get("own_rim"):
+    if b.get("kind_rule") in ("wordy_sfx", "blends") or b.get("own_rim"):
         return b
     import cv2
     x0, y0 = max(0, b["x"]), max(0, b["y"])
