@@ -32,7 +32,7 @@ def test_makes_a_title_with_timestamp_lines_and_the_video_id(isolated_db, monkey
     monkeypatch.setattr(seed, "_silent_audio", lambda path, seconds: False)
     assert seed.main() == 0
     drama_id = int(capsys.readouterr().out.split("#")[1].split(".")[0])
-    lines = isolated_db.get_lines(drama_id)
+    lines = isolated_db.load_lines(drama_id)
     assert len(lines) == 6
-    assert getattr(lines[1], "en", None) == "Line 2: 0:10 to 0:20"
+    assert lines[1]["en"] == "Line 2: 0:10 to 0:20"
     assert reader_service.get_media_availability(drama_id)["external_video"] == {"kind": "youtube", "id": "abcdefghijk"}
