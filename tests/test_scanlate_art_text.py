@@ -1153,3 +1153,12 @@ def test_a_panel_border_round_a_caption_on_line_art_is_not_a_see_through_box():
     cv2.line(page, (60, 280), (200, 270), (0, 0, 0), 2)
     cv2.putText(page, "TEXT HERE", (80, 170), cv2.FONT_HERSHEY_SIMPLEX, 1.4, (0, 0, 0), 3)
     assert art._light_frame_round(page, {"x": 70, "y": 90, "w": 250, "h": 150}) is None
+
+
+def test_light_lettering_with_a_dark_glow_stays_readable_on_pale_art():
+    from PIL import Image
+    page = np.full((120, 300, 3), 245, np.uint8)
+    out = np.asarray(art.draw_caption(Image.fromarray(page), {"x": 10, "y": 10, "w": 280, "h": 100}, "WRECK THE HOUSE",
+                                      {"fill": (255, 255, 255), "glow": (30, 40, 90)}))
+    # Over pale ground only the glow's edge colour can show the letters.
+    assert (out.sum(axis=2) < 3 * 60).sum() > 1500

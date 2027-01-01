@@ -54,8 +54,18 @@ def _dir() -> str:
 # "13" (DRAW_VERSION only): see-through grey and brown balloons are cleaned to their own tone and lettered in white or black, whichever reads.
 # "14" (DRAW_VERSION only): boxes drawn tight round the letters are cleaned and lettered like loose ones, and a line that fits is not shortened.
 # "15" (DRAW_VERSION only): long lines stay inside their balloon or off the frame beside them, and speech on blank paper is set larger.
-READ_VERSION = "6"
-DRAW_VERSION = "15"
+# "7" (READ_VERSION only): text on the edge of a joined picture is read and lettered, and a caption boxed twice is lettered once.
+# "16" (DRAW_VERSION only): the glow of lettering on a pale speckled ground is sampled from the text mask and erased.
+# "8" (READ_VERSION only): small and medium Korean sound words the finder scores under its bar are read and lettered.
+# "9" (READ_VERSION only): a balloon the detector boxed twice, the second box over part of it, is read once.
+# "10" (READ_VERSION only): a story caption on a guessed cover page is translated; titles and logos stay as drawn.
+# "17" (DRAW_VERSION only): the faded rim of a wide glow past the grown mask is erased, so no blurred ghost of the lettering stays.
+# "18" (DRAW_VERSION only): light lettering with a glow gets a thin edge in the glow colour, and a tiny caption may use the blank ground round its box.
+# "19" (DRAW_VERSION only): sound words lose the asterisks the translator put round them.
+# "20" (DRAW_VERSION only): a sign whose lettering has a dark edge is erased by the mask, and its light English keeps an edge.
+# "21" (DRAW_VERSION only): a dark-edged sign's glow is erased out to where it fades, and one the picture cuts off is painted over whole.
+READ_VERSION = "10"
+DRAW_VERSION = "21"
 # Path prefixes of that code; tools/check_change.py reads this tuple (by AST) to hint at a bump.
 # One tuple: scanlate/ holds both the read and the draw code, so splitting it would only mislead.
 PIPELINE_PATHS = ("image_ocr/", "comic/page_turns.py", "scanlate/", "engine_backends/", "translate/translation_guide.py")

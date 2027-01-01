@@ -218,7 +218,7 @@ def test_a_chapter_run_answers_every_page_in_order_with_a_pair_between_two_plain
     monkeypatch.setattr(bridge, "_remember_on_disk", lambda *args, **kwargs: None)
     monkeypatch.setattr(bridge.quick_read_runs, "page_finished", lambda *args, **kwargs: None)
     monkeypatch.setattr(bridge, "_run_cancelled", lambda run_id: False)
-    job = {"store": False, "run_id": "r", "source_url": "", "reader": None, "typeset": True}
+    job = {"store": False, "run_id": "r", "source_url": "", "drama_id": None, "source_language": "", "reader": None, "typeset": True}
     seen = []
     outcomes = bridge._translate_all(decoded, job, seen.append)
     assert [o[0] for o in outcomes] == ["page"] * 4

@@ -14,17 +14,41 @@ GLOW_FADE_MIN_SAT = 55
 GLOW_MIN_VALUE = 40
 
 
+# The grown mask can end inside the faded rim of a wide glow, where the ring is still this much more saturated
+# than the ground and the fill would carry that tint into the hole as a ghost of the lettering. The rim is
+# followed this far, only for lettering whose glow was sampled.
+_GLOW_RIM_SAT_GAP = 8
+_GLOW_RIM_REACH_PX = 6
+_GLOW_MIN_GROUND_PX = 40
+# A dark glow is followed out to where a band of the ring is within this much (HSV value) of the ground, which is
+# read this far from the letters; the reach is never less or more than these.
+_DARK_HALO_FADED_GAP = 4
+_DARK_HALO_GROUND_PX = 16
+_DARK_HALO_MIN_REACH_PX = 4
+_DARK_HALO_MAX_REACH_PX = 14
+# The fill still copies the last faint tone of the glow, so the erase goes this far past where it looks faded.
+_DARK_HALO_MARGIN_PX = 4
+
+
 def glow_beyond(roi_bgr: np.ndarray, found: np.ndarray, glow_rgb: tuple) -> np.ndarray:
     """The pixels of `roi_bgr` to erase beyond `found` (the grown lettering mask): saturated pixels
-    of the sampled glow's hue within GLOW_REACH_PX of it, only those joined to it, so a drawing of the
-    same colour that does not touch the lettering's glow is left alone."""
+    of the sampled glow's hue within GLOW_REACH_PX of it, and its faded rim within _GLOW_RIM_REACH_PX, only
+    those joined to it, so a drawing of the same colour that does not touch the lettering's glow is left alone."""
     import cv2
     hsv = cv2.cvtColor(roi_bgr, cv2.COLOR_BGR2HSV)
     glow_hue = int(cv2.cvtColor(np.array([[glow_rgb[::-1]]], np.uint8), cv2.COLOR_BGR2HSV)[0, 0, 0])
     hue_gap = np.abs(hsv[:, :, 0].astype(np.int16) - glow_hue)
     hue_gap = np.minimum(hue_gap, 180 - hue_gap)
-    tinted = (hsv[:, :, 1] >= GLOW_FADE_MIN_SAT) & (hue_gap <= GLOW_HUE_TOLERANCE)
+    on_hue = hue_gap <= GLOW_HUE_TOLERANCE
+    tinted = (hsv[:, :, 1] >= GLOW_FADE_MIN_SAT) & on_hue
     reach = cv2.dilate(found.astype(np.uint8), np.ones((2 * GLOW_REACH_PX + 1,) * 2, np.uint8)) > 0
+    away = cv2.distanceTransform((~found).astype(np.uint8), cv2.DIST_L2, 5)
+    ground = away > GLOW_REACH_PX
+    if int(ground.sum()) >= _GLOW_MIN_GROUND_PX:
+        floor = float(np.median(hsv[:, :, 1][ground]))
+        # Dark outline and line pixels show noisy saturation; a glow is lit.
+        tinted |= ((hsv[:, :, 1] >= floor + _GLOW_RIM_SAT_GAP) & (hsv[:, :, 2] >= GLOW_MIN_VALUE) & on_hue
+                   & (away <= _GLOW_RIM_REACH_PX))
     candidates = tinted & reach & ~found
     count, labels = cv2.connectedComponents((candidates | found).astype(np.uint8), connectivity=8)
     touching = np.zeros(count, bool)
@@ -75,6 +99,25 @@ def haze_beyond(roi_bgr: np.ndarray, found: np.ndarray) -> np.ndarray:
     touching = np.zeros(count, bool)
     touching[np.unique(labels[found]).astype(np.intp)] = True
     return haze & touching[labels.astype(np.intp)]
+
+
+def dark_halo_beyond(roi_bgr: np.ndarray, letters: np.ndarray) -> np.ndarray:
+    """The pixels round the `letters` mask (the model's own, not grown) out to where a dark glow has faded back
+    to the ground. The mask's growth stops inside such a glow, and the fill then copies what is left of it as a
+    blurred ghost of the lettering. The reach is measured per sign, brightness band by band, up to a cap."""
+    import cv2
+    none = np.zeros(letters.shape, bool)
+    value = cv2.cvtColor(roi_bgr, cv2.COLOR_BGR2HSV)[:, :, 2]
+    away = cv2.distanceTransform((~letters).astype(np.uint8), cv2.DIST_L2, 5)
+    ground = (away > _DARK_HALO_GROUND_PX) & (away <= 2 * _DARK_HALO_GROUND_PX)
+    if int(ground.sum()) < _GLOW_MIN_GROUND_PX or not letters.any():
+        return none
+    faded = float(np.median(value[ground])) - _DARK_HALO_FADED_GAP
+    for reach in range(_DARK_HALO_MIN_REACH_PX, _DARK_HALO_MAX_REACH_PX + 1):
+        band = (away > reach - 1) & (away <= reach)
+        if band.any() and float(np.median(value[band])) >= faded:
+            break
+    return (away <= min(reach + _DARK_HALO_MARGIN_PX, _DARK_HALO_MAX_REACH_PX)) & ~letters
 
 
 # A trailing dot (the end of "...") is a small, squarish mark of the lettering's own colour in line with the
