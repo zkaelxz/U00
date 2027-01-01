@@ -1062,7 +1062,8 @@ def _splits(lines) -> int:
 def _fill_lost_on_part_of_ground(pil_img, b: dict, fill) -> bool:
     """Whether a sign's lettering, set along its band with no outline, would vanish on part of its box: the English
     runs longer than the original line and reaches ground of its own colour (white lettering onto a white drawing)."""
-    if not isinstance(fill, tuple) or len(fill) < 3:
+    # Dark lettering on a band over dark art is the band's own case; light lettering is the one that runs off it.
+    if not isinstance(fill, tuple) or len(fill) < 3 or sum(fill[:3]) / 3 < scanlate_tuning.FILL_LOST_MIN_LIGHT:
         return False
     x, y = max(0, int(b["x"])), max(0, int(b["y"]))
     x2, y2 = min(pil_img.width, int(b["x"] + b["w"])), min(pil_img.height, int(b["y"] + b["h"]))

@@ -736,3 +736,4 @@ CAPTION_TRIAL_PAD_PX = 8
 # lettering's own brightness: there it would not show.
 FILL_LOST_CONTRAST = 40
 FILL_LOST_SHARE = 0.08
+FILL_LOST_MIN_LIGHT = 170   # only lettering at least this bright (0..255)
