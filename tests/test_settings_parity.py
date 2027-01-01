@@ -124,7 +124,7 @@ def test_monthly_cap_saved_value_wins_over_env(isolated_db, env_file):
 
 
 @pytest.mark.parametrize("lang,expected", [
-    ("ja", "hayai_ocr"), ("zh", "rapidocr"), ("ko", "rapidocr"), ("en", "tesseract")])
+    ("ja", "hayai_ocr"), ("zh", "rapidocr"), ("ko", "rapidocr+hayai"), ("en", "tesseract")])
 def test_resolve_ocr_backend_auto(isolated_db, lang, expected, monkeypatch):
     from image_ocr import ocr
     from scanlate import scanlate

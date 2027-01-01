@@ -246,6 +246,8 @@ def get_config(drama_id: int) -> dict:
     drama = require_drama(drama_id)
     lang = drama.get("source_language") or "zh"
     ocr_backend = settings_service.resolve_ocr_backend(lang)
+    if ocr_backend == "rapidocr+hayai":
+        ocr_backend = "rapidocr"   # the panel knows readers by their own names
     ml_cached, lama_cached = _weights_cached()
     engines = translate_service.list_engines()
     pages = db.list_pages(drama_id)

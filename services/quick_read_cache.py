@@ -68,7 +68,8 @@ def _dir() -> str:
 # "23" (DRAW_VERSION only): a faint tinted glow on flat pale ground is erased out to where it fades.
 # "11" (READ_VERSION only): a short Korean word floating on the art starts its English near its own lettering, not at the balloon scale.
 # "24" (DRAW_VERSION only): Korean balloon lettering that the dark-ink threshold measures far too small starts its English from the text mask's size.
-READ_VERSION = "11"
+# "12" (READ_VERSION only): Korean balloons are read by Hayai OCR beside RapidOCR, and Japanese ones by weights tuned on Korean and Chinese too, so cached reads are wrong to serve.
+READ_VERSION = "12"
 # "25" (DRAW_VERSION only): a text whose start is already at the normal size step is not put on the small step by a page of big balloons.
 # "26" (DRAW_VERSION only): a pale glow of one hue round light lettering on art that is not flat is erased, hair beside it kept.
 # "27" (DRAW_VERSION only): a caption or sign on the art larger than the big size step starts at it, not at the balloons' step.
