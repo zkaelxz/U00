@@ -194,6 +194,7 @@ class _Held:
         self.done = False
         self.emitted = False
         self.merging = False
+        self.idle_seen = False
         self.timer = None
 
 
@@ -305,9 +306,15 @@ def _expire(held) -> None:
         if held.merging or held.done:
             return      # the joining sends it
         waited = time.monotonic() - held.born
-        if waited < HOLD_SECONDS and not quick_read_runs.idle(held.run_id):
-            _arm(held)
-            return
+        if waited < HOLD_SECONDS:
+            # Idle on two checks in a row: the gap between two of the phone's requests is short, and the
+            # neighbour of this picture may be the page that request is about to bring.
+            seen_idle = quick_read_runs.idle(held.run_id) is True
+            again = seen_idle and not held.idle_seen
+            held.idle_seen = seen_idle
+            if not seen_idle or again:
+                _arm(held)
+                return
         get_logger().info("seam at p%s-p%s: %s after %.1f s, sent as read", held.first, held.last,
                           "timed out" if waited >= HOLD_SECONDS else "no more pages coming", waited)
         held.waiting.clear()

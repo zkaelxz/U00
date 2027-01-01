@@ -166,3 +166,15 @@ def test_the_last_picture_of_a_run_goes_out_once_nothing_else_is_in_flight(monke
     idle["now"] = True
     seams.wait(token, timeout=2)
     assert len(sent) == 1
+
+
+def test_a_short_gap_between_two_requests_does_not_free_a_held_picture(monkeypatch):
+    monkeypatch.setattr(seams, "HOLD_SECONDS", 30.0)
+    monkeypatch.setattr(seams, "IDLE_CHECK_SECONDS", 0.05)
+    answers = iter([True, False, False, False, False, False, False, False, False, False])
+    monkeypatch.setattr(seams.quick_read_runs, "idle", lambda run_id: next(answers, False))
+    sent = []
+    image, result = _picture("p50", region_at_bottom=True)
+    seams.submit("run-k", image, result, sent.append, object(), _window_reader([]))
+    time.sleep(0.4)
+    assert sent == []
