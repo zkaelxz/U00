@@ -8,11 +8,15 @@ import time
 
 from applog import get_logger
 from comic import page_capture_checks
+from services import quick_read_runs
 
 # Rows of each picture in the window: enough for a tall balloon, small enough to cost a fraction of a picture.
 WINDOW_ROWS = 600
 # A picture with text on its cut edge is held back this long for its neighbour; then it goes out as read.
 HOLD_SECONDS = 45.0
+# The phone sends the next request as soon as a slot frees, so a run with nothing left in flight after this long has
+# no neighbour coming: the last picture of a chapter must not wait out the whole hold.
+IDLE_CHECK_SECONDS = 4.0
 # A finished picture's entry stays only to tell a late neighbour there is nothing to join; its bytes go when it is sent.
 REMEMBER_SECONDS = 600.0
 PASTE_MARGIN_PX = 6
@@ -229,9 +233,7 @@ def submit(run_id: str, image: dict, result: dict, emit, token, read_window) -> 
                 _release_free(other)
         _release_free(held)
         if not held.done:
-            held.timer = threading.Timer(HOLD_SECONDS, _expire, args=(held,))
-            held.timer.daemon = True
-            held.timer.start()
+            _arm(held)
     _flush()
     for upper, lower in pairs:
         try:
@@ -291,11 +293,23 @@ def _flush() -> None:
                 _cond.notify_all()
 
 
+def _arm(held) -> None:
+    left = HOLD_SECONDS - (time.monotonic() - held.born)
+    held.timer = threading.Timer(max(0.0, min(IDLE_CHECK_SECONDS, left)), _expire, args=(held,))
+    held.timer.daemon = True
+    held.timer.start()
+
+
 def _expire(held) -> None:
     with _cond:
-        if held.merging:
+        if held.merging or held.done:
             return      # the joining sends it
-        get_logger().info("seam at p%s-p%s: timed out after %.1f s, sent as read", held.first, held.last, time.monotonic() - held.born)
+        waited = time.monotonic() - held.born
+        if waited < HOLD_SECONDS and not quick_read_runs.idle(held.run_id):
+            _arm(held)
+            return
+        get_logger().info("seam at p%s-p%s: %s after %.1f s, sent as read", held.first, held.last,
+                          "timed out" if waited >= HOLD_SECONDS else "no more pages coming", waited)
         held.waiting.clear()
         _release_free(held)
     _flush()

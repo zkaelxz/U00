@@ -1,4 +1,5 @@
 """Quick read seams: a balloon cut between two pictures is read once across the seam and pasted into both."""
+import time
 import base64
 import io
 import threading
@@ -150,3 +151,18 @@ def test_a_seam_whose_joined_region_covers_another_balloon_of_the_page_is_left_a
     seams.submit("run-i", lower_image, lower, sent.append, token, _window_reader(seen))
     seams.wait(token)
     assert len(sent) == 2 and not any(r.get("seam_joined") for r in upper["regions"] + lower["regions"])
+
+
+def test_the_last_picture_of_a_run_goes_out_once_nothing_else_is_in_flight(monkeypatch):
+    monkeypatch.setattr(seams, "HOLD_SECONDS", 30.0)
+    monkeypatch.setattr(seams, "IDLE_CHECK_SECONDS", 0.05)
+    idle = {"now": False}
+    monkeypatch.setattr(seams.quick_read_runs, "idle", lambda run_id: idle["now"])
+    sent, token = [], object()
+    image, result = _picture("p40", region_at_bottom=True)
+    seams.submit("run-j", image, result, sent.append, token, _window_reader([]))
+    time.sleep(0.2)
+    assert sent == []      # another page of the run is still working: its neighbour may be coming
+    idle["now"] = True
+    seams.wait(token, timeout=2)
+    assert len(sent) == 1
