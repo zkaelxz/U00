@@ -2056,7 +2056,8 @@ def _bot_check_without_login(monkeypatch, availability="public", extractor="Yout
     def refuse(self, url, download=True):
         tries.append({"login": bool(self.opts.get("cookiefile")), "url": url})
         if not self.opts.get("cookiefile"):
-            raise RuntimeError("ERROR: [youtube] abc123: Sign in to confirm you're not a bot.")
+            raise RuntimeError(f"ERROR: [youtube] {svc._youtube_video_id(url) or 'abc123'}: "
+                               "Sign in to confirm you're not a bot.")
         tries[-1]["url"] = url
         FakeYDL.script.update(extractor_key=extractor, **({"availability": availability} if availability else {}))
         return real(self, url, download)
@@ -2309,6 +2310,11 @@ def test_a_made_up_link_cannot_fake_a_bot_check(client, env, monkeypatch):
                      "confirm you're not a bot"}
     svc._note_bot_check("https://www.youtube.com/signin?x=confirm you're not a bot", fake)
     svc._note_bot_check(YOUTUBE, {"error": "ERROR: Unsupported URL: [youtube] abc: Sign in to confirm you're not a bot"})
+    # A clip or channel link can carry the phrase in its own id, which yt-dlp then prints.
+    svc._note_bot_check("https://www.youtube.com/clip/foo: confirm you're not a bot",
+                        {"error": "ERROR: [youtube:clip] foo: confirm you're not a bot: Unable to download webpage"})
+    svc._note_bot_check("https://www.youtube.com/watch?v=abcdefghijk",
+                        {"error": "ERROR: [youtube] zzzzzzzzzzz: Sign in to confirm you're not a bot"})
     assert not svc._bot_block_active(YOUTUBE)
     svc._note_bot_check(YOUTUBE, {"error": "ERROR: [youtube] abc123XYZ_-: Sign in to confirm you're not a bot"})
     assert svc._bot_block_active(YOUTUBE)

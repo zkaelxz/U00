@@ -262,7 +262,7 @@ matches stay below; if no engine is available it says so and search still works.
   only if the site refuses without it (a bot check, or a members-only, age-restricted or private video). Once
   YouTube has answered with its bot check, YouTube links use the login straight away for 24 hours, and a
   link that may not use the login (a guest's, or a part) says "YouTube is asking this connection to sign in"
-  instead of trying. It ends after the 24 hours, and the next login-free success clears it.
+  instead of trying (the site's captions are not fetched with those downloads). It ends after the 24 hours, and the next login-free success clears it.
 - **A YouTube link from a phone or another device**: it is fetched without the PC's saved cookie login. If
   YouTube answers with its "confirm you're not a bot" check, a signed-in account's download tries once more with
   that login, only for a public video and never for a part; a private, members-only or sign-in-only video stops

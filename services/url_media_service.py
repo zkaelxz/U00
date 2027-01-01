@@ -471,9 +471,6 @@ _BOT_CHECK_RE = re.compile(r"confirm you.re not a bot", re.I)
 # After YouTube answers a login-free try with its bot check, every such try from this connection
 # is bound to fail and only prolongs the block, so later YouTube links skip it for this long.
 BOT_MEMORY_SECONDS = 24 * 60 * 60
-# Only yt-dlp's own YouTube message counts: other errors quote the pasted link ("No suitable
-# extractor found for URL ..."), so anyone who may paste a link could fake the phrase inside one.
-_OWN_BOT_CHECK_RE = re.compile(r"(?:ERROR: )?\[youtube(?::\w+)?\] [\w-]+: [^\n]*confirm you.re not a bot", re.I)
 _BOT_BLOCKED = ("YouTube is asking this connection to sign in, so it is not giving videos to it "
                 "right now. Try again later.")
 _bot_blocked_until = float("-inf")
@@ -486,11 +483,17 @@ def _bot_block_active(url: str) -> bool:
 def _note_bot_check(url: str, result: dict) -> None:
     """Remembers a bot check on a login-free YouTube try, and forgets it after a login-free success."""
     global _bot_blocked_until
-    if not _is_youtube(url):
+    video_id = _youtube_video_id(url)
+    if video_id is None:
         return
     if "path" in result:
         _bot_blocked_until = float("-inf")
-    elif _OWN_BOT_CHECK_RE.match(str(result.get("error") or "")):
+        return
+    # Only yt-dlp's own message for this very video counts: other errors quote the pasted link
+    # (a clip or channel link can even put the phrase in the id), so anyone who may paste a link
+    # could fake the phrase.
+    own = re.compile(rf"(?:ERROR: )?\[youtube\] {re.escape(video_id)}: Sign in to confirm you.re not a bot")
+    if own.match(str(result.get("error") or "")):
         _bot_blocked_until = _clock() + BOT_MEMORY_SECONDS
 
 
@@ -900,7 +903,8 @@ def _download(job_id: str, url: str, tmp: str, audio_only: bool, options: dict |
     for key in ("part_start", "part_end", "exact_cuts", "max_height"):
         if options.get(key) is not None:
             spec[key] = options[key]
-    # No captions on a run that carries the login: a caption failure would repeat the run, and the login goes once.
+    # No captions on a first try that carries the login (only while a bot check is remembered): a
+    # caption failure would repeat the run, and the login goes once.
     if options.get("captions") and not cookies:
         spec["captions"] = list(options["captions"])
     watch = _SpaceWatch(tmp, floor=_free_floor, cap=options.get("member_cap"))
