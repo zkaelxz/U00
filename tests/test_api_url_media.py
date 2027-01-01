@@ -362,8 +362,16 @@ def test_time_cap_aborts(client, env, monkeypatch):
     monkeypatch.setattr(svc, "MAX_WALL_SECONDS", -1)
     did = _drama()
     st = _run(client, did)
-    assert st["status"] == "error" and "2 hours" in st["error"]
+    assert st["status"] == "error" and "4 hours" in st["error"]
     _no_tmp(did)
+
+
+def test_a_child_stopped_at_its_hard_cap_names_the_hard_cap_not_the_normal_limit(client, env, monkeypatch):
+    # A hard cap of 0 makes the fake child report that it stopped itself on its own clock.
+    monkeypatch.setattr(svc, "MAX_WALL_SECONDS_LONG", 0)
+    did = _drama()
+    st = _run(client, did)
+    assert st["status"] == "error" and "4 hours" not in st["error"] and "took longer than" in st["error"]
 
 
 def test_cancel_aborts(client, env):
@@ -1698,7 +1706,7 @@ def test_joining_and_extracting_after_the_download_is_not_a_stall():
     clock.now += 3 * svc.STALL_SECONDS
     assert not wall.expired()
     clock.now = svc.MAX_WALL_SECONDS_LONG + 1   # the hard cap still applies
-    assert wall.expired() and "6 hours" in svc._too_slow(wall)
+    assert wall.expired() and "12 hours" in svc._too_slow(wall)
 
 
 def test_a_download_that_never_reports_bytes_stops_at_the_normal_limit():
@@ -2291,7 +2299,7 @@ def test_a_signed_in_account_away_goes_straight_to_the_public_only_login_while_a
     assert FakeYDL.last_opts["allowed_extractors"] == ["youtube"]
 
 
-def test_the_memory_ends_after_a_day_and_a_login_free_success_clears_it(client, env, monkeypatch):
+def test_the_memory_ends_after_an_hour_and_a_login_free_success_clears_it(client, env, monkeypatch):
     now = [svc._clock() + 10.0]
     monkeypatch.setattr(svc, "_clock", lambda: now[0])
     monkeypatch.setattr(svc.settings_service, "get_cookie_settings", lambda: SAVED)
@@ -2394,3 +2402,46 @@ def test_a_later_normal_download_clears_the_kept_picture_mark(client, env):
     st = _run(client, did, url=YT, audio_only=True, confirm_replace_audio=True)
     assert st["status"] == "done"
     assert db.get_drama(did)["external_video_id"] is None
+
+
+BILIBILI = "https://www.bilibili.com/video/BV1xx411c7mD"
+
+
+def test_the_bot_check_is_remembered_for_an_hour():
+    assert svc.BOT_MEMORY_SECONDS == 60 * 60
+
+
+def test_a_bilibili_download_at_the_pc_takes_the_saved_login_on_its_first_try(client, env, monkeypatch):
+    # Bilibili gives lower quality without a login instead of refusing, so a login-free first try never fails.
+    monkeypatch.setattr(svc.settings_service, "get_cookie_settings", lambda: SAVED)
+    did = _drama()
+    svc.start_url_download(did, BILIBILI, True, use_saved_cookies=True)
+    st = wait_for_job(f"urlmedia_{did}", missing_ok=True)
+    assert st["status"] == "done" and FakeYDL.last_opts.get("cookiefile")
+    assert "No Bilibili login" not in (st.get("message") or "")
+
+
+@pytest.mark.parametrize("why,kwargs", [("away from the PC", {"use_saved_cookies": False}),
+                                        ("a part", {"use_saved_cookies": True, "part_start": "0:00:10", "part_end": "0:00:20"})])
+def test_a_bilibili_download_that_may_not_use_the_login_goes_without_it(client, env, monkeypatch, why, kwargs):
+    monkeypatch.setattr(svc.settings_service, "get_cookie_settings", lambda: SAVED)
+    did = _drama()
+    svc.start_url_download(did, BILIBILI, True, **kwargs)
+    assert wait_for_job(f"urlmedia_{did}", missing_ok=True)["status"] == "done", why
+    assert "cookiefile" not in FakeYDL.last_opts, why
+
+
+def test_a_bilibili_download_with_no_login_saved_says_the_quality_is_lower(client, env, monkeypatch):
+    monkeypatch.setattr(svc.settings_service, "get_cookie_settings", lambda: {"cookies_browser": None, "cookies_file": None})
+    did = _drama()
+    svc.start_url_download(did, BILIBILI, True, use_saved_cookies=True)
+    st = wait_for_job(f"urlmedia_{did}", missing_ok=True)
+    assert st["status"] == "done" and "No Bilibili login is saved" in st["message"]
+
+
+def test_other_sites_still_start_without_the_login_and_say_nothing_of_bilibili(client, env, monkeypatch):
+    monkeypatch.setattr(svc.settings_service, "get_cookie_settings", lambda: {"cookies_browser": None, "cookies_file": None})
+    did = _drama()
+    svc.start_url_download(did, URL, True, use_saved_cookies=True)
+    st = wait_for_job(f"urlmedia_{did}", missing_ok=True)
+    assert st["status"] == "done" and "Bilibili" not in st["message"]

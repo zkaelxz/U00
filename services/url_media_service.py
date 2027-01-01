@@ -112,12 +112,18 @@ START_SPACING_SECONDS = 20.0
 # one ends. Other sites keep the limits above and are never held up by a waiting YouTube link.
 YOUTUBE_PAUSE_SECONDS = 120.0
 _YOUTUBE_HOSTS = ("youtube.com", "youtu.be", "youtube-nocookie.com")
+# Sites that quietly hand a signed-out visitor lower quality instead of refusing, so there is no error
+# for the login-free try to fail with: a login saved for them goes on the first try.
+_LOGIN_FIRST_HOSTS = ("bilibili.com", "b23.tv", "bilibili.tv")
+_BILIBILI_NO_LOGIN = ("No Bilibili login is saved, so only the qualities it gives signed-out visitors were "
+                      "offered. A cookies file from a signed-in browser, saved in Settings (Advanced, "
+                      "Program locations), gets the higher ones.")
 # Running plus waiting, so a pile of links can't pile up threads without limit.
 MAX_QUEUED_DOWNLOADS = 20
 
 JOB_PREFIX = "urlmedia_"
 MAX_DURATION_SECONDS = ytdlp_child.MAX_DURATION_SECONDS
-MAX_WALL_SECONDS = 2 * 60 * 60
+MAX_WALL_SECONDS = 4 * 60 * 60
 SOCKET_TIMEOUT = ytdlp_child.SOCKET_TIMEOUT
 _BUSY = "A job is running for this title. Wait for it to finish or cancel it."
 _QUEUE_FULL = "The download queue is full. Wait for a download to finish or cancel one."
@@ -141,14 +147,14 @@ MIN_FREE_BYTES = 2 * 1024 ** 3
 FOLDER_ALLOWANCE = 3
 SPACE_CHECK_SECONDS = 2.0
 _SMALLER = "Audio only, or a lower picture quality, is much smaller and finishes sooner."
-_TOO_SLOW = f"The download took longer than 2 hours, so it was stopped. {_SMALLER}"
+_TOO_SLOW = f"The download took longer than {MAX_WALL_SECONDS // 3600} hours, so it was stopped. {_SMALLER}"
 _STALLED = f"The download made no progress for 10 minutes, so it was stopped. {_SMALLER}"
 # Past the normal limit a download that is still receiving bytes keeps going (a slow site, a very
 # long video); it is stopped when the bytes stop for this long, or at MAX_WALL_SECONDS_LONG.
 STALL_SECONDS = 10 * 60
 # A "Download anyway" video, or a re-encoded exact cut (about real time), can't
 # finish inside the normal wall clock.
-MAX_WALL_SECONDS_LONG = 6 * 60 * 60
+MAX_WALL_SECONDS_LONG = 12 * 60 * 60
 _DNS_BLOCKED = ("Your network or a DNS filter (for example Pi-hole) is blocking YouTube's video "
                 "servers (googlevideo.com).")
 _DNS_BLOCKED_OTHER = ("Your network or a DNS filter (for example Pi-hole) is blocking a server "
@@ -470,7 +476,7 @@ def is_signed_in_account(principal) -> bool:
 _BOT_CHECK_RE = re.compile(r"confirm you.re not a bot", re.I)
 # After YouTube answers a login-free try with its bot check, every such try from this connection
 # is bound to fail and only prolongs the block, so later YouTube links skip it for this long.
-BOT_MEMORY_SECONDS = 24 * 60 * 60
+BOT_MEMORY_SECONDS = 60 * 60
 _BOT_BLOCKED = ("YouTube is asking this connection to sign in, so it is not giving videos to it "
                 "right now. Try again later.")
 _bot_blocked_until = float("-inf")
@@ -510,6 +516,31 @@ def _apply_remembered_bot_check(job_id: str, url: str, options: dict, spec: dict
     applog.get_logger().info("URL download %s: a bot check is remembered; starting with the saved login.", job_id)
     spec.update(lent_first)
     return {k: lent_first[k] for k in ("cookies_browser", "cookies_file")}
+
+
+def _quality_needs_login(url: str) -> bool:
+    host = (urlsplit(url).hostname or "").lower()
+    return any(host == h or host.endswith("." + h) for h in _LOGIN_FIRST_HOSTS)
+
+
+def _login_from_the_start(url: str, options: dict, saved: dict) -> bool:
+    """Whether a download at the PC from a site in _LOGIN_FIRST_HOSTS takes the saved login on its
+    first try. Never for a part, which ffmpeg fetches and would show the cookies on its command line."""
+    return bool(_quality_needs_login(url) and options.get("use_saved_cookies", True)
+                and (saved.get("cookies_browser") or saved.get("cookies_file"))
+                and options.get("part_start") is None and options.get("part_end") is None)
+
+
+def _first_try_login(job_id: str, url: str, options: dict, saved: dict, spec: dict) -> tuple:
+    """(login given to the first try, whether it may go to the site only once), putting it into `spec`.
+    The login goes once per download, except where it goes from the start anyway (_LOGIN_FIRST_HOSTS)."""
+    cookies = _apply_remembered_bot_check(job_id, url, options, spec)
+    if cookies or not _login_from_the_start(url, options, saved):
+        return cookies, bool(cookies)
+    applog.get_logger().info("URL download %s: this site gives lower quality without a login; "
+                             "starting with the saved login.", job_id)
+    spec.update(saved)
+    return {k: saved[k] for k in ("cookies_browser", "cookies_file") if k in saved}, False
 
 
 def _login_first(url: str, options: dict, saved: dict) -> dict | None:
@@ -630,9 +661,11 @@ def _failure_text(reason: str, cookies: dict, options: dict) -> str:
     return f"{reason} {_SIGN_IN_NO_COOKIES}"
 
 
-def _log_cookie_use(job_id: str, cookies: dict, options: dict) -> None:
+def _log_cookie_use(job_id: str, cookies: dict, options: dict, from_the_start: bool = False) -> None:
     """One log line saying whether the saved login is going to yt-dlp, for a refusal that asks for a sign-in."""
-    if cookies.get("cookies_browser") or cookies.get("cookies_file"):
+    if from_the_start:
+        state = "used from the first try (the site gives lower quality without it)"
+    elif cookies.get("cookies_browser") or cookies.get("cookies_file"):
         state = "held back for the first try (used only if the site refuses without it)"
     elif not options.get("use_saved_cookies", True):
         state = "not used (started away from the PC)"
@@ -730,10 +763,12 @@ def _progress_text(event: dict) -> str:
     return text
 
 
-def _too_slow(wall) -> str:
+def _too_slow(wall, end: dict | None = None) -> str:
     if wall.stop_reason == "stalled":
         return _STALLED
-    limit = wall.long if wall.stop_reason == "hard" else wall.allowed
+    # With no reason of the parent's own, the child stopped itself at the hard cap it was given.
+    hard = wall.stop_reason == "hard" or (wall.stop_reason is None and (end or {}).get("timed_out"))
+    limit = wall.long if hard else wall.allowed
     return _TOO_SLOW if limit == MAX_WALL_SECONDS else (
         f"The download took longer than {int(limit // 3600)} hours, so it was stopped. {_SMALLER}")
 
@@ -901,12 +936,12 @@ def _download(job_id: str, url: str, tmp: str, audio_only: bool, options: dict |
     # At the PC it is held back too: it goes to yt-dlp only for the one retry after a refusal it can
     # fix (_login_run), because a login on every download is what gets an account flagged.
     saved = settings_service.get_cookie_settings() if options.get("use_saved_cookies", True) else {}
-    _log_cookie_use(job_id, saved, options)
+    _log_cookie_use(job_id, saved, options, _login_from_the_start(url, options, saved))
     section = ranged and options.get("part_end") is not None
     wall = _WallClock(extended=bool(options.get("exact_cuts") and section),
                       may_extend=bool(options.get("allow_long")))
     spec = {"url": url, "audio_only": audio_only}
-    cookies = _apply_remembered_bot_check(job_id, url, options, spec)
+    cookies, once = _first_try_login(job_id, url, options, saved, spec)
     if options.get("allow_long"):
         spec["max_seconds"] = ytdlp_child.HARD_MAX_DURATION_SECONDS
     for key in ("part_start", "part_end", "exact_cuts", "max_height"):
@@ -914,14 +949,14 @@ def _download(job_id: str, url: str, tmp: str, audio_only: bool, options: dict |
             spec[key] = options[key]
     # No captions on a first try that carries the login (only while a bot check is remembered): a
     # caption failure would repeat the run, and the login goes once.
-    if options.get("captions") and not cookies:
+    if options.get("captions") and not once:
         spec["captions"] = list(options["captions"])
     watch = _SpaceWatch(tmp, floor=_free_floor, cap=options.get("member_cap"))
     lent = None
     with egress_proxy.GuardedProxy() as proxy:
         spec["proxy"] = proxy.url
         result, end, state = _run_child(job_id, tmp, spec, wall, watch)
-        if (spec.get("captions") and not cookies and "path" not in result and "rejected" not in result
+        if (spec.get("captions") and not once and "path" not in result and "rejected" not in result
                 and "subtitle" in str(result.get("error") or "").lower()
                 and not (state["out_of_space"] or state["too_slow"] or end.get("timed_out")
                          or end.get("cancelled") or background_jobs.is_cancel_requested(job_id))):
@@ -940,7 +975,7 @@ def _download(job_id: str, url: str, tmp: str, audio_only: bool, options: dict |
             background_jobs.update_progress(job_id, 0.02, "Downloading with ffmpeg...")
             result, end, state = _run_child(job_id, tmp, spec, wall, watch)
         # A run that carries the login is not repeated: the login goes to the site once per download.
-        if not cookies and _retryable(result, end, state):
+        if not once and _retryable(result, end, state):
             applog.get_logger().info("URL download failed with a likely temporary error; retrying once.")
             if _cancel_aware_sleep(job_id, RETRY_BACKOFF_SECONDS):
                 background_jobs.update_progress(job_id, 0.02, "Retrying the download...")
@@ -957,7 +992,7 @@ def _download(job_id: str, url: str, tmp: str, audio_only: bool, options: dict |
     if state["out_of_space"]:
         raise RuntimeError(_NO_ROOM if result.get("no_room") else _DISK_NEARLY_FULL)
     if state["too_slow"] or end.get("timed_out"):
-        raise RuntimeError(_too_slow(wall))
+        raise RuntimeError(_too_slow(wall, end))
     if end.get("cancelled"):
         raise background_jobs.JobCancelled(job_id)
     path = result.get("path")
@@ -1241,8 +1276,10 @@ def _run_download_job(job_id: str, drama_id: int, url: str, audio_only: bool, op
                                             "title_filled": "title_zh" in fields,
                                             "details_filled": filled,
                                             "kept_lines": bool(options.get("keep_lines")), **captions})
-        background_jobs.update_progress(job_id, 1.0, "Downloaded again. The lines were kept."
-                                        if options.get("keep_lines") else "Downloaded.")
+        done = "Downloaded again. The lines were kept." if options.get("keep_lines") else "Downloaded."
+        if _quality_needs_login(url) and not any(settings_service.get_cookie_settings().values()):
+            done = f"{done} {_BILIBILI_NO_LOGIN}"
+        background_jobs.update_progress(job_id, 1.0, done)
 
 
 _CLOCK_RE = re.compile(r"^\d{1,3}(:\d{1,2}){0,2}$")
