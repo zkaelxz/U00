@@ -27,7 +27,7 @@ from comic import page_capture_checks
 from services import page_server
 from comic import page_turns
 from services import (auth_service, comic_options_service, ownership_service, quick_read_cache, quick_read_fetch, quick_read_keep,
-                      quick_read_pairs, quick_read_runs, quick_read_stitch)
+                      quick_read_pairs, quick_read_runs, quick_read_seams, quick_read_stitch)
 from engine_backends import paid_calls
 from engine_backends.shared import redact_secrets
 from lib import device_use
@@ -1183,6 +1183,23 @@ def _read_pair_of(upper: dict, lower: dict, job: dict, turns: tuple, first_done)
                                       saved, remember, first_done, allowed=allowed)
 
 
+def _read_seam_window(job: dict):
+    """`read_window(png bytes)` for quick_read_seams: the window read and lettered like a picture of this run."""
+    def read(content: bytes):
+        order = page_turns.PageOrder(1, lambda: _run_cancelled(job["run_id"]), ordered_translation=False)
+        try:
+            result = page_server.translate_image(
+                content, "image/png", drama_id=job["drama_id"], source_url=job["source_url"],
+                source_language=job["source_language"], store=False, member=job["member"], typeset=job["typeset"],
+                typeset_style=job["typeset_style"], turn=order.turn(0), typeset_max_width=job["typeset_max_width"],
+                cover=False, cut_edges=(), cover_confirmed=False)
+        finally:
+            order.finish(0)
+        result.pop("_kept_read", None)
+        return result
+    return read
+
+
 def _translate_all(decoded: list, job: dict, on_page=None) -> list:
     """Each image's (outcome, value), in the images' order. `on_page(result)` is called as each
     page finishes, from a worker thread, one call at a time."""
@@ -1191,6 +1208,7 @@ def _translate_all(decoded: list, job: dict, on_page=None) -> list:
                                  ordered_translation=job["store"])
     outcomes: list[tuple[str, dict | None]] = [("stopped", None)] * len(decoded)
     report_lock = threading.Lock()
+    seam_token = object()
 
     def work(first):
         count = quick_read_pairs.unit_ends(decoded, first)
@@ -1206,10 +1224,19 @@ def _translate_all(decoded: list, job: dict, on_page=None) -> list:
                 if outcome[0] == "fatal":
                     halted.set()
                 elif outcome[0] == "page" and on_page is not None:
-                    with report_lock, contextlib.suppress(Exception):
-                        # A listener that has gone (the extension closed the connection) must not stop
-                        # the run: the app keeps working on a dropped batch, as it always has.
-                        on_page(outcome[1])
+                    report = on_page
+
+                    def emit(page):
+                        with report_lock, contextlib.suppress(Exception):
+                            # A listener that has gone (the extension closed the connection) must not stop
+                            # the run: the app keeps working on a dropped batch, as it always has.
+                            report(page)
+                    if job["store"] or job.get("redo"):
+                        emit(outcome[1])
+                    else:
+                        # A picture with text on a cut edge waits for its neighbour, so one balloon is never half English.
+                        quick_read_seams.submit(job["run_id"], decoded[index], outcome[1], emit, seam_token,
+                                                _read_seam_window(job))
         finally:
             for index in indices:
                 order.finish(index)
@@ -1221,6 +1248,7 @@ def _translate_all(decoded: list, job: dict, on_page=None) -> list:
 
     if len(decoded) == 1:
         work(0)
+        quick_read_seams.wait(seam_token)
         return outcomes
     waiting = queue.SimpleQueue()
     index = 0
@@ -1251,6 +1279,7 @@ def _translate_all(decoded: list, job: dict, on_page=None) -> list:
         thread.start()
     for thread in workers:
         thread.join()
+    quick_read_seams.wait(seam_token)
     if errors:
         raise errors[0]
     return outcomes
