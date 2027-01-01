@@ -183,6 +183,7 @@ class TestSettingsRoundTrip:
     def test_a_fresh_library_reads_every_default(self, isolated_db):
         values = timing_settings_service.values()
         values.pop("blocked_phrases")  # not a Timing row; test_blocked_phrases covers it
+        values.pop("fuse_retime")  # not a Timing row either; test_fuse_retime covers it
         assert values == {s.key: s.default for s in ROWS}
         assert timing_settings_service.changed() == {}
 
@@ -720,7 +721,7 @@ class TestSavedValuesReachTheRun:
         captured = _capture_worker_start(monkeypatch)
         transcribe_service.start_transcribe_run(did)
         assert captured["timing"] == {s.key: s.default for s in ROWS} | {
-            "blocked_phrases": whisper_hallucination.BLOCKED_PHRASES_DEFAULT}
+            "blocked_phrases": whisper_hallucination.BLOCKED_PHRASES_DEFAULT, "fuse_retime": True}
         assert "split_max_seconds" not in captured["start_kwargs"]["run_settings"]
         settings_service.set_settings({"split_max_seconds": 6})
         captured = _capture_worker_start(monkeypatch)

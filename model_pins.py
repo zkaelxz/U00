@@ -57,6 +57,9 @@ REVISIONS = {
     "Qwen/Qwen3-ASR-0.6B-hf": "7f1569a48a89f3e3f4dc3a5c9d28bddd903bc76c",
     "Qwen/Qwen3-ASR-1.7B-hf": "bcd2b5b7f32b480ab5790554cfa8347f246a14f3",
     "Qwen/Qwen3-ForcedAligner-0.6B-hf": "c07281df297b9905d24a508279258cccf987a064",
+    # FuseAlign weights (fuse_retime), Apache-2.0: the checkpoint and revision of the owner's listening test
+    # (2027-01-01). The code that runs them is vendored in fusealign/, so no remote code is loaded.
+    "Zyphra/fusealign": "a4d58de4f0c6aff1e00f36e27bc58c901a39c359",
     # Cohere Transcribe 2.0 (second_engine_asr), Apache-2.0, not gated; commit read from the Hub API 2026-12-24,
     # not yet run on real audio here (the V100 proof of the Review gap helper is what tests it).
     "CohereLabs/cohere-transcribe-2.0": "e7a14c47621a0b2f905fe22e42f601ac0e218201",

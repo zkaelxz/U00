@@ -213,15 +213,18 @@ def _is_recorded(run: dict, drama: dict) -> bool:
         return False
 
 
-def start_download(drama: dict, url, at_pc: bool, principal=None, lend_login: bool = False) -> str:
+def start_download(drama: dict, url, at_pc: bool, principal=None, lend_login: bool = False,
+                   keep_video_on_site: bool = False) -> str:
     """Starts the chain's download item as the video download of the title (the video is kept for watching).
     A run added at the PC uses the PC owner's saved yt-dlp login; one added away from it tries that login only for a public YouTube video, after a bot check. The adder's principal
-    puts a member's own size limits on the download, as on the link box."""
+    puts a member's own size limits on the download, as on the link box. keep_video_on_site downloads
+    only the sound of a YouTube video, whose picture the Watch page then plays from YouTube."""
     if not isinstance(url, str) or not url:
         raise InvalidInputError("This item has no link.")
     return url_media_service.start_url_download(drama["id"], url, False, max_height=VIDEO_HEIGHT,
                                                 use_saved_cookies=at_pc is True, principal=principal,
-                                                login_after_bot_check=lend_login and url_media_service.is_signed_in_account(principal))["job_id"]
+                                                login_after_bot_check=lend_login and url_media_service.is_signed_in_account(principal),
+                                                **({"keep_video_on_site": True} if keep_video_on_site is True else {}))["job_id"]
 
 
 def _export_settings(options: dict) -> dict:
@@ -237,15 +240,18 @@ def _check_choice(language, kind) -> None:
 
 
 def start(principal, url, profile_id, watch_once, *, holds_paid: bool, at_pc: bool,
-          language=None, kind=None, lend_login: bool = True) -> dict:
+          language=None, kind=None, lend_login: bool = True, keep_video_on_site: bool = False) -> dict:
     """Creates the title and queues Download, Transcribe, Translate and Export for it, then starts the
     queue. A refused request creates nothing. `language` and `kind` are the Add box's choices: they
     replace the profile's source language and set the title's type; every other setting still comes from
-    the profile. Returns {"drama_id", "watch_once"}."""
+    the profile. keep_video_on_site (a YouTube video link) queues a sound-only download.
+    Returns {"drama_id", "watch_once"}."""
     from services import ownership_service, queue_service
-    if not isinstance(watch_once, bool):
-        raise InvalidInputError("watch_once must be true or false.")
+    if not isinstance(watch_once, bool) or not isinstance(keep_video_on_site, bool):
+        raise InvalidInputError("watch_once and keep_video_on_site must be true or false.")
     url = url_media_service.check_link(url)
+    if keep_video_on_site and not url_media_service.is_youtube_video_link(url):
+        raise InvalidInputError("Keeping the video on YouTube needs a link to one YouTube video.")
     if profile_id is None:
         profile_id = get_settings(ownership_service.user_id(principal) or 0)["profile_id"]
     preset = _preset(profile_id) if profile_id is not None else None
@@ -280,7 +286,8 @@ def start(principal, url, profile_id, watch_once, *, holds_paid: bool, at_pc: bo
         packs = options.get("quick_language_packs") or []
         if packs:
             language_pack_service.set_title_packs(drama_id, {"packs": {p: None for p in packs}}, principal)
-        steps = [("download", {"url": url, "lend_login": lend_login is True}), ("transcribe", {}), ("translate", {}),
+        steps = [("download", {"url": url, "lend_login": lend_login is True,
+                                **({"keep_video_on_site": True} if keep_video_on_site else {})}), ("transcribe", {}), ("translate", {}),
                  ("export", _export_settings(options))]
         for step, settings in steps[1:]:   # the download item is checked by check_link and at its start
             queue_service._check_addable(principal, drama_id, step, holds_paid, at_pc,

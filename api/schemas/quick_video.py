@@ -42,6 +42,8 @@ class QuickVideoStart(BaseModel):
     # The Add box's choices; omitted = the profile's language and a drama.
     language: Optional[Literal["zh", "ja", "ko"]] = None
     kind: Optional[Literal["video", "drama", "quiet"]] = None
+    # A YouTube video link only: download just the sound; the Watch page plays the picture from YouTube.
+    keep_video_on_site: StrictBool = False
 
 
 class QuickVideoStarted(BaseModel):

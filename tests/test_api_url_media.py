@@ -2361,3 +2361,36 @@ def test_only_a_real_account_counts_as_signed_in():
     assert svc.is_signed_in_account({"user_id": 7}) is True
     assert svc.is_signed_in_account({"user_id": None, "is_local_owner": True}) is False
     assert svc.is_signed_in_account(None) is False
+
+
+YT = "https://www.youtube.com/watch?v=abcdefghijk"
+
+
+def test_keep_video_on_site_downloads_only_the_sound_and_records_the_id(client, env):
+    did = _drama()
+    st = _run(client, did, url=YT, audio_only=False, keep_video_on_site=True)
+    assert st["status"] == "done", st
+    stored = db.get_drama(did)
+    assert stored["external_video_id"] == "abcdefghijk"
+    assert stored["audio_filename"] == "source.flac" and not stored["source_video_filename"]
+
+
+@pytest.mark.parametrize("body", [
+    {"url": URL},                                     # not YouTube
+    {"url": "https://www.youtube.com/playlist?list=PLabc"},
+    {"url": YT, "part_start": "0:10"},                # a part is on another clock
+    {"url": YT, "keep_lines": True},
+])
+def test_keep_video_on_site_refuses_what_cannot_play_from_youtube(client, env, body):
+    did = _drama()
+    r = _start(client, did, keep_video_on_site=True, **body)
+    assert r.status_code == 422, r.text
+    assert FakeYDL.calls == []
+
+
+def test_a_later_normal_download_clears_the_kept_picture_mark(client, env):
+    did = _drama()
+    assert _run(client, did, url=YT, keep_video_on_site=True)["status"] == "done"
+    st = _run(client, did, url=YT, audio_only=True, confirm_replace_audio=True)
+    assert st["status"] == "done"
+    assert db.get_drama(did)["external_video_id"] is None

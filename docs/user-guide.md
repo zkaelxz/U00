@@ -274,6 +274,13 @@ matches stay below; if no engine is available it says so and search still works.
   faster; keep 1080p or higher for titles whose subtitles are read off the picture. If the site has nothing
   that small, the smallest it has is used. The choice is remembered per title. It is not shown for Audio only
   or a direct file link.
+- **Keep video on YouTube**: for a link to one YouTube video (in a title's **From a URL** or under **Change options**
+  on the Add page), only the sound is downloaded, which is far smaller and faster. The title's Watch page then plays
+  the picture from YouTube's own player with your lines beside it, and full screen keeps them in a strip under a
+  slightly smaller picture. It needs internet, the picture is gone if YouTube removes the video, and a members-only,
+  age-restricted or embedding-off video plays the sound instead. Exporting the video, reading burned-in subtitles and
+  offline watching don't work for that title. Not for a part or **Download again**. The normal download stays the
+  default.
 - **Site captions**: a download from a video site (YouTube, Bilibili and others yt-dlp supports) also saves
   the site's own captions in your title's language when it has any (the person-made track first, else the
   site's machine-made one). They are hints: Whisper's name prompt starts with the first words of them, and the

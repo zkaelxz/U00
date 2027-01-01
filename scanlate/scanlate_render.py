@@ -24,6 +24,8 @@ from scanlate import scanlate_checks
 from scanlate import scanlate_halo
 from scanlate import scanlate_hand_erase
 from scanlate import scanlate_mopup
+from scanlate import scanlate_outlined
+from scanlate import scanlate_regions
 from scanlate import scanlate_room
 from scanlate import scanlate_sfx
 from scanlate import scanlate_text_mask
@@ -76,7 +78,8 @@ def start_steps(steps: tuple, starts: list) -> list:
     t = scanlate_tuning
     ordered = sorted(starts)
     reference = ordered[len(ordered) // 2] if len(ordered) >= 3 else normal
-    return [small if s < t.TYPESET_STEP_SMALL_BELOW * reference
+    # A start at the normal step already reads at it: a page of big balloons must not pull such a caption down.
+    return [small if s < t.TYPESET_STEP_SMALL_BELOW * reference and s < normal
             else big if s > t.TYPESET_STEP_BIG_ABOVE * reference else normal for s in starts]
 
 
@@ -338,6 +341,19 @@ def _is_a_line_of_the_drawing(b: dict, text_mask) -> bool:
         and not scanlate_text_mask.holds_lettering(text_mask, b)
 
 
+def _sized_from_the_mask(b: dict, gray, text_mask) -> dict:
+    """`b` with the English start size taken from the text mask when the page's dark ink measured its Korean
+    lettering far smaller: coloured and pale lettering is mostly missed by that threshold."""
+    if b.get("language") != "ko" or gray is None or b.get("size_by_hand") or (b.get("kind") or "bubble") not in SHAPE_FITTED_KINDS:
+        return b
+    ink = scanlate_regions.lettering_size(gray, b, b.get("orientation"))
+    in_mask = scanlate_regions.lettering_size_in_mask(text_mask, b, b.get("orientation"))
+    if not in_mask or (ink and ink >= scanlate_tuning.INK_MEASURE_MIN_OF_MASK * in_mask):
+        return b
+    from scanlate.scanlate import suggest_font_size
+    return dict(b, font_size=max(b.get("font_size", 0), suggest_font_size(gray, b, measured=in_mask)))
+
+
 def _read_lettering(image_path: str, page, bubbles: list, match_color: bool, erase_marks: list | None,
                     text_mask=None) -> _Lettering:
     censored = scanlate_censor.Protected(page, bubbles, erase_marks)
@@ -362,6 +378,10 @@ def _read_lettering(image_path: str, page, bubbles: list, match_color: bool, era
         # Read before the erase: a sign whose light lettering has a dark edge is erased by the mask and keeps an edge.
         balloons = [dict(b, dark_edge=True) if b.get("kind") == "sign" and scanlate_halo.dark_edge(page, b, text_mask) else b
                     for b in balloons]
+        balloons = [dict(b, own_rim=True) if scanlate_outlined.may_have_rim(b)
+                    and scanlate_outlined.outlined_letters(page, b, text_mask) is not None else b for b in balloons]
+    if text_mask is not None:
+        balloons = [_sized_from_the_mask(b, gray, text_mask) for b in balloons]
     # The ink is read before the erase removes it.
     inks, fades = _sampled_inks(page, balloons, match_color)
     angles, lines = _tilts_and_lines(page, balloons)
@@ -956,16 +976,22 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
                     and sum(_text_fill(pil_img, b, ink)[:3]) / 3 > 127:
                 _draw_with_rim_glow(pil_img, b, m, size, draw_here, ink, rim)
             else:
-                # Light English on a sign whose original had a dark edge keeps one, or it vanishes on pale art.
-                draw_here(pil_img, b, m, size, ink, outlined=_keeps_dark_edge(b, _text_fill(pil_img, b, ink)))
+                draw_here(pil_img, b, m, size, ink, outlined=_keeps_its_edge(b, _text_fill(pil_img, b, ink)))
         if fade:
             faded = pil_img.crop(region)
             _fade_lettering(before, faded, *fade)
             pil_img.paste(faded, region[:2])
 
 
+def _keeps_its_edge(b: dict, fill) -> bool:
+    """Whether the English on `b` is outlined because the original lettering was: in either shade where it had a
+    rim, which stood on dark and pale art alike."""
+    return (bool(b.get("own_rim")) and b.get("outline") != "off") or _keeps_dark_edge(b, fill)
+
+
 def _keeps_dark_edge(b: dict, fill) -> bool:
-    """Whether light English on `b` is outlined because the original lettering was (`dark_edge`, set at the read)."""
+    """Whether light English on `b` is outlined because the original lettering was (`dark_edge`, set at the read):
+    without one it vanishes on pale art."""
     return bool(b.get("dark_edge")) and b.get("outline") != "off" and sum(fill[:3]) / 3 > 127
 
 
@@ -976,7 +1002,10 @@ def _starts_on_steps(boxes: list, page_width: int) -> tuple:
     steps, stepped = size_steps(page_width), [i for i, b in enumerate(boxes)
                                                  if b.get("kind") != "sfx" and not b.get("size_by_hand")]
     for i, step in zip(stepped, start_steps(steps, [starts[i] for i in stepped])):
-        starts[i] = step
+        # Lettering drawn on the art that is already larger than the big step keeps it, whatever size the
+        # balloons around it have: against their median a 41 px caption would drop to half its size.
+        floating = boxes[i].get("kind") in ("sign", "caption")
+        starts[i] = steps[0] if floating and starts[i] > steps[0] else step
     return starts, steps, stepped
 
 
@@ -1017,7 +1046,9 @@ def _roomier(page, fit: tuple, others: list, start: int, lines, style: TypesetSt
         x0, x1 = max(0, b["x"] - more), min(page.shape[1], b["x"] + b["w"] + more)
         wider = {**b, "x": x0, "w": x1 - x0}
         rooms += [(b, whole_box), (wider, np.ones((b["h"], x1 - x0), bool))]
-    if not untraced and size < style.scaled(scanlate_tuning.TYPESET_COMFORT_PX) and \
+    # Two words cut by a hyphen or more read badly at a size that is otherwise large enough.
+    chopped = bool(column and b.get("own_rim")) and _splits(lines) > 1
+    if not untraced and (chopped or size < style.scaled(scanlate_tuning.TYPESET_COMFORT_PX)) and \
             (whole := scanlate_room.beside(b if mask is not None else scanlate_room.widened(b, page.shape[1]), others)):
         rooms.append((whole, None))  # over any art in the box, as the original's letters were
     best = (size, -len(lines))
@@ -1025,12 +1056,14 @@ def _roomier(page, fit: tuple, others: list, start: int, lines, style: TypesetSt
         if best[0] >= wanted or (box is wider and best[0]):
             break
         tried: dict = {}
-        draw(box, room, start, report=tried, balance=False)
+        # An outlined caption stays near the size of the captions beside it, which have no room to win.
+        draw(box, room, wanted if b.get("own_rim") else start, report=tried, balance=False)
         # Text too long for the box even at the smallest size runs out of it by fewer lines.
         got = (0 if untraced and _runs_out(box, tried.get("lines", ())) else tried.get("size", start),
                -len(tried.get("lines", ())))
         over_art_pays = (got[0] >= scanlate_tuning.FLOATING_OVER_ART_MIN_GAIN * best[0]
-                         and _splits(tried.get("lines", ())) <= _splits(lines))
+                         and _splits(tried.get("lines", ())) <= _splits(lines)) \
+            or (chopped and _splits(tried.get("lines", ())) < _splits(lines))
         if got[0] and got > best and (room is not None or over_art_pays):
             # Its new room is no balloon's shape, so over art it keeps the glow of floating text.
             fit, best = ({**box, "no_balloon": True} if untraced else box, room, got[0]), got
@@ -1086,7 +1119,7 @@ def _letter_turned_or_effected(pil_img, gray, b, m, size, ink, angle, line, repo
     if outlined and style.halo and _floats(b, m, pil_img) \
             and scanlate_halo.over_art(pil_img, _lettering_box(gray, b) if b.get("kind") == "sfx" else b):
         box_style = box_style.outlined()
-    if _keeps_dark_edge(b, fill) and not box_style.stroke:
+    if _keeps_its_edge(b, fill) and not box_style.stroke:
         box_style = box_style.outlined()
     turned = bool(angle or line)
 
@@ -1137,7 +1170,8 @@ def _lettering_box(gray, b: dict) -> dict:
         return b
     # A sentence read as a sign has no rim to keep off, and English in capitals is wider than the
     # Korean or Chinese it replaces, so narrowing the box to the source ink left it a few pixels tall.
-    if b.get("kind_rule") == "wordy_sfx":
+    # Letters with a rim of their own stand on the picture, whose specks passed for them here.
+    if b.get("kind_rule") in ("wordy_sfx", "blends") or b.get("own_rim"):
         return b
     import cv2
     x0, y0 = max(0, b["x"]), max(0, b["y"])
@@ -1449,6 +1483,8 @@ def erase_lettering(image_path: str, b: dict, page, gray, grow: float = 1.0, tex
     sound effect's box that the lettering fills."""
     inside = None
     before = scanlate_mopup.box_pixels(page, b)
+    if text_mask is not None and scanlate_outlined.erase(page, b, text_mask):
+        return
     if gray is not None and (b.get("kind") or "bubble") in SHAPE_FITTED_KINDS:
         if _flat_erase_dark_balloon(page, gray, b):
             return

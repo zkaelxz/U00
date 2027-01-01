@@ -7204,6 +7204,19 @@ export interface components {
              */
             confirm?: boolean;
         };
+        /**
+         * ExternalVideo
+         * @description A picture that plays from the video site's own player (only its id, never a link).
+         */
+        ExternalVideo: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "youtube";
+        };
         /** ExtractionComic */
         ExtractionComic: {
             /** Images */
@@ -11049,6 +11062,11 @@ export interface components {
              * @default false
              */
             keep_lines?: boolean;
+            /**
+             * Keep Video On Site
+             * @default false
+             */
+            keep_video_on_site?: boolean;
             /** Max Height */
             max_height?: (2160 | 1440 | 1080 | 720 | 480 | 360) | null;
             /** Part End */
@@ -13634,6 +13652,11 @@ export interface components {
         };
         /** QuickVideoStart */
         QuickVideoStart: {
+            /**
+             * Keep Video On Site
+             * @default false
+             */
+            keep_video_on_site?: boolean;
             /** Kind */
             kind?: ("video" | "drama" | "quiet") | null;
             /** Language */
@@ -13899,6 +13922,7 @@ export interface components {
             captions_overlay: boolean;
             /** Drama Id */
             drama_id: number;
+            external_video: components["schemas"]["ExternalVideo"] | null;
             /** Narration */
             narration: boolean;
             /** Original */
@@ -17425,6 +17449,11 @@ export interface components {
             /** Episode Summary Engine */
             episode_summary_engine: string;
             /**
+             * Fuse Retime
+             * @default true
+             */
+            fuse_retime: boolean;
+            /**
              * Gap Fill Min Gap Seconds
              * @default 2
              */
@@ -17872,6 +17901,8 @@ export interface components {
             episode_brief?: boolean | null;
             /** Episode Summary Engine */
             episode_summary_engine?: string | null;
+            /** Fuse Retime */
+            fuse_retime?: boolean | null;
             /** Gap Fill Min Gap Seconds */
             gap_fill_min_gap_seconds?: number | null;
             /** Gemini Free Tier */
