@@ -6,7 +6,14 @@ from PIL import Image
 
 cv2 = pytest.importorskip("cv2")
 
-from scanlate import scanlate_art_text, scanlate_lama, scanlate_outlined, scanlate_render, scanlate_room  # noqa: E402
+from scanlate import (  # noqa: E402
+    scanlate_art_text,
+    scanlate_lama,
+    scanlate_outlined,
+    scanlate_render,
+    scanlate_room,
+    scanlate_tuning,
+)
 
 BOX = {"x": 60, "y": 50, "w": 220, "h": 120, "kind": "sign"}
 LINES = (("HOUSE", 95), ("TREES", 150))
@@ -173,6 +180,19 @@ def test_an_outlined_column_is_widened_rather_than_cut_into_half_words(monkeypat
     size, lines = _column(monkeypatch)
     assert sum(n.endswith("-") for n in lines) > 1
     wider_size, wider = _column(monkeypatch, own_rim=True)
+    assert not any(n.endswith("-") for n in wider) and wider_size >= size
+
+
+@pytest.mark.parametrize("own_rim", [False, True])
+def test_a_column_on_the_picture_is_widened_at_a_readable_size_too(monkeypatch, own_rim):
+    """A narrower face fits a column large enough, but only with its words cut."""
+    short = {"kind_confidence": scanlate_tuning.ON_ART_SIGN_CONFIDENCE, "own_rim": own_rim, "w": 110, "h": 340,
+             "translated_text": "Our preparations are entirely completed."}
+    monkeypatch.setattr(scanlate_room, "is_column_over_art", lambda _: False)
+    size, lines = _column(monkeypatch, **short)
+    assert size >= scanlate_tuning.FLOATING_ROOM_BELOW_PX and sum(n.endswith("-") for n in lines) > 1
+    monkeypatch.undo()
+    wider_size, wider = _column(monkeypatch, **short)
     assert not any(n.endswith("-") for n in wider) and wider_size >= size
 
 
