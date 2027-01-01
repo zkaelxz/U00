@@ -34,6 +34,7 @@ from memory_headroom import HeadroomError
 from image_ocr.ocr import KO_HAYAI_BACKEND, RAPIDOCR_FAMILY, auto_ocr_backend, take_read_confidence
 
 from scanlate import scanlate_censor
+from scanlate.ko_name_memory import KoreanNameMemory
 from scanlate.scanlate_box_merge import merge_fragment_boxes, without_same_read_twice
 from scanlate.scanlate_joined_balloons import split_joined_balloons
 from scanlate.scanlate_detect import BubbleModelUnavailable, detect_bubbles, detect_bubbles_cv, inset_box_for_ocr
@@ -303,8 +304,9 @@ def _hangul_fallback_read(text: str, box: dict, source_language: str, kwargs: di
 def _ocr_scored(image_path: str, box: dict, source_language: str, **kwargs) -> str:
     """ocr_box_region() that also records the read's confidence on the box, None when the
     backend gives none, so a later step can tell which text deserves a second look."""
+    name_memory = kwargs.pop("name_memory", None)
     if source_language == "ko" and (kwargs.get("backend") or auto_ocr_backend(source_language)) == KO_HAYAI_BACKEND:
-        return _korean_balloon_read(image_path, box, kwargs)
+        return _korean_balloon_read(image_path, box, kwargs, name_memory)
     take_read_confidence()
     text = ocr_box_region(image_path, box, source_language, **kwargs)
     box["ocr_confidence"] = take_read_confidence()
@@ -314,13 +316,14 @@ def _ocr_scored(image_path: str, box: dict, source_language: str, **kwargs) -> s
     return _keep_watermark_reading(image_path, box, source_language, text, kwargs)
 
 
-def _korean_balloon_read(image_path: str, box: dict, kwargs: dict) -> str:
+def _korean_balloon_read(image_path: str, box: dict, kwargs: dict, name_memory: KoreanNameMemory | None = None) -> str:
     """Hayai OCR's wording for an ordinary Korean box; RapidOCR's read, confidence and stamp rules stay for
     everything else. On 145 real boxes Hayai got 118 right and RapidOCR 112, keeping word spaces RapidOCR
     drops, but it writes a stray kana or dot on a box with no text and garbles watermarks, and it reports no
     confidence, which the re-read rules need. So its text is used only when it holds Hangul and RapidOCR did not
     read a stamp, Latin lettering or another script; a box RapidOCR finds empty takes Hayai's read only when that
-    has Hangul, which also drops the stray marks."""
+    has Hangul, which also drops the stray marks. Hayai spells an invented name as a common word (a name read as a similar-looking word),
+    so `name_memory` puts RapidOCR's syllable back where an earlier box of the run backs it."""
     rapid = _ocr_scored(image_path, box, "ko", **{**kwargs, "backend": "rapidocr"})
     try:
         hayai = ocr_box_region(image_path, box, "ko", **{**kwargs, "backend": "hayai_ocr"}).strip()
@@ -330,7 +333,7 @@ def _korean_balloon_read(image_path: str, box: dict, kwargs: dict) -> str:
         return rapid  # Hayai not downloadable or not loadable: the page is read as it was before Hayai
     if not _HANGUL.search(hayai) or reads_as_stamp(rapid) or (rapid.strip() and not _HANGUL.search(rapid)):
         return rapid
-    return hayai
+    return name_memory.correct(hayai, rapid) if name_memory is not None else hayai
 
 
 def _keep_watermark_reading(image_path: str, box: dict, source_language: str, text: str, kwargs: dict) -> str:
@@ -400,7 +403,7 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
                         tesseract_cmd: str | None = None,
                         page_id: int | None = None, art_captions: bool = False,
                         art_captions_max_regions: int | None = None, art_caption_stamps: bool = True,
-                        right_to_left: bool | None = None, small_sound_words: bool = False):
+                        right_to_left: bool | None = None, small_sound_words: bool = False, name_memory: KoreanNameMemory | None = None):
     """Detect -> structure (analyze_page_regions) -> OCR -> font-style
     sample for one page. Shared by the single-page Detect button and the
     run service's per-page loop, so both do exactly the same thing per page.
@@ -461,7 +464,7 @@ def detect_and_ocr_page(image_path: str, source_language: str, detect_backend: s
             b["source_text"] = _ocr_scored(
                 image_path, b, source_language, backend=ocr_backend,
                 tesseract_cmd=tesseract_cmd,
-                image=page)
+                image=page, name_memory=name_memory)
         except HeadroomError:
             raise  # blank text would hide the refusal
         except Exception:

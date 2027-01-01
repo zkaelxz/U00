@@ -137,3 +137,53 @@ class TestWeightsAfterTheUpdate:
         assert run._fetch_hayai_weights("j", ocr_module.KO_HAYAI_BACKEND) is True
         assert calls and "Downloading" in calls[0]
         assert run._fetch_hayai_weights("j", "rapidocr") is False
+
+
+class TestNameMemory:
+    """Hayai spells the invented name 서을이 as the common word 서음이; RapidOCR's read is put back once the run has seen it."""
+
+    def _memory_after(self, *rapid_reads):
+        from scanlate.ko_name_memory import KoreanNameMemory
+        memory = KoreanNameMemory()
+        for text in rapid_reads:
+            memory.correct(text, text)
+        return memory
+
+    def test_repeated_name_is_put_back(self):
+        memory = self._memory_after("민우씨와\n서을이를\n만난지도요")
+        assert memory.correct("언니분의 바람대로 서음이를 잘 키우기", "언니분의바람대로\n서을이를\n잘키우기") \
+            == "언니분의 바람대로 서을이를 잘 키우기"
+
+    def test_first_mention_keeps_hayai(self):
+        from scanlate.ko_name_memory import KoreanNameMemory
+        assert KoreanNameMemory().correct("서음이도 안녕.", "서을이도 안녕.") == "서음이도 안녕."
+
+    def test_different_length_reads_still_align(self):
+        memory = self._memory_after("민우씨와 서을이를")
+        assert memory.correct("그런데 또 서음이 얼굴을 보고 이지며", "그런데또\n서을이얼굴을") \
+            == "그런데 또 서을이 얼굴을 보고 이지며"
+
+    def test_unbacked_difference_keeps_hayai(self):
+        memory = self._memory_after("오늘은 날씨가 좋다")
+        assert memory.correct("서음이를 봤다", "서을이를 봤다") == "서음이를 봤다"
+
+    def test_two_syllable_difference_is_left_alone(self):
+        memory = self._memory_after("서을이를 만났다")
+        assert memory.correct("다믐읻를 만났다", "서을이를 만났다") == "다믐읻를 만났다"
+
+    def test_balloon_read_uses_the_memory(self, monkeypatch):
+        from scanlate import scanlate
+        from scanlate.ko_name_memory import KoreanNameMemory
+        memory = KoreanNameMemory()
+        reads = iter([("서을이를 만났다", "서을이를 만났다"), ("서을이를 또 봤다", "서음이를 또 봤다")])
+        current = {}
+
+        def fake_scored(path, box, lang, **kw):
+            current["hayai"] = next(reads)
+            return current["hayai"][0]
+
+        monkeypatch.setattr(scanlate, "_ocr_scored", fake_scored)
+        monkeypatch.setattr(scanlate, "ocr_box_region", lambda *a, **k: current["hayai"][1])
+        box = {}
+        scanlate._korean_balloon_read("p.png", box, {}, memory)
+        assert scanlate._korean_balloon_read("p.png", box, {}, memory) == "서을이를 또 봤다"
