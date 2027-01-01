@@ -238,3 +238,57 @@ def test_a_thin_text_mask_does_not_lose_a_glow_the_brightness_test_finds():
     box = {"x": 0, "y": 0, "w": 200, "h": 100}
     assert scanlate_halo.sample_glow(page, box, np.zeros(page.shape[:2], bool)) is None
     assert scanlate_halo.sample_glow_of_lettering(page, box, np.zeros(page.shape[:2], bool)) is not None
+
+
+def _lettering_page(edge: bool):
+    cv2 = pytest.importorskip("cv2")
+    page = np.full((160, 300, 3), (150, 90, 40), np.uint8)
+    letters = np.zeros(page.shape[:2], np.uint8)
+    cv2.putText(letters, "ABC", (30, 90), cv2.FONT_HERSHEY_SIMPLEX, 1.6, 255, 5)
+    if edge:
+        halo = cv2.dilate(letters, np.ones((9, 9), np.uint8)) > 0
+        page[halo] = (70, 40, 20)
+    page[letters > 0] = (255, 255, 255)
+    return page, letters > 0
+
+
+def test_light_lettering_with_a_dark_edge_is_told_from_plain_lettering():
+    box = {"x": 10, "y": 20, "w": 280, "h": 100}
+    page, letters = _lettering_page(edge=True)
+    assert scanlate_halo.dark_edge(page, box, letters)
+    page, letters = _lettering_page(edge=False)
+    assert not scanlate_halo.dark_edge(page, box, letters)
+
+
+def test_dark_lettering_and_a_missing_mask_have_no_dark_edge():
+    box = {"x": 10, "y": 20, "w": 280, "h": 100}
+    page, letters = _lettering_page(edge=True)
+    assert not scanlate_halo.dark_edge(255 - page, box, letters)
+    assert not scanlate_halo.dark_edge(page, box, np.zeros_like(letters))
+
+
+def test_light_english_keeps_the_dark_edge_of_its_sign_unless_the_outline_is_off():
+    sign = {"kind": "sign", "dark_edge": True}
+    assert scanlate_render._keeps_dark_edge(sign, (255, 255, 255))
+    assert not scanlate_render._keeps_dark_edge(sign, (20, 20, 24))
+    assert not scanlate_render._keeps_dark_edge({**sign, "outline": "off"}, (255, 255, 255))
+    assert not scanlate_render._keeps_dark_edge({"kind": "sign"}, (255, 255, 255))
+
+
+def _erased_with(monkeypatch, sign: dict) -> list:
+    from scanlate import scanlate_text_mask
+    calls = []
+    monkeypatch.setattr(scanlate_text_mask, "clear_on_flat_ground", lambda *_a: False)
+    monkeypatch.setattr(scanlate_text_mask, "lettering_beside_a_drawing", lambda *_a: False)
+    monkeypatch.setattr(scanlate_text_mask, "erase_region", lambda *_a, **_k: calls.append("mask") or True)
+    monkeypatch.setattr(scanlate_render, "_fills_its_box", lambda *_a: False)
+    monkeypatch.setattr(scanlate_render, "inpaint_region", lambda *_a, **_k: calls.append("whole box"))
+    page = np.full((160, 300, 3), 120, np.uint8)
+    scanlate_render.erase_lettering("x.png", sign, page, None, text_mask=np.ones(page.shape[:2], bool))
+    return calls
+
+
+def test_a_sign_whose_lettering_has_a_dark_edge_is_erased_by_the_mask_not_painted_over_whole(monkeypatch):
+    box = {"x": 10, "y": 20, "w": 280, "h": 100, "kind": "sign", "source_text": "abc", "translated_text": "Hi"}
+    assert _erased_with(monkeypatch, {**box, "dark_edge": True}) == ["mask"]
+    assert _erased_with(monkeypatch, box) == ["whole box"]

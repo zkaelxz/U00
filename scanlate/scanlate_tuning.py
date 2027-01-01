@@ -465,6 +465,8 @@ HALO_GLOW_MIN_SAT = 90
 HALO_GLOW_MIN_RING_PX = 40
 HALO_GLOW_SAT_GAP = 50
 HALO_GLOW_TINT = 0.55
+# Light lettering has a dark edge of its own when its ring is this much darker (HSV value) than the ground beyond.
+HALO_EDGE_GAP = 40
 # Corner against centre brightness that marks a box as a balloon on other ground, not floating text.
 HALO_BALLOON_CONTRAST = 80
 # The middle of such a balloon is plain fill; more grey variation there than this is a picture.
@@ -732,8 +734,3 @@ CAPTION_ROOM_MIN_GAIN = 1.25
 # What surrounds the room on the copy a trial lettering is drawn on.
 CAPTION_TRIAL_PAD_PX = 8
 
-# Lettering of a sign set along its band gets an outline when this share of its box is within this much of the
-# lettering's own brightness: there it would not show.
-FILL_LOST_CONTRAST = 40
-FILL_LOST_SHARE = 0.08
-FILL_LOST_MIN_LIGHT = 170   # only lettering at least this bright (0..255)

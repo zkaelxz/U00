@@ -358,6 +358,10 @@ def _read_lettering(image_path: str, page, bubbles: list, match_color: bool, era
     captions = [b for b in to_render if b.get("kind") == "caption"]
     balloons, art_signs = _split_art_signs(
         page, _in_balloon_capitals([b for b in to_render if b.get("kind") != "caption"]), text_mask)
+    if text_mask is not None:
+        # Read before the erase: a sign whose light lettering has a dark edge is erased by the mask and keeps an edge.
+        balloons = [dict(b, dark_edge=True) if b.get("kind") == "sign" and scanlate_halo.dark_edge(page, b, text_mask) else b
+                    for b in balloons]
     # The ink is read before the erase removes it.
     inks, fades = _sampled_inks(page, balloons, match_color)
     angles, lines = _tilts_and_lines(page, balloons)
@@ -952,11 +956,17 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
                     and sum(_text_fill(pil_img, b, ink)[:3]) / 3 > 127:
                 _draw_with_rim_glow(pil_img, b, m, size, draw_here, ink, rim)
             else:
-                draw_here(pil_img, b, m, size, ink)
+                # Light English on a sign whose original had a dark edge keeps one, or it vanishes on pale art.
+                draw_here(pil_img, b, m, size, ink, outlined=_keeps_dark_edge(b, _text_fill(pil_img, b, ink)))
         if fade:
             faded = pil_img.crop(region)
             _fade_lettering(before, faded, *fade)
             pil_img.paste(faded, region[:2])
+
+
+def _keeps_dark_edge(b: dict, fill) -> bool:
+    """Whether light English on `b` is outlined because the original lettering was (`dark_edge`, set at the read)."""
+    return bool(b.get("dark_edge")) and b.get("outline") != "off" and sum(fill[:3]) / 3 > 127
 
 
 def _starts_on_steps(boxes: list, page_width: int) -> tuple:
@@ -1059,21 +1069,6 @@ def _splits(lines) -> int:
     return sum(line["text"].endswith("-") for line in lines)
 
 
-def _fill_lost_on_part_of_ground(pil_img, b: dict, fill) -> bool:
-    """Whether a sign's lettering, set along its band with no outline, would vanish on part of its box: the English
-    runs longer than the original line and reaches ground of its own colour (white lettering onto a white drawing)."""
-    # Dark lettering on a band over dark art is the band's own case; light lettering is the one that runs off it.
-    if not isinstance(fill, tuple) or len(fill) < 3 or sum(fill[:3]) / 3 < scanlate_tuning.FILL_LOST_MIN_LIGHT:
-        return False
-    x, y = max(0, int(b["x"])), max(0, int(b["y"]))
-    x2, y2 = min(pil_img.width, int(b["x"] + b["w"])), min(pil_img.height, int(b["y"] + b["h"]))
-    if x2 <= x or y2 <= y:
-        return False
-    ground = np.asarray(pil_img.crop((x, y, x2, y2)).convert("L"), float)
-    alike = np.abs(ground - sum(fill[:3]) / 3) < scanlate_tuning.FILL_LOST_CONTRAST
-    return float(alike.mean()) >= scanlate_tuning.FILL_LOST_SHARE
-
-
 def _letter_turned_or_effected(pil_img, gray, b, m, size, ink, angle, line, report, notes,
                                style, font_path, custom_fonts, rect_layout) -> bool:
     """Letters a box that is tilted or has hand-set effects; True when it did, so the halo and plain
@@ -1090,8 +1085,6 @@ def _letter_turned_or_effected(pil_img, gray, b, m, size, ink, angle, line, repo
     outlined = (effects or not line or b.get("tilt") is not None) and b.get("outline") != "off" and not box_style.stroke
     if outlined and style.halo and _floats(b, m, pil_img) \
             and scanlate_halo.over_art(pil_img, _lettering_box(gray, b) if b.get("kind") == "sfx" else b):
-        box_style = box_style.outlined()
-    if line and b.get("outline") != "off" and not box_style.stroke and _fill_lost_on_part_of_ground(pil_img, b, fill):
         box_style = box_style.outlined()
     turned = bool(angle or line)
 
@@ -1474,9 +1467,10 @@ def erase_lettering(image_path: str, b: dict, page, gray, grow: float = 1.0, tex
              or (kana := kana_effect_letters(b)) and scanlate_text_mask.found_an_effect(text_mask, b, kana)) and \
             scanlate_text_mask.erase_region(page, b, text_mask):
         return
-    # A sign whose lettering has a coloured glow goes through the mask erase too: the whole-box fill below
-    # leaves the glow's ghost behind the English.
-    if text_mask is not None and b.get("kind") == "sign" and scanlate_halo.sample_glow(page, b) is not None and \
+    # A sign whose lettering has a coloured glow or a dark edge goes through the mask erase too: the whole-box
+    # fill below leaves that edge's ghost behind the English.
+    if text_mask is not None and b.get("kind") == "sign" and (
+            b.get("dark_edge") or scanlate_halo.sample_glow(page, b) is not None) and \
             scanlate_text_mask.erase_region(page, b, text_mask):
         return
     shape_fitted = gray is not None and (b.get("kind") or "bubble") in SHAPE_FITTED_KINDS

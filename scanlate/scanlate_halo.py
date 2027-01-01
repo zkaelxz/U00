@@ -124,6 +124,31 @@ def sample_glow_of_lettering(page_bgr, box: dict, letters) -> tuple | None:
     return sample_glow(page_bgr, box, letters) or sample_glow(page_bgr, box)
 
 
+def dark_edge(page_bgr, box: dict, letters) -> bool:
+    """Whether the light lettering that the page mask `letters` marks in `box` has a dark edge of its own: the ring
+    just outside its strokes is much darker than the ground beyond. Read from the page before the lettering is
+    erased. Lettering with a dark edge reads on dark and pale ground alike, which its English must keep."""
+    import cv2
+    h, w = page_bgr.shape[:2]
+    x0, y0 = max(0, box["x"]), max(0, box["y"])
+    crop = page_bgr[y0:min(h, box["y"] + box["h"]), x0:min(w, box["x"] + box["w"])]
+    if crop.shape[0] < 8 or crop.shape[1] < 8:
+        return False
+    hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
+    bright = (crop.min(axis=2) >= scanlate_tuning.HALO_GLOW_INK_MIN) & (hsv[:, :, 1] < scanlate_tuning.HALO_GLOW_INK_MAX_SAT)
+    bright &= np.asarray(letters, bool)[y0:y0 + crop.shape[0], x0:x0 + crop.shape[1]]
+    ink = bright.astype(np.uint8)
+    if int(ink.sum()) < scanlate_tuning.HALO_GLOW_MIN_INK_PX:
+        return False
+    reach = scanlate_tuning.HALO_GLOW_REACH_PX
+    ring = (cv2.dilate(ink, np.ones((2 * reach + 1,) * 2, np.uint8)) > 0) & (ink == 0)
+    ground = cv2.dilate(ink, np.ones((6 * reach + 1,) * 2, np.uint8)) == 0
+    if min(int(ring.sum()), int(ground.sum())) < scanlate_tuning.HALO_GLOW_MIN_RING_PX:
+        return False
+    value = hsv[:, :, 2]
+    return float(np.median(value[ground])) - float(np.median(value[ring])) >= scanlate_tuning.HALO_EDGE_GAP
+
+
 def sample_glow(page_bgr, box: dict, letters=None) -> tuple | None:
     """RGB of the coloured glow round the source's light lettering in `box`, or None. Read from the
     page before the lettering is erased: the pixels just outside the light strokes that are clearly
