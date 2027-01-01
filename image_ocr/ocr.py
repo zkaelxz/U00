@@ -94,7 +94,8 @@ def auto_ocr_backend(source_language: str) -> str:
     if source_language in ("zh", "ko"):
         # Callers don't pass an installed-check, so a PC without RapidOCR must not be sent to it.
         if backend_problem("rapidocr") is None:
-            if source_language == "ko" and backend_problem("hayai_ocr") is None and not hayai_code_refused():
+            # Weights already on disk: a page read must not start a 634 MB download.
+            if source_language == "ko" and hayai_ocr_on_disk() and not hayai_code_refused():
                 return KO_HAYAI_BACKEND
             return "rapidocr"
         return "paddle" if backend_problem("paddle") is None else "tesseract"

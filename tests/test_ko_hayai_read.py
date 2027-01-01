@@ -82,12 +82,14 @@ def test_the_japanese_page_stamp_is_flagged_on_every_page_whichever_way_hayai_ga
     ending in 村. Today's reader read all nine the same, so none may come out unflagged."""
     from scanlate import scanlate_watermark
     reads = ["量面村", "量面村", "清画村", "量面村", "漫画村", "漫画村", "漫画村", "漫画村", "清画村"]
-    pages = [[{"x": 900, "y": 40, "w": 120, "h": 60, "source_text": text, "skip": False}] for text in reads]
+    pages = [[{"x": 900, "y": 40, "w": 120, "h": 60, "source_text": text, "skip": False, "kind": "sign"}] for text in reads]
     for page in pages:
         scanlate_watermark.flag_site_marks(page, width=1000, height=1400)
     assert [page[0]["skip"] for page in pages] == [True] * 9
 
 
-def test_a_three_kanji_word_ending_in_village_that_is_no_stamp_shape_is_not_flagged():
+def test_a_balloon_that_reads_as_the_stamp_shape_is_dialogue_not_a_stamp():
     from scanlate import scanlate_watermark
-    assert not scanlate_watermark.reads_as_stamp("田中村")
+    region = {"x": 900, "y": 40, "w": 120, "h": 60, "source_text": "映画村", "skip": False, "kind": "bubble"}
+    scanlate_watermark.flag_site_marks([region], width=1000, height=1400)
+    assert not region["skip"]

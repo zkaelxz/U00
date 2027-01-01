@@ -386,10 +386,12 @@ class TestExtractTextFromImagesUsesResolvedLang:
     def test_auto_picks_rapidocr_for_zh_ko_only_when_installed(self, monkeypatch):
         monkeypatch.setattr(ocr, "backend_problem", lambda backend, *a, **k: None)
         assert ocr.auto_ocr_backend("zh") == "rapidocr"
+        assert ocr.auto_ocr_backend("ko") == "rapidocr"   # Hayai's weights are not on disk
+        monkeypatch.setattr(ocr, "hayai_ocr_on_disk", lambda: True)
         assert ocr.auto_ocr_backend("ko") == ocr.KO_HAYAI_BACKEND
-        monkeypatch.setattr(ocr, "backend_problem",
-                            lambda backend, *a, **k: object() if backend == "hayai_ocr" else None)
+        monkeypatch.setattr(ocr, "hayai_ocr_on_disk", lambda: False)
         assert ocr.auto_ocr_backend("ko") == "rapidocr"
+        monkeypatch.setattr(ocr, "hayai_ocr_on_disk", lambda: True)
         monkeypatch.setattr(ocr, "backend_problem", lambda backend, *a, **k: None)
         monkeypatch.setattr(ocr, "hayai_code_refused", lambda: True)
         assert ocr.auto_ocr_backend("ko") == "rapidocr"
@@ -725,6 +727,7 @@ class TestExtractTextFromImagesUsesResolvedLang:
     def test_paddle_vl_18_is_opt_in_and_dispatched(self, monkeypatch):
         assert "paddle_vl_18" in ocr.OCR_BACKEND_OPTIONS
         monkeypatch.setattr(ocr, "backend_problem", lambda b, *a, **k: None)
+        monkeypatch.setattr(ocr, "hayai_ocr_on_disk", lambda: True)
         assert ocr.auto_ocr_backend("ko") == ocr.KO_HAYAI_BACKEND   # never the opt-in reader
         monkeypatch.setattr(ocr, "extract_text_paddle_vl_18", lambda p: f"text of {p}")
         assert ocr.extract_text_from_images(["a.png"], backend="paddle_vl_18") == "text of a.png"
