@@ -42,7 +42,7 @@ _SITE_NAMES = ("newtoki", "뉴토끼", "newtojuso", "뉴토주소", "toonkor", "
                "拷贝漫画", "拷貝漫畫", "mangadex", "twmanga", "kuaikan", "快看漫画", "快看漫畫",
                "bilibili", "pixiv", "kakaopage", "naver", "ridibooks", "lofter",
                "weibo", "dmzj", "dongmanmanhua", "manhua", "baozimanhua", "包子漫畫",
-               "奇漫屋", "六漫画", "mangabuddy", "mangakakalot", "manganato")
+               "奇漫屋", "六漫画", "漫画村", "mangabuddy", "mangakakalot", "manganato")
 
 # Reader-site ads read as dialogue once translated. "Fastest webtoon" and
 # "search on Google" are the ad's own phrases, rare in a story. OCR of a small
@@ -114,8 +114,15 @@ def _close_to_form(text: str, form: str) -> bool:
     return not (unmisread and kept <= _MAX_WORDLIKE_FRAGMENT)
 
 
+# Hayai OCR reads the stylised Japanese page stamp as three kanji ending in 村 with 画 or 面 before it,
+# a different first kanji from one stamp variant to the next, so the bare name alone would miss most pages.
+_CJK_STAMP_MISREAD = re.compile(r"[\u4e00-\u9fff][画面]村")
+
+
 def _resembles_stamp(line: str) -> bool:
     text = _normal(line)
+    if _CJK_STAMP_MISREAD.fullmatch(text):
+        return True
     if len(text) < _STAMP_MIN_CHARS:
         return False
     if text in _STAMP_FORMS:

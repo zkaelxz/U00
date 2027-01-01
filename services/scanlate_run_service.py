@@ -1424,7 +1424,7 @@ def _run_job(*args, **kwargs):
 
 def _start_text_reader_gpu(ocr_backend: str, lang: str) -> None:
     """The GPU engine takes seconds to load; started now it is ready by the first page read."""
-    if ocr_backend == "rapidocr":
+    if ocr_backend in ("rapidocr", "rapidocr+hayai"):
         from image_ocr import ocr_worker
         ocr_worker.start_gpu_load("ko" if lang == "ko" else "medium")
 

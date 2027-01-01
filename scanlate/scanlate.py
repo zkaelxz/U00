@@ -31,7 +31,7 @@ import re
 
 import numpy as np
 from memory_headroom import HeadroomError
-from image_ocr.ocr import auto_ocr_backend, take_read_confidence
+from image_ocr.ocr import KO_HAYAI_BACKEND, RAPIDOCR_FAMILY, auto_ocr_backend, take_read_confidence
 
 from scanlate import scanlate_censor
 from scanlate.scanlate_box_merge import merge_fragment_boxes, without_same_read_twice
@@ -139,6 +139,9 @@ def ocr_box_region(image_path: str, box: dict, source_language: str, backend: st
     from PIL import Image as _PILImage
 
     resolved_backend = backend or auto_ocr_backend(source_language)
+    if resolved_backend == KO_HAYAI_BACKEND:
+        # A box read on its own (a region the person drew) has no stamp judge to pair Hayai with.
+        resolved_backend = "rapidocr"
     # Tesseract returns nothing on a bordered crop, hence the inset; the other readers took the inset's
     # cut-off edges for lettering (a third of the gate's crops lost text), so they get the box padded.
     ocr_box = inset_box_for_ocr(box) if inset or resolved_backend == "tesseract" else _padded(box, scanlate_tuning.OCR_PAD_PX)
@@ -292,7 +295,7 @@ def _hangul_fallback_read(text: str, box: dict, source_language: str, kwargs: di
     page = kwargs.get("image")
     if (source_language == "ko" and page is not None and not _HANGUL.search(text)
             and not _reads_as_latin(text)
-            and (kwargs.get("backend") or auto_ocr_backend(source_language)) == "rapidocr"):
+            and (kwargs.get("backend") or auto_ocr_backend(source_language)) in RAPIDOCR_FAMILY):
         return _read_without_hangul(page, box)
     return None
 
@@ -300,6 +303,8 @@ def _hangul_fallback_read(text: str, box: dict, source_language: str, kwargs: di
 def _ocr_scored(image_path: str, box: dict, source_language: str, **kwargs) -> str:
     """ocr_box_region() that also records the read's confidence on the box, None when the
     backend gives none, so a later step can tell which text deserves a second look."""
+    if source_language == "ko" and (kwargs.get("backend") or auto_ocr_backend(source_language)) == KO_HAYAI_BACKEND:
+        return _korean_balloon_read(image_path, box, kwargs)
     take_read_confidence()
     text = ocr_box_region(image_path, box, source_language, **kwargs)
     box["ocr_confidence"] = take_read_confidence()
@@ -307,6 +312,25 @@ def _ocr_scored(image_path: str, box: dict, source_language: str, **kwargs) -> s
     if other is not None:
         text, box["ocr_confidence"] = other
     return _keep_watermark_reading(image_path, box, source_language, text, kwargs)
+
+
+def _korean_balloon_read(image_path: str, box: dict, kwargs: dict) -> str:
+    """Hayai OCR's wording for an ordinary Korean box; RapidOCR's read, confidence and stamp rules stay for
+    everything else. On 145 real boxes Hayai got 118 right and RapidOCR 112, keeping word spaces RapidOCR
+    drops, but it writes a stray kana or dot on a box with no text and garbles watermarks, and it reports no
+    confidence, which the re-read rules need. So its text is used only when it holds Hangul and RapidOCR did not
+    read a stamp, Latin lettering or another script; a box RapidOCR finds empty takes Hayai's read only when that
+    has Hangul, which also drops the stray marks."""
+    rapid = _ocr_scored(image_path, box, "ko", **{**kwargs, "backend": "rapidocr"})
+    try:
+        hayai = ocr_box_region(image_path, box, "ko", **{**kwargs, "backend": "hayai_ocr"}).strip()
+    except HeadroomError:
+        raise
+    except Exception:
+        return rapid  # Hayai not downloadable or not loadable: the page is read as it was before Hayai
+    if not _HANGUL.search(hayai) or reads_as_stamp(rapid) or (rapid.strip() and not _HANGUL.search(rapid)):
+        return rapid
+    return hayai
 
 
 def _keep_watermark_reading(image_path: str, box: dict, source_language: str, text: str, kwargs: dict) -> str:
@@ -804,8 +828,8 @@ def caption_line_backend(source_language: str, ocr_backend: str):
     when it reads whole lines, else RapidOCR when its page models are on disk (a Japanese
     page's balloons are read with manga-ocr, which reads one box at a time, so its titles
     were never read), else None."""
-    if ocr_backend in ("rapidocr", "paddle"):
-        return ocr_backend
+    if ocr_backend in RAPIDOCR_FAMILY or ocr_backend == "paddle":
+        return "rapidocr" if ocr_backend in RAPIDOCR_FAMILY else ocr_backend
     from image_ocr import ocr
     on_disk = all(os.path.isfile(ocr.rapidocr_model_path(spec))
                   for spec in (ocr.RAPIDOCR_MEDIUM_DET_MODEL, ocr.RAPIDOCR_MEDIUM_REC_MODEL))
