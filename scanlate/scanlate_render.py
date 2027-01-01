@@ -78,7 +78,8 @@ def start_steps(steps: tuple, starts: list) -> list:
     t = scanlate_tuning
     ordered = sorted(starts)
     reference = ordered[len(ordered) // 2] if len(ordered) >= 3 else normal
-    return [small if s < t.TYPESET_STEP_SMALL_BELOW * reference
+    # A start at the normal step already reads at it: a page of big balloons must not pull such a caption down.
+    return [small if s < t.TYPESET_STEP_SMALL_BELOW * reference and s < normal
             else big if s > t.TYPESET_STEP_BIG_ABOVE * reference else normal for s in starts]
 
 
