@@ -7,6 +7,7 @@ the source uses, but Tesseract needs the right language pack (chi_sim vs
 chi_tra) or it OCRs Traditional text badly -- these lock in that the
 selection logic picks the right one and leaves Japanese/Korean untouched.
 """
+import contextlib
 import os
 import sys
 
@@ -577,6 +578,33 @@ class TestExtractTextFromImagesUsesResolvedLang:
         finally:
             ocr.__dict__.pop("_hayai_ocr_instance", None)
         assert asked == [(ocr.HAYAI_OCR_REPO, model_pins.revision(ocr.HAYAI_OCR_REPO))]
+
+    @pytest.mark.parametrize("fails", [False, True])
+    @pytest.mark.parametrize("before", [(False, "highest"), (True, "high")])
+    def test_loading_hayai_ocr_leaves_torchs_process_wide_switches_as_they_were(self, monkeypatch, tmp_path,
+                                                                                before, fails):
+        import types
+        self._hayai_folder(monkeypatch, tmp_path)
+        now = {"precision": before[1]}
+        cudnn = types.SimpleNamespace(benchmark=before[0])
+        monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace(
+            backends=types.SimpleNamespace(cudnn=cudnn), get_float32_matmul_precision=lambda: now["precision"],
+            set_float32_matmul_precision=lambda value: now.update(precision=value)))
+
+        def load(path):
+            cudnn.benchmark = True
+            now["precision"] = "medium"
+            if fails:
+                raise RuntimeError("no room on the card")
+            return "loaded"
+        monkeypatch.setitem(sys.modules, "hayai_ocr", types.SimpleNamespace(HayaiOcr=load))
+        ocr.__dict__.pop("_hayai_ocr_instance", None)
+        try:
+            with pytest.raises(RuntimeError) if fails else contextlib.nullcontext():
+                ocr._hayai_ocr_loaded()
+        finally:
+            ocr.__dict__.pop("_hayai_ocr_instance", None)
+        assert (cudnn.benchmark, now["precision"]) == before
 
     # Everything transformers reads to choose and import Hayai's code (its .py files and the JSON whose
     # auto_map names them), checked by hand against the files at the pinned revision.

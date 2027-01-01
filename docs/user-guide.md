@@ -250,11 +250,19 @@ matches stay below; if no engine is available it says so and search still works.
   and only such caption tracks are saved: a site that offers only another kind (RTMP, RTSP, FTP) stops with
   yt-dlp's "Requested format is not available".
 - **Several downloads from links**: up to 3 run at once, each starting at least 20 seconds after the last.
+  YouTube links are the exception: they run one at a time, with 2 minutes between the end of one and the
+  start of the next (YouTube flags an account that downloads many videos quickly); a waiting YouTube link
+  says why it waits and does not hold up other sites. The first one starts right away.
   Press Download on more titles and they wait in line ("Queued: 2nd in line" on that title and in Jobs);
   Cancel works while waiting. You can leave the page. If Baihe restarts, waiting downloads are gone and the
   Jobs page shows them as interrupted.
 - **Why a link was refused**: the message says which rule applied: still live, an upcoming stream or premiere,
   a playlist or channel, or "This video is 7 h 42 m; the limit is 6 h".
+- **A link started at the PC** is tried without your saved cookie login first, and the login is used once
+  only if the site refuses without it (a bot check, or a members-only, age-restricted or private video). Once
+  YouTube has answered with its bot check, YouTube links use the login straight away for 24 hours, and a
+  link that may not use the login (a guest's, or a part) says "YouTube is asking this connection to sign in"
+  instead of trying (the site's captions are not fetched with those downloads). It ends after the 24 hours, and the next login-free success clears it.
 - **A YouTube link from a phone or another device**: it is fetched without the PC's saved cookie login. If
   YouTube answers with its "confirm you're not a bot" check, a signed-in account's download tries once more with
   that login, only for a public video and never for a part; a private, members-only or sign-in-only video stops
@@ -289,8 +297,9 @@ matches stay below; if no engine is available it says so and search still works.
   copy that starts at the nearest keyframe; **Exact cuts** re-encodes the part so it starts exactly where you
   chose, which takes about as long as the part itself. Subtitle times for a part start at 0:00 for the clip,
   so add the offset yourself if you need the original times. In the Guided view the two boxes appear when you
-  press **Download only part** after a link was refused as too long. Not for direct file links, and not while cookie
-  login is on in Settings (the part is fetched by ffmpeg, which would see the cookies on its command line).
+  press **Download only part** after a link was refused as too long. Not for direct file links. A part is fetched by
+  ffmpeg, which can't use the saved login (it would see the cookies on its command line), so a video that needs
+  the login can only be downloaded whole.
 - **Why a download failed**: a private video names itself as private (not as a sign-in prompt), and so do
   age-restricted and members-only videos. A direct file link names a missing file (404), a refusal or rate
   limit, and a link that opens a web page instead of a file (a share page). A missing ffmpeg is named, for a
