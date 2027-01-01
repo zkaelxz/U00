@@ -419,6 +419,8 @@ TYPESET_KO_MAX_PER_BOX_SIDE = 0.17
 # wide for its height and the capitals are not, so the same pixel size reads about twice as big in
 # English. Gate review: dark balloons drawn at 1.1 to 1.3 times the source looked too big beside base.
 TYPESET_KO_FONT_PER_SOURCE_PX = 1.0
+# Floating Korean lettering of at most this many letters is a sound word, sized from its own lettering.
+SHORT_SOUND_WORD_LETTERS = 4
 # Lettering whose block takes less than GROW_BELOW_FILL of its box starts the
 # English larger, by up to GROW_MAX times, so a short line fills its balloon.
 TYPESET_GROW_BELOW_FILL = 0.25
