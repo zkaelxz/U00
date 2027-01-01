@@ -93,3 +93,47 @@ def test_a_balloon_that_reads_as_the_stamp_shape_is_dialogue_not_a_stamp():
     region = {"x": 900, "y": 40, "w": 120, "h": 60, "source_text": "映画村", "skip": False, "kind": "bubble"}
     scanlate_watermark.flag_site_marks([region], width=1000, height=1400)
     assert not region["skip"]
+
+
+class TestWeightsAfterTheUpdate:
+    """The live PC has the older Hayai weights on disk, not these."""
+
+    def _usable(self, monkeypatch, on_disk, offline=False, down=False):
+        from lib import model_offline
+        monkeypatch.setattr(ocr_module, "backend_problem", lambda *a, **k: None)
+        monkeypatch.setattr(ocr_module, "hayai_code_refused", lambda: False)
+        monkeypatch.setattr(ocr_module, "hayai_ocr_on_disk", lambda: on_disk)
+        monkeypatch.setattr(model_offline, "active", lambda: offline)
+        monkeypatch.setitem(ocr_module._hub_down_until, ocr_module.HAYAI_OCR_REPO,
+                            __import__("time").monotonic() + 60 if down else 0.0)
+        return ocr_module.auto_ocr_backend("ko"), ocr_module.auto_ocr_backend("ja")
+
+    def test_with_the_weights_on_disk_both_languages_use_hayai(self, monkeypatch):
+        assert self._usable(monkeypatch, True) == (ocr_module.KO_HAYAI_BACKEND, "hayai_ocr")
+
+    def test_without_weights_and_online_both_still_pick_hayai_so_the_run_fetches_them(self, monkeypatch):
+        assert self._usable(monkeypatch, False) == (ocr_module.KO_HAYAI_BACKEND, "hayai_ocr")
+
+    def test_without_weights_and_offline_korean_uses_rapidocr_and_japanese_manga_ocr(self, monkeypatch):
+        assert self._usable(monkeypatch, False, offline=True) == ("rapidocr", "manga_ocr")
+
+    def test_after_a_failed_fetch_the_other_readers_are_used_until_the_hub_is_tried_again(self, monkeypatch):
+        assert self._usable(monkeypatch, False, down=True) == ("rapidocr", "manga_ocr")
+
+    def test_a_failed_fetch_marks_hayai_down_and_raises(self, monkeypatch):
+        monkeypatch.setattr(ocr_module, "hayai_ocr_on_disk", lambda: False)
+        monkeypatch.setattr(ocr_module, "_pinned_snapshot", lambda *a, **k: (_ for _ in ()).throw(OSError("404")))
+        monkeypatch.setitem(ocr_module._hub_down_until, ocr_module.HAYAI_OCR_REPO, 0.0)
+        with pytest.raises(OSError):
+            ocr_module.ensure_hayai_weights()
+        assert ocr_module._hub_down_until[ocr_module.HAYAI_OCR_REPO] > 0.0
+
+    def test_a_run_fetches_missing_weights_first_and_rereads_the_auto_pick_after_a_failure(self, monkeypatch):
+        from services import scanlate_run_service as run
+        calls = []
+        monkeypatch.setattr(ocr_module, "hayai_ocr_on_disk", lambda: False)
+        monkeypatch.setattr(ocr_module, "ensure_hayai_weights", lambda: (_ for _ in ()).throw(OSError("down")))
+        monkeypatch.setattr(run.background_jobs, "update_progress", lambda jid, p, note: calls.append(note))
+        assert run._fetch_hayai_weights("j", ocr_module.KO_HAYAI_BACKEND) is True
+        assert calls and "Downloading" in calls[0]
+        assert run._fetch_hayai_weights("j", "rapidocr") is False

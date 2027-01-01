@@ -90,12 +90,11 @@ def auto_ocr_backend(source_language: str) -> str:
     scanlate.ocr_box_region()'s own `backend` parameter.
     """
     if source_language == "ja":
-        return "hayai_ocr" if backend_problem("hayai_ocr") is None and not hayai_code_refused() else "manga_ocr"
+        return "hayai_ocr" if hayai_usable() else "manga_ocr"
     if source_language in ("zh", "ko"):
         # Callers don't pass an installed-check, so a PC without RapidOCR must not be sent to it.
         if backend_problem("rapidocr") is None:
-            # Weights already on disk: a page read must not start a 634 MB download.
-            if source_language == "ko" and hayai_ocr_on_disk() and not hayai_code_refused():
+            if source_language == "ko" and hayai_usable():
                 return KO_HAYAI_BACKEND
             return "rapidocr"
         return "paddle" if backend_problem("paddle") is None else "tesseract"
@@ -1059,6 +1058,32 @@ def hayai_ocr_on_disk() -> bool:
         return False
     return _snapshot_complete(
         model_offline.hf_snapshot(HAYAI_OCR_REPO, model_pins.revision(HAYAI_OCR_REPO)), HAYAI_OCR_FILES)
+
+
+def hayai_usable() -> bool:
+    """Whether Auto can send a page to Hayai OCR: the package is here, its code is the checked copy, and the
+    weights are on disk or can be fetched now (not offline, hub not just found unreachable). A PC that
+    updates from the older Hayai weights has none of the new ones until the first run fetches them, so a PC
+    that can't fetch them reads with the other readers instead of failing every box."""
+    from lib import model_offline
+    if backend_problem("hayai_ocr") is not None or hayai_code_refused():
+        return False
+    if hayai_ocr_on_disk():
+        return True
+    return not model_offline.active() and time.monotonic() >= _hub_down_until.get(HAYAI_OCR_REPO, 0.0)
+
+
+def ensure_hayai_weights() -> None:
+    """Fetches Hayai's pinned weights now when they are missing, so a run starts with one visible download
+    instead of the first box read waiting for it. Raises what the download raises."""
+    if hayai_ocr_on_disk():
+        return
+    try:
+        _pinned_snapshot(HAYAI_OCR_REPO, HAYAI_OCR_FILES, ignore_patterns=["*.pt", "*.md"])
+    except Exception:
+        # Any failure, not only an unreachable hub: Auto must stop sending pages to a reader that can't load.
+        _hub_down_until[HAYAI_OCR_REPO] = time.monotonic() + _HUB_RETRY_SECONDS
+        raise
 
 
 _hayai_code_seen: tuple = (None, False)   # (what was hashed, whether it was refused), replaced whole
