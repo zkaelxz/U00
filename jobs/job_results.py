@@ -230,7 +230,7 @@ def _reproject_bulk(bulk):
 
 
 # The stages a transcription run records (transcribe_pipeline); anything else is dropped.
-_TRANSCRIBE_STAGE_KEYS = ("separate", "load", "decode_vad", "transcribe", "align")
+_TRANSCRIBE_STAGE_KEYS = ("separate", "load", "decode_vad", "transcribe", "align", "retime")
 
 
 def _project_stage_seconds(raw) -> dict:
