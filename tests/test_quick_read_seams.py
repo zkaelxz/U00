@@ -189,3 +189,14 @@ def test_a_short_gap_between_two_requests_does_not_free_a_held_picture(monkeypat
     seams.submit("run-k", image, result, sent.append, object(), _window_reader([]))
     time.sleep(0.4)
     assert sent == []
+
+
+def test_a_box_repeating_the_joined_source_is_taken_over_even_if_worded_differently():
+    sent, seen, token = [], [], object()
+    upper_image, upper = _picture("p30", region_at_bottom=True)
+    lower_image, lower = _picture("p31", region_at_top=True)
+    lower["regions"].append({"x": 60, "y": 20, "w": 120, "h": 40, "source_text": "한글", "translated_text": "Other wording"})
+    seams.submit("run-i", upper_image, upper, sent.append, token, _window_reader(seen))
+    seams.submit("run-i", lower_image, lower, sent.append, token, _window_reader(seen))
+    seams.wait(token)
+    assert not any(r.get("translated_text") == "Other wording" for r in lower["regions"])
