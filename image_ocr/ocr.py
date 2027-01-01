@@ -19,6 +19,7 @@ Backends:
     personal use only). Opt-in; never chosen by Auto.
 """
 
+import contextlib
 import functools
 import hashlib
 import importlib.util
@@ -1006,6 +1007,22 @@ def load_hayai_ocr() -> None:
         _hayai_ocr_loaded()
 
 
+@contextlib.contextmanager
+def _torch_switches_kept():
+    """Puts back torch's process-wide switches that loading Hayai changes. With cudnn.benchmark left on, cuDNN tries
+    its algorithms again for every new picture size, and each area the comic eraser fills has a size of its own."""
+    torch = sys.modules.get("torch")
+    if torch is None:
+        yield
+        return
+    benchmark, precision = torch.backends.cudnn.benchmark, torch.get_float32_matmul_precision()
+    try:
+        yield
+    finally:
+        torch.backends.cudnn.benchmark = benchmark
+        torch.set_float32_matmul_precision(precision)
+
+
 def _hayai_ocr_loaded():
     """The Hayai OCR reader; the caller holds _MODEL_LOCK."""
     from hayai_ocr import HayaiOcr
@@ -1014,7 +1031,8 @@ def _hayai_ocr_loaded():
         # path keeps the repo's name (hf_snapshot's does). The weights' .pt detector is not used here.
         folder = _pinned_snapshot(HAYAI_OCR_REPO, HAYAI_OCR_FILES, ignore_patterns=["*.pt", "*.md"])
         _require_checked_code(folder, HAYAI_OCR_CODE, HAYAI_OCR_CODE_CHANGED)
-        globals()["_hayai_ocr_instance"] = HayaiOcr(folder)
+        with _torch_switches_kept():
+            globals()["_hayai_ocr_instance"] = HayaiOcr(folder)
         model_activity.loaded(globals()["_hayai_ocr_instance"])
     model_activity.used(globals()["_hayai_ocr_instance"])
     return globals()["_hayai_ocr_instance"]
