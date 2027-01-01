@@ -142,15 +142,26 @@ def test_a_join_that_gives_a_cut_half_its_english_clears_the_missing_line_warnin
     assert upper["untranslated_lines"] == 0 and upper["notes"] == [["info", "kept"]]
 
 
-def test_a_seam_whose_joined_region_covers_another_balloon_of_the_page_is_left_as_read():
+def _run_with_a_box_inside_the_joined_region(words):
     sent, seen, token = [], [], object()
     upper_image, upper = _picture("p30", region_at_bottom=True)
     lower_image, lower = _picture("p31", region_at_top=True)
-    lower["regions"].append({"x": 60, "y": 20, "w": 120, "h": 40, "source_text": "熱搜", "translated_text": "Trending"})
+    lower["regions"].append({"x": 60, "y": 20, "w": 120, "h": 40, "source_text": "x", "translated_text": words})
     seams.submit("run-i", upper_image, upper, sent.append, token, _window_reader(seen))
     seams.submit("run-i", lower_image, lower, sent.append, token, _window_reader(seen))
     seams.wait(token)
-    assert len(sent) == 2 and not any(r.get("seam_joined") for r in upper["regions"] + lower["regions"])
+    assert any(r.get("seam_joined") for r in lower["regions"])
+    return lower
+
+
+def test_a_box_that_only_repeats_words_of_the_joined_read_is_taken_over_by_it():
+    lower = _run_with_a_box_inside_the_joined_region("whole sentence")
+    assert not any(r.get("translated_text") == "whole sentence" for r in lower["regions"])
+
+
+def test_a_neighbouring_balloon_with_words_of_its_own_is_kept():
+    lower = _run_with_a_box_inside_the_joined_region("Trending")
+    assert any(r.get("translated_text") == "Trending" for r in lower["regions"])
 
 
 def test_the_last_picture_of_a_run_goes_out_once_nothing_else_is_in_flight(monkeypatch):
@@ -166,3 +177,15 @@ def test_the_last_picture_of_a_run_goes_out_once_nothing_else_is_in_flight(monke
     idle["now"] = True
     seams.wait(token, timeout=2)
     assert len(sent) == 1
+
+
+def test_a_short_gap_between_two_requests_does_not_free_a_held_picture(monkeypatch):
+    monkeypatch.setattr(seams, "HOLD_SECONDS", 30.0)
+    monkeypatch.setattr(seams, "IDLE_CHECK_SECONDS", 0.05)
+    answers = iter([True, False, False, False, False, False, False, False, False, False])
+    monkeypatch.setattr(seams.quick_read_runs, "idle", lambda run_id: next(answers, False))
+    sent = []
+    image, result = _picture("p50", region_at_bottom=True)
+    seams.submit("run-k", image, result, sent.append, object(), _window_reader([]))
+    time.sleep(0.4)
+    assert sent == []
