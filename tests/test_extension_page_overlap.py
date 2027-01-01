@@ -421,3 +421,32 @@ def test_a_page_called_a_cover_is_cached_apart_from_the_same_page_called_a_story
     plain = {"drama_id": None, "store": False, "source_language": "", "typeset": False, "typeset_style": None,
              "typeset_max_width": None, "glossary_version": ""}
     assert bridge._quick_read_key(image, plain) != bridge._quick_read_key(image, {**plain, "cover_key": "k0"})
+
+
+def _pool_size_of(monkeypatch, **extra):
+    """The pool a Quick read request of 8 pages asked for; its pages still come back in order."""
+    asked = []
+    real = bridge._pages_at_once
+    monkeypatch.setattr(bridge, "_pages_at_once", lambda job: asked.append(real(job)) or asked[-1])
+    answer = _send(8, **extra)
+    assert [p["key"] for p in answer["pages"]] == [f"k{i}" for i in range(8)]
+    return asked[0]
+
+
+@pytest.mark.parametrize("language, expected", [("zh", 2), ("", 2), ("ko", 6), ("ja", 6)])
+def test_a_quick_read_works_on_two_chinese_pages_at_once_and_keeps_the_wider_pool_for_the_rest(
+        pipeline, monkeypatch, language, expected):
+    """An unnamed language reads as Chinese until a page shows otherwise, so it gets the Chinese pool."""
+    monkeypatch.setattr(bridge, "engine_name_if_ready", lambda: "claude")
+    assert _pool_size_of(monkeypatch, source_language=language) == expected
+
+
+def test_a_titles_own_language_sets_the_pool_when_the_sender_names_none(pipeline, monkeypatch):
+    monkeypatch.setattr(bridge, "engine_name_if_ready", lambda: "claude")
+    drama_id = db.create_drama(title_en="Ko title", media_type="manga", source_language="ko")
+    assert _pool_size_of(monkeypatch, drama_id=drama_id) == 6
+
+
+def test_a_saved_send_keeps_its_two_pages_at_once():
+    job = {"store": True, "drama_id": None, "source_language": "ko", "source_url": ""}
+    assert bridge._pages_at_once(job) == bridge.PAGES_AT_ONCE

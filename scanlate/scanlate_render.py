@@ -358,6 +358,10 @@ def _read_lettering(image_path: str, page, bubbles: list, match_color: bool, era
     captions = [b for b in to_render if b.get("kind") == "caption"]
     balloons, art_signs = _split_art_signs(
         page, _in_balloon_capitals([b for b in to_render if b.get("kind") != "caption"]), text_mask)
+    if text_mask is not None:
+        # Read before the erase: a sign whose light lettering has a dark edge is erased by the mask and keeps an edge.
+        balloons = [dict(b, dark_edge=True) if b.get("kind") == "sign" and scanlate_halo.dark_edge(page, b, text_mask) else b
+                    for b in balloons]
     # The ink is read before the erase removes it.
     inks, fades = _sampled_inks(page, balloons, match_color)
     angles, lines = _tilts_and_lines(page, balloons)
@@ -373,7 +377,8 @@ def _read_lettering(image_path: str, page, bubbles: list, match_color: bool, era
 def _letter_page(pil_img, image_path: str, found: _Lettering, font_path, custom_fonts, rect_layout: bool,
                  look: TypesetStyle, notes: list | None = None, placed: list | None = None,
                  plan_only: bool = False, lettered: list | None = None) -> None:
-    _render_captions(pil_img, found.captions, found.caption_styles, found.caption_rooms, font_path, placed)
+    _render_captions(pil_img, found.captions, found.caption_styles, found.caption_rooms, font_path, placed,
+                     [*found.balloons, *found.standing])
     _note_missing_cjk_font(notes, found.balloons)
     _letter_balloons(pil_img, image_path, _in_rooms(found.balloons, found.rooms), found.gray,
                      font_path, custom_fonts, found.inks, rect_layout, look, found.angles, found.fades, found.lines,
@@ -488,10 +493,61 @@ def _note_inpaint_fallback(notes, message: str) -> None:
         notes.append(("warning", "inpaint_fallback", message))
 
 
-def _render_captions(pil_img, captions, caption_styles, caption_rooms, font_path, placed: list | None = None):
+def _render_captions(pil_img, captions, caption_styles, caption_rooms, font_path, placed: list | None = None,
+                     others: list | tuple = ()):
+    gray, used = None, []
     for b, style, room in zip(captions, caption_styles, caption_rooms):
         style, report = _readable_caption_style(pil_img, b, style, room), _placing(placed, b)
-        scanlate_art_text.draw_caption(pil_img, room, b["translated_text"], style, font_path=font_path, report=report)
+        if gray is None:
+            gray = np.asarray(pil_img.convert("L"))
+        text = _without_stage_marks(b["translated_text"])
+        room = _roomier_caption(pil_img, gray, room, text, style, font_path, [*others, *used])
+        used.append(room)
+        scanlate_art_text.draw_caption(pil_img, room, text, style, font_path=font_path, report=report)
+
+
+def _without_stage_marks(text: str) -> str:
+    """`text` without the asterisks the translator puts round a sound word ("*hesitates*"): drawn on the art
+    they read as quotation marks."""
+    inner = text.strip()
+    if len(inner) > 2 and inner[0] == inner[-1] == "*" and "*" not in inner[1:-1]:
+        return inner[1:-1].strip() or text
+    return text
+
+
+def _caption_size(pil_img, room: dict, text: str, style: dict, font_path) -> int:
+    """The size `text` would be lettered at in `room`, tried on a copy of the room's surroundings only."""
+    pad = scanlate_tuning.CAPTION_TRIAL_PAD_PX
+    x0, y0 = max(0, room["x"] - pad), max(0, room["y"] - pad)
+    scratch = pil_img.crop((x0, y0, room["x"] + room["w"] + pad, room["y"] + room["h"] + pad))
+    report: dict = {}
+    scanlate_art_text.draw_caption(scratch, {**room, "x": room["x"] - x0, "y": room["y"] - y0}, text, style,
+                                   font_path=font_path, report=report)
+    return report.get("size", 0)
+
+
+def _roomier_caption(pil_img, gray, room: dict, text: str, style: dict, font_path, others) -> dict:
+    """`room`, or the blank ground round it when the caption would come out smaller than
+    scanlate_tuning.CAPTION_READABLE_PX there and the wider room sets it clearly larger: a small sound word's
+    box is tight round its letters. The growth stops short of drawings and of other texts' boxes."""
+    wanted = scanlate_tuning.CAPTION_READABLE_PX
+    size = _caption_size(pil_img, room, text, style, font_path)
+    if size >= wanted:
+        return room
+    apart = [o for o in others if not _mostly_inside(o, room)]
+    best = (size, room)
+    for wider, _mask in scanlate_room.on_blank_paper(gray, room, np.ones((room["h"], room["w"]), bool), apart):
+        got = _caption_size(pil_img, wider, text, style, font_path)
+        if got >= scanlate_tuning.CAPTION_ROOM_MIN_GAIN * best[0] and got > best[0]:
+            best = (got, wider)
+    return best[1]
+
+
+def _mostly_inside(box: dict, room: dict) -> bool:
+    """Whether most of `box` lies in `room`: the caption's own box, which must not stop its room from growing."""
+    w = min(box["x"] + box["w"], room["x"] + room["w"]) - max(box["x"], room["x"])
+    h = min(box["y"] + box["h"], room["y"] + room["h"]) - max(box["y"], room["y"])
+    return w > 0 and h > 0 and w * h >= 0.5 * box["w"] * box["h"]
 
 
 def _placing(placed: list | None, b: dict) -> dict | None:
@@ -900,11 +956,17 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
                     and sum(_text_fill(pil_img, b, ink)[:3]) / 3 > 127:
                 _draw_with_rim_glow(pil_img, b, m, size, draw_here, ink, rim)
             else:
-                draw_here(pil_img, b, m, size, ink)
+                # Light English on a sign whose original had a dark edge keeps one, or it vanishes on pale art.
+                draw_here(pil_img, b, m, size, ink, outlined=_keeps_dark_edge(b, _text_fill(pil_img, b, ink)))
         if fade:
             faded = pil_img.crop(region)
             _fade_lettering(before, faded, *fade)
             pil_img.paste(faded, region[:2])
+
+
+def _keeps_dark_edge(b: dict, fill) -> bool:
+    """Whether light English on `b` is outlined because the original lettering was (`dark_edge`, set at the read)."""
+    return bool(b.get("dark_edge")) and b.get("outline") != "off" and sum(fill[:3]) / 3 > 127
 
 
 def _starts_on_steps(boxes: list, page_width: int) -> tuple:
@@ -1023,6 +1085,8 @@ def _letter_turned_or_effected(pil_img, gray, b, m, size, ink, angle, line, repo
     outlined = (effects or not line or b.get("tilt") is not None) and b.get("outline") != "off" and not box_style.stroke
     if outlined and style.halo and _floats(b, m, pil_img) \
             and scanlate_halo.over_art(pil_img, _lettering_box(gray, b) if b.get("kind") == "sfx" else b):
+        box_style = box_style.outlined()
+    if _keeps_dark_edge(b, fill) and not box_style.stroke:
         box_style = box_style.outlined()
     turned = bool(angle or line)
 
@@ -1405,9 +1469,12 @@ def erase_lettering(image_path: str, b: dict, page, gray, grow: float = 1.0, tex
              or (kana := kana_effect_letters(b)) and scanlate_text_mask.found_an_effect(text_mask, b, kana)) and \
             scanlate_text_mask.erase_region(page, b, text_mask):
         return
-    # A sign whose lettering has a coloured glow goes through the mask erase too: the whole-box fill below
-    # leaves the glow's ghost behind the English.
-    if text_mask is not None and b.get("kind") == "sign" and scanlate_halo.sample_glow(page, b) is not None and \
+    # A sign whose lettering has a coloured glow or a dark edge goes through the mask erase too: the whole-box
+    # fill below leaves that edge's ghost behind the English. Not where the picture cuts the sign off: the mask
+    # misses the cut line of letters there, which only the whole-box fill takes.
+    cut_off = b["y"] + b["h"] >= page.shape[0] - 2 or b["x"] + b["w"] >= page.shape[1] - 2
+    if text_mask is not None and b.get("kind") == "sign" and (
+            (b.get("dark_edge") and not cut_off) or scanlate_halo.sample_glow(page, b) is not None) and \
             scanlate_text_mask.erase_region(page, b, text_mask):
         return
     shape_fitted = gray is not None and (b.get("kind") or "bubble") in SHAPE_FITTED_KINDS

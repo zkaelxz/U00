@@ -1149,6 +1149,21 @@ PAGES_AT_ONCE = 2
 # GPU, one page at a time) becomes the limit. engine_backends.llm_tasks lets a hosted engine take
 # this many calls at once; a local Ollama model takes 4 and the rest wait their turn.
 QUICK_READ_PAGES_AT_ONCE = 6
+# Chinese reads start a second torch+CUDA process for the text reader, and six pages at once took the
+# server's main process 2.7 GB above its steady size in the first batch (a 55-page chapter stopped at
+# 2.46 GB free); two at once kept the lowest free RAM at 5.4 GB and took no longer in the same chapter. Korean never
+# went under 6.7 GB free and Japanese has no measurement, so both keep the wider pool.
+QUICK_READ_ZH_PAGES_AT_ONCE = 2
+
+
+def _pages_at_once(job: dict) -> int:
+    """How many pages one request works on together. A language nobody named is read as Chinese until
+    a page proves otherwise (page_server._page_source_language), so it gets the Chinese pool too."""
+    if job["store"]:
+        return PAGES_AT_ONCE
+    drama = db.get_drama(int(job["drama_id"])) if job["drama_id"] else None
+    language = page_server._page_source_language(drama, job["source_language"], job["source_url"])
+    return QUICK_READ_ZH_PAGES_AT_ONCE if language == "zh" else QUICK_READ_PAGES_AT_ONCE
 
 
 def _read_pair_of(upper: dict, lower: dict, job: dict, turns: tuple, first_done) -> list:
@@ -1231,8 +1246,7 @@ def _translate_all(decoded: list, job: dict, on_page=None) -> list:
     # new thread would otherwise start with an empty one and bill the owner.
     workers = [threading.Thread(target=contextvars.copy_context().run, args=(worker,), daemon=True,
                                 name="bridge-page")
-               for _ in range(min(PAGES_AT_ONCE if job["store"] else QUICK_READ_PAGES_AT_ONCE,
-                                  len(decoded)))]
+               for _ in range(min(_pages_at_once(job), len(decoded)))]
     for thread in workers:
         thread.start()
     for thread in workers:
