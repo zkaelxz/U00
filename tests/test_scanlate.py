@@ -1437,6 +1437,11 @@ class TestEnglishIsLetteredInAFewSizes:
         assert steps[1] == 21
         assert scanlate_render.start_steps(steps, [34, 35, 34, 22, 18]) == [21, 21, 21, 21, 17]
 
+    def test_a_caption_on_the_art_larger_than_the_big_step_keeps_it_among_balloons_of_the_same_size(self):
+        boxes = [{"kind": k, "font_size": 41 if k == "sign" else 34} for k in ("sign", "bubble", "bubble", "bubble")]
+        starts, steps, _ = scanlate_render._starts_on_steps(boxes, 690)
+        assert starts == [steps[0], steps[1], steps[1], steps[1]]
+
     def test_a_text_that_does_not_fit_drops_a_whole_step_never_in_between(self):
         steps = scanlate_render.size_steps(760)
         far = [{"x": 0, "y": 0, "w": 100, "h": 100}, {"x": 600, "y": 600, "w": 100, "h": 100}]
