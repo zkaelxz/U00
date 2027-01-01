@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from api.schemas.common import ConfirmRequest, PlaceTime
 
 __all__ = [
+    "ExternalVideo",
     "ReaderPageResponse",
     "NovelAttachTextRequest",
     "NovelAttachResult",
