@@ -1,0 +1,278 @@
+"""Quick read: joins a balloon cut between two pictures by reading a window across their seam and pasting it into both redraws."""
+
+import base64
+import io
+import re
+import threading
+import time
+
+from applog import get_logger
+from comic import page_capture_checks
+
+# Rows of each picture in the window: enough for a tall balloon, small enough to cost a fraction of a picture.
+WINDOW_ROWS = 600
+# A picture with text on its cut edge is held back this long for its neighbour; then it goes out as read.
+HOLD_SECONDS = 45.0
+# A finished picture's entry stays only to tell a late neighbour there is nothing to join; its bytes go when it is sent.
+REMEMBER_SECONDS = 600.0
+PASTE_MARGIN_PX = 6
+MIN_SHARED_WIDTH = 0.3
+WIDTH_TOLERANCE_PX = 3
+_KEY = re.compile(r"p(\d+)$")
+
+_lock = threading.Lock()
+_cond = threading.Condition(_lock)
+# (run id, first position) -> entry, for pictures held or finished; a run's entries go when it is forgotten.
+_entries: dict = {}
+_ready: list = []
+
+
+def positions(image: dict):
+    """(first, last) chapter positions of a picture from its keys ("p4", and the keys of joined slices), or None
+    when the keys do not name positions (the browser extension's address hashes)."""
+    found = [_KEY.match(k) for k in [image.get("key"), *(image.get("merged_keys") or [])]]
+    if not found or not all(found):
+        return None
+    numbers = [int(m.group(1)) for m in found]
+    return min(numbers), max(numbers)
+
+
+def _text_on_edge(result: dict, top: bool) -> list:
+    height = result.get("height") or 0
+    reach = page_capture_checks.CUT_EDGE_REACH_PX
+    return [r for r in result.get("regions") or []
+            if (r.get("source_text") or "").strip() and not r.get("skip")
+            and (r["y"] <= reach if top else r["y"] + r["h"] >= height - reach)]
+
+
+def _shared(a: dict, b: dict) -> bool:
+    overlap = min(a["x"] + a["w"], b["x"] + b["w"]) - max(a["x"], b["x"])
+    return overlap >= MIN_SHARED_WIDTH * min(a["w"], b["w"])
+
+
+def _decode(result: dict):
+    from PIL import Image
+    url = result.get("typeset_image") or ""
+    if not url.startswith("data:image/"):
+        return None
+    return Image.open(io.BytesIO(base64.b64decode(url.split(",", 1)[1]))).convert("RGB")
+
+
+def _window(upper: bytes, lower: bytes, rows: int):
+    """PNG bytes of the last `rows` rows of `upper` above the first `rows` of `lower`."""
+    from PIL import Image
+    with Image.open(io.BytesIO(upper)) as a, Image.open(io.BytesIO(lower)) as b:
+        a, b = a.convert("RGB"), b.convert("RGB")
+        if b.width != a.width:
+            b = b.resize((a.width, max(1, round(b.height * a.width / b.width))))
+        canvas = Image.new("RGB", (a.width, 2 * rows), (255, 255, 255))
+        canvas.paste(a.crop((0, a.height - rows, a.width, a.height)), (0, 0))
+        canvas.paste(b.crop((0, 0, b.width, rows)), (0, rows))
+        out = io.BytesIO()
+        canvas.save(out, "PNG", compress_level=1)
+        return out.getvalue()
+
+
+def _patch(window, scale_from: float, box: tuple, target, scale_to: float, at: tuple) -> None:
+    """Copies `box` (window pixels) of `window` into `target` at `at` (its own pixels), between their scales."""
+    from PIL import Image
+    x0, y0, x1, y1 = box
+    if y1 <= y0:
+        return
+    piece = window.crop((round(x0 * scale_from), round(y0 * scale_from), round(x1 * scale_from), round(y1 * scale_from)))
+    size = (max(1, round((x1 - x0) * scale_to)), max(1, round((y1 - y0) * scale_to)))
+    if piece.size != size:
+        piece = piece.resize(size, Image.Resampling.LANCZOS)
+    target.paste(piece, (round(at[0] * scale_to), round(at[1] * scale_to)))
+
+
+def _encode(picture) -> str:
+    out = io.BytesIO()
+    picture.save(out, format="JPEG", quality=page_capture_checks.PREVIEW_JPEG_QUALITY)
+    return "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode("ascii")
+
+
+def merge(upper: dict, lower: dict, read_window) -> bool:
+    """Reads the window across the seam of `upper` and `lower` ({"content": bytes, "result": page answer}) with
+    `read_window(png bytes)` and, for each balloon lying across the seam there, puts the window's lettering in
+    both pictures' redraws inside that balloon's box. Their regions change to match. False, nothing changed,
+    when no balloon of the window lies across a cut text region of both."""
+    up, low = upper["result"], lower["result"]
+    width, u_height, l_height = up.get("width") or 0, up.get("height") or 0, low.get("height") or 0
+    if not width or abs((low.get("width") or 0) - width) > WIDTH_TOLERANCE_PX:
+        return False
+    rows = min(WINDOW_ROWS, u_height, l_height)
+    cut_up, cut_low = _text_on_edge(up, top=False), _text_on_edge(low, top=True)
+    if rows < 40 or not cut_up or not cut_low:
+        return False
+    answer = read_window(_window(upper["content"], lower["content"], rows))
+    picture, top_pic, low_pic = (_decode(answer or {}), _decode(up), _decode(low))
+    if picture is None or top_pic is None or low_pic is None:
+        return False
+    crossing = [r for r in answer["regions"] if r["y"] < rows < r["y"] + r["h"] and (r.get("translated_text") or "").strip()
+                and any(_shared(r, c) for c in cut_up) and any(_shared(r, c) for c in cut_low)]
+    if not crossing:
+        return False
+    s_window = picture.width / answer["width"]
+    up_regions, low_regions = list(up["regions"]), list(low["regions"])
+    s_up, s_low = top_pic.width / width, low_pic.width / width
+    for r in crossing:
+        x0, x1 = max(0, r["x"] - PASTE_MARGIN_PX), min(width, r["x"] + r["w"] + PASTE_MARGIN_PX)
+        y0, y1 = max(0, r["y"] - PASTE_MARGIN_PX), min(2 * rows, r["y"] + r["h"] + PASTE_MARGIN_PX)
+        _patch(picture, s_window, (x0, y0, x1, min(y1, rows)), top_pic, s_up, (x0, u_height - rows + y0))
+        _patch(picture, s_window, (x0, max(y0, rows), x1, y1), low_pic, s_low, (x0, max(y0, rows) - rows))
+        up_regions = _replace_regions(up_regions, cut_up, r, u_height - rows, 0, u_height)
+        low_regions = _replace_regions(low_regions, cut_low, r, -rows, 0, l_height)
+    # Assigned only once everything is drawn: a failure half way leaves both pictures exactly as read.
+    up["typeset_image"], low["typeset_image"] = _encode(top_pic), _encode(low_pic)
+    up["regions"], low["regions"] = up_regions, low_regions
+    return True
+
+
+def _replace_regions(regions: list, cut: list, joined: dict, shift: int, top: int, bottom: int) -> list:
+    """`regions` with the cut halves of `joined` given way to `joined` clipped to the picture."""
+    first, last = max(joined["y"] + shift, top), min(joined["y"] + joined["h"] + shift, bottom)
+    if last <= first:
+        return regions
+    mine = [c for c in cut if _shared(joined, c)]
+    kept = [r for r in regions if not any(r is c for c in mine)]
+    kept.append({**joined, "y": first, "h": last - first, "seam_joined": True})
+    return kept
+
+
+_merge_lock = threading.Lock()
+
+
+class _Held:
+    def __init__(self, run_id, image, result, emit, token):
+        self.run_id, self.image, self.result, self.emit, self.token = run_id, image, result, emit, token
+        self.born = time.monotonic()
+        first, last = positions(image)
+        self.first, self.last = first, last
+        self.top = bool(_text_on_edge(result, top=True))
+        self.bottom = bool(_text_on_edge(result, top=False))
+        self.waiting = {side for side, open_ in (("top", self.top), ("bottom", self.bottom)) if open_}
+        self.done = False
+        self.emitted = False
+        self.merging = False
+        self.timer = None
+
+
+def submit(run_id: str, image: dict, result: dict, emit, token, read_window) -> None:
+    """Sends `result` on through `emit(result)`: at once when neither of its edges has text on it, else once the
+    picture on that edge has been read and the two have been joined, or after HOLD_SECONDS. `token` names the
+    request, for `wait`; `read_window(png bytes)` reads a window across a seam like a picture."""
+    if not run_id or positions(image) is None:
+        emit(result)
+        return
+    held = _Held(run_id, image, result, emit, token)
+    pairs = []
+    with _cond:
+        _drop_old()
+        _entries[(run_id, held.first)] = held
+        below, above = _entry_at(run_id, held.last + 1, "first"), _entry_at(run_id, held.first - 1, "last")
+        if below is not None:
+            if held.bottom and below.top and "top" in below.waiting:
+                pairs.append((held, below))
+            else:
+                held.waiting.discard("bottom")
+                if held.bottom or below.top:
+                    get_logger().info("seam p%s|p%s: nothing to join, a side has no text on the cut", held.last, below.first)
+                if below.top:
+                    below.waiting.discard("top")    # this picture has nothing on the seam to join
+        if above is not None:
+            if held.top and above.bottom and "bottom" in above.waiting:
+                pairs.append((above, held))
+            else:
+                held.waiting.discard("top")
+                if above.bottom:
+                    above.waiting.discard("bottom")
+        for upper, lower in pairs:
+            upper.merging = lower.merging = True
+        for other in (below, above):
+            if other is not None:
+                _release_free(other)
+        _release_free(held)
+        if not held.done:
+            held.timer = threading.Timer(HOLD_SECONDS, _expire, args=(held,))
+            held.timer.daemon = True
+            held.timer.start()
+    _flush()
+    for upper, lower in pairs:
+        try:
+            # One at a time: a picture between two seams is in two pairs, and the second join must see the first.
+            with _merge_lock:
+                joined = merge({"content": upper.image["content"], "result": upper.result},
+                               {"content": lower.image["content"], "result": lower.result}, read_window)
+            get_logger().info("seam p%s|p%s: %s after %.1f s", upper.last, lower.first,
+                      "joined" if joined else "window read, nothing to join", time.monotonic() - upper.born)
+        except Exception:
+            get_logger().warning("seam p%s|p%s: window failed, both left as read", upper.last, lower.first)
+        with _cond:
+            upper.waiting.discard("bottom")
+            lower.waiting.discard("top")
+            _release_free(upper)
+            _release_free(lower)
+        _flush()
+
+
+def _drop_old() -> None:
+    cutoff = time.monotonic() - REMEMBER_SECONDS
+    for key in [k for k, e in _entries.items() if e.born < cutoff and e.emitted]:
+        del _entries[key]
+
+
+def _entry_at(run_id, position, end):
+    """The entry of `run_id` whose first (or last) position is `position`."""
+    for (rid, _first), entry in _entries.items():
+        if rid == run_id and (entry.first if end == "first" else entry.last) == position:
+            return entry
+    return None
+
+
+def _release_free(held) -> None:
+    """Queues `held` to go out once no seam of it is left waiting. Called with the lock held; `_flush` sends."""
+    if held.done or held.waiting:
+        return
+    held.done = True
+    _ready.append(held)
+
+
+def _flush() -> None:
+    """Sends what `_release_free` queued, outside the lock: a stalled phone connection must not hold it."""
+    while True:
+        with _cond:
+            if not _ready:
+                return
+            held = _ready.pop()
+        try:
+            held.emit(held.result)
+        finally:
+            if held.timer is not None:
+                held.timer.cancel()
+            with _cond:
+                held.emitted = True
+                held.image = held.result = None
+                _cond.notify_all()
+
+
+def _expire(held) -> None:
+    with _cond:
+        if held.merging:
+            return      # the joining sends it
+        get_logger().info("seam at p%s-p%s: timed out after %.1f s, sent as read", held.first, held.last, time.monotonic() - held.born)
+        held.waiting.clear()
+        _release_free(held)
+    _flush()
+
+
+def wait(token, timeout: float = HOLD_SECONDS + 5) -> None:
+    """Returns once every picture `submit` took for this request has gone out, or after `timeout`."""
+    with _cond:
+        _cond.wait_for(lambda: all(e.emitted for e in _entries.values() if e.token is token), timeout)
+
+
+def forget(run_id: str) -> None:
+    with _cond:
+        for key in [k for k in _entries if k[0] == run_id]:
+            del _entries[key]

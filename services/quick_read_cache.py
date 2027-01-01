@@ -73,6 +73,7 @@ READ_VERSION = "12"
 # "25" (DRAW_VERSION only): a text whose start is already at the normal size step is not put on the small step by a page of big balloons.
 # "26" (DRAW_VERSION only): a pale glow of one hue round light lettering on art that is not flat is erased, hair beside it kept.
 # "27" (DRAW_VERSION only): a caption or sign on the art larger than the big size step starts at it, not at the balloons' step.
+# "28" (DRAW_VERSION only): a balloon cut between two pictures of a request is read once across the seam and lettered whole in both.
 # "29" (DRAW_VERSION only): a column of letters on the art whose English has chopped words gets more room at any size.
 DRAW_VERSION = "29"
 # Path prefixes of that code; tools/check_change.py reads this tuple (by AST) to hint at a bump.
