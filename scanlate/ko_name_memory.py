@@ -19,8 +19,9 @@ class KoreanNameMemory:
     a box is not known yet and keeps Hayai's read; one repeated sighting is enough because a misread that
     lands on the same three syllables twice is unlikely."""
 
-    def __init__(self):
-        self._reads: list[str] = []
+    def __init__(self, known_names=()):
+        # The title's glossary names count as already seen, so a name's first mention can be put right too.
+        self._reads: list[str] = [n for n in map(_syllables, known_names) if n]
         self._lock = threading.Lock()
 
     def correct(self, hayai: str, rapid: str) -> str:

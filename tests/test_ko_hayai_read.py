@@ -187,3 +187,8 @@ class TestNameMemory:
         box = {}
         scanlate._korean_balloon_read("p.png", box, {}, memory)
         assert scanlate._korean_balloon_read("p.png", box, {}, memory) == "서을이를 또 봤다"
+
+    def test_glossary_name_fixes_a_first_mention(self):
+        from scanlate.ko_name_memory import KoreanNameMemory
+        memory = KoreanNameMemory(["서을이"])
+        assert memory.correct("서음이도 안녕.", "서을이도 안녕.") == "서을이도 안녕."

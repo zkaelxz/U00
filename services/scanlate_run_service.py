@@ -1494,7 +1494,7 @@ def _run_job_pages(jid: str, drama_id: int, mode: str, page_ids: list, engine_na
                      "tesseract_cmd": settings_service.get("tesseract_cmd") or None,
                      "art_captions": art_captions}
     if lang == "ko":
-        detect_kwargs["name_memory"] = KoreanNameMemory()
+        detect_kwargs["name_memory"] = KoreanNameMemory(t["term_original"] for t in (guide[0] or []) if t.get("term_original"))
     counts = {"translated": 0, "done": 0, "untranslated": 0, "skipped": 0, "stale": 0, "kept": 0, "failed": 0}
     left_out = []
     total = len(page_ids)
