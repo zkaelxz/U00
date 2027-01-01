@@ -658,8 +658,14 @@ class TestAutoOcrBackend:
         monkeypatch.setattr(__import__("image_ocr.ocr", fromlist=["ocr"]), "backend_problem", lambda *a, **k: None)
         assert scanlate.auto_ocr_backend("zh") == "rapidocr"
 
-    def test_korean_defaults_to_rapidocr(self, monkeypatch):
+    def test_korean_defaults_to_rapidocr_with_hayai_beside_it(self, monkeypatch):
         monkeypatch.setattr(__import__("image_ocr.ocr", fromlist=["ocr"]), "backend_problem", lambda *a, **k: None)
+        assert scanlate.auto_ocr_backend("ko") == "rapidocr+hayai"
+
+    def test_korean_falls_back_to_rapidocr_alone_when_hayai_cannot_read(self, monkeypatch):
+        from image_ocr import ocr
+        monkeypatch.setattr(ocr, "backend_problem",
+                            lambda backend, *a, **k: object() if backend == "hayai_ocr" else None)
         assert scanlate.auto_ocr_backend("ko") == "rapidocr"
 
     def test_unknown_language_falls_back_to_tesseract(self):
