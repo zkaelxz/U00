@@ -107,6 +107,11 @@ from services.sources_url_service import check_public_url
 # parallelism because every download is its own yt-dlp child process.
 MAX_PARALLEL_DOWNLOADS = 3
 START_SPACING_SECONDS = 20.0
+# YouTube flags an account that downloads many videos in a short time, and the saved login
+# is used for these downloads, so YouTube links go one at a time with a pause after each
+# one ends. Other sites keep the limits above and are never held up by a waiting YouTube link.
+YOUTUBE_PAUSE_SECONDS = 120.0
+_YOUTUBE_HOSTS = ("youtube.com", "youtu.be", "youtube-nocookie.com")
 # Running plus waiting, so a pile of links can't pile up threads without limit.
 MAX_QUEUED_DOWNLOADS = 20
 
@@ -171,6 +176,8 @@ _slots = threading.Condition()
 _waiting = []        # job ids in line, oldest first; guarded by _slots
 _running = set()     # job ids holding a slot; guarded by _slots
 _last_start = float("-inf")
+_youtube_jobs = set()   # job ids (waiting or running) for a YouTube link; guarded by _slots
+_youtube_last_end = float("-inf")
 _clock = time.monotonic
 DIRECT_MEDIA_EXTENSIONS = (media_upload_service.AUDIO_EXTENSIONS
                            + media_upload_service.VIDEO_EXTENSIONS)
@@ -915,16 +922,27 @@ def _ordinal(n: int) -> str:
     return f"{n}{ {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th') }"
 
 
-def _enqueue(job_id: str) -> None:
+def _is_youtube(url: str) -> bool:
+    host = (urlsplit(url).hostname or "").lower()
+    return any(host == h or host.endswith("." + h) for h in _YOUTUBE_HOSTS)
+
+
+def _enqueue(job_id: str, youtube: bool = False) -> None:
     with _slots:
         _waiting.append(job_id)
+        if youtube:
+            _youtube_jobs.add(job_id)
 
 
 def _leave_queue(job_id: str) -> None:
+    global _youtube_last_end
     with _slots:
         if job_id in _waiting:
             _waiting.remove(job_id)
+        if job_id in _running and job_id in _youtube_jobs:
+            _youtube_last_end = _clock()
         _running.discard(job_id)
+        _youtube_jobs.discard(job_id)
         _slots.notify_all()
 
 
@@ -934,11 +952,13 @@ def _queued_total() -> int:
 
 
 def _wait_for_slot(job_id: str, recheck) -> None:
-    """Blocks until this job is first in line, a slot is free and the spacing
-    since the last start has passed; then takes the slot. First in, first out:
-    a later request never overtakes an earlier one. `recheck` runs once the
-    slot is taken, outside the lock (it resolves DNS); if it raises, the job
-    fails and its `finally` gives the slot back. Cancel is polled, so a
+    """Blocks until this job is first in line among its own kind, a slot is free and the
+    spacing has passed; then takes the slot. First in, first out within a kind: a later
+    request never overtakes an earlier one of the same kind, but a waiting YouTube link
+    does not hold other sites back. YouTube links run one at a time, YOUTUBE_PAUSE_SECONDS
+    after the last one ended; other sites MAX_PARALLEL_DOWNLOADS at once, START_SPACING_SECONDS
+    apart. `recheck` runs once the slot is taken, outside the lock (it resolves DNS); if it
+    raises, the job fails and its `finally` gives the slot back. Cancel is polled, so a
     waiting job stops within half a second."""
     global _last_start
     shown = None
@@ -947,21 +967,30 @@ def _wait_for_slot(job_id: str, recheck) -> None:
             if background_jobs.is_cancel_requested(job_id):
                 raise background_jobs.JobCancelled(job_id)
             with _slots:
-                position = _waiting.index(job_id) + 1
-                spacing_left = START_SPACING_SECONDS - (_clock() - _last_start)
-                free = len(_running) < MAX_PARALLEL_DOWNLOADS
-                if position == 1 and free and spacing_left <= 0:
+                youtube = job_id in _youtube_jobs
+                line = [j for j in _waiting if (j in _youtube_jobs) == youtube]
+                position = line.index(job_id) + 1
+                if youtube:
+                    free = not (_running & _youtube_jobs)
+                    wait_left = YOUTUBE_PAUSE_SECONDS - (_clock() - _youtube_last_end)
+                else:
+                    free = len(_running - _youtube_jobs) < MAX_PARALLEL_DOWNLOADS
+                    wait_left = START_SPACING_SECONDS - (_clock() - _last_start)
+                if position == 1 and free and wait_left <= 0:
                     _waiting.remove(job_id)
                     _running.add(job_id)
-                    _last_start = _clock()
+                    if not youtube:
+                        _last_start = _clock()
                     _slots.notify_all()
                     break
             text = f"Queued: {_ordinal(position)} in line"
+            if youtube:
+                text = f"Waiting for its turn: YouTube videos download one at a time, with a pause between them ({_ordinal(position)} in line)"
             if text != shown:
                 shown = text
                 background_jobs.update_progress(job_id, 0.0, text)
             with _slots:
-                _slots.wait(min(0.5, max(spacing_left, 0.05)) if position == 1 and free else 0.5)
+                _slots.wait(min(0.5, max(wait_left, 0.05)) if position == 1 and free else 0.5)
     except BaseException:
         _leave_queue(job_id)
         raise
@@ -1238,7 +1267,7 @@ def start_url_download(drama_id, url, audio_only, confirm_replace_audio=False, a
                 raise ConflictError(_QUEUE_FULL)
             job_id = job_id_for(drama_id)
             background_jobs.clear_finished_job(job_id)
-            _enqueue(job_id)
+            _enqueue(job_id, youtube=_is_youtube(url))
             try:
                 started = job_launch.start_job(
                     job_id, _download_job, job_id, drama_id, url, audio_only,
