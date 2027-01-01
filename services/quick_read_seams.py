@@ -2,11 +2,11 @@
 
 import base64
 import io
-import logging
 import re
 import threading
 import time
 
+from applog import get_logger
 from comic import page_capture_checks
 
 # Rows of each picture in the window: enough for a tall balloon, small enough to cost a fraction of a picture.
@@ -18,7 +18,6 @@ REMEMBER_SECONDS = 600.0
 PASTE_MARGIN_PX = 6
 MIN_SHARED_WIDTH = 0.3
 WIDTH_TOLERANCE_PX = 3
-_log = logging.getLogger(__name__)
 _KEY = re.compile(r"p(\d+)$")
 
 _lock = threading.Lock()
@@ -178,7 +177,7 @@ def submit(run_id: str, image: dict, result: dict, emit, token, read_window) -> 
             else:
                 held.waiting.discard("bottom")
                 if held.bottom or below.top:
-                    _log.info("seam p%s|p%s: nothing to join, a side has no text on the cut", held.last, below.first)
+                    get_logger().info("seam p%s|p%s: nothing to join, a side has no text on the cut", held.last, below.first)
                 if below.top:
                     below.waiting.discard("top")    # this picture has nothing on the seam to join
         if above is not None:
@@ -205,10 +204,10 @@ def submit(run_id: str, image: dict, result: dict, emit, token, read_window) -> 
             with _merge_lock:
                 joined = merge({"content": upper.image["content"], "result": upper.result},
                                {"content": lower.image["content"], "result": lower.result}, read_window)
-            _log.info("seam p%s|p%s: %s after %.1f s", upper.last, lower.first,
+            get_logger().info("seam p%s|p%s: %s after %.1f s", upper.last, lower.first,
                       "joined" if joined else "window read, nothing to join", time.monotonic() - upper.born)
         except Exception:
-            _log.warning("seam p%s|p%s: window failed, both left as read", upper.last, lower.first)
+            get_logger().warning("seam p%s|p%s: window failed, both left as read", upper.last, lower.first)
         with _cond:
             upper.waiting.discard("bottom")
             lower.waiting.discard("top")
@@ -261,7 +260,7 @@ def _expire(held) -> None:
     with _cond:
         if held.merging:
             return      # the joining sends it
-        _log.info("seam at p%s-p%s: timed out after %.1f s, sent as read", held.first, held.last, time.monotonic() - held.born)
+        get_logger().info("seam at p%s-p%s: timed out after %.1f s, sent as read", held.first, held.last, time.monotonic() - held.born)
         held.waiting.clear()
         _release_free(held)
     _flush()
