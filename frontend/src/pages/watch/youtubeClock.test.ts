@@ -43,6 +43,19 @@ describe('YouTubeClock', () => {
     expect(clock.currentTime).toBe(42)
   })
 
+  it('ignores a report from before a seek that arrives just after it, then follows the player again', () => {
+    let t = 0
+    const clock = new YouTubeClock(() => undefined, () => t)
+    clock.take(info({ currentTime: 10, playerState: 1 }))
+    clock.currentTime = 200
+    t = 300
+    clock.take(info({ currentTime: 10.5 }))
+    expect(clock.currentTime).toBeCloseTo(200.3)
+    t = 2000
+    clock.take(info({ currentTime: 203 }))
+    expect(clock.currentTime).toBeCloseTo(203)
+  })
+
   it('tells a seek to the page once the seek is set', async () => {
     const clock = new YouTubeClock(() => undefined, () => 0)
     const seeked = vi.fn()

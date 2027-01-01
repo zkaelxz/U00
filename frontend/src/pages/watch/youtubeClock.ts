@@ -6,6 +6,9 @@ import { parseYouTubeInfo, ytCommand, type PlayerInfo } from '../live/embedLogic
 const PLAYING = 1
 const BUFFERING = 3
 const ENDED = 0
+/** How long after a seek a report far from the target is taken as left over from before it. */
+const SEEK_SETTLE_MS = 1500
+const SEEK_NEAR_S = 3
 
 /** The error code from a player message, or null for anything else (codes: 2, 5, 100, 101, 150, 153). */
 export function parseYouTubeError(data: unknown): number | null {
@@ -34,6 +37,8 @@ export class YouTubeClock extends EventTarget {
   private at: number
   private state = -1
   private speed = 1
+  // A report already on its way when a seek is sent still carries the old time; it must not pull the page back.
+  private seekUntil = -Infinity
 
   private readonly send: (message: string) => void
   private readonly now: () => number
@@ -58,6 +63,7 @@ export class YouTubeClock extends EventTarget {
     this.base = Math.max(0, seconds)
     this.at = this.now()
     this.ended = false
+    this.seekUntil = this.at + SEEK_SETTLE_MS
     this.send(ytCommand('seekTo', [this.base, true]))
     queueMicrotask(() => this.dispatchEvent(new Event('seeked')))
   }
@@ -96,7 +102,8 @@ export class YouTubeClock extends EventTarget {
         this.dispatchEvent(new Event('loadedmetadata'))
       }
     }
-    if (info.currentTime !== undefined) {
+    const stale = info.currentTime !== undefined && this.now() < this.seekUntil && Math.abs(info.currentTime - this.base) > SEEK_NEAR_S
+    if (info.currentTime !== undefined && !stale) {
       this.base = info.currentTime
       this.at = this.now()
     }
