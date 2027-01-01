@@ -1224,11 +1224,13 @@ def _translate_all(decoded: list, job: dict, on_page=None) -> list:
                 if outcome[0] == "fatal":
                     halted.set()
                 elif outcome[0] == "page" and on_page is not None:
+                    report = on_page
+
                     def emit(page):
                         with report_lock, contextlib.suppress(Exception):
                             # A listener that has gone (the extension closed the connection) must not stop
                             # the run: the app keeps working on a dropped batch, as it always has.
-                            on_page(page)
+                            report(page)
                     if job["store"] or job.get("redo"):
                         emit(outcome[1])
                     else:

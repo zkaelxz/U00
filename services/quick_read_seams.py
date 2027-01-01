@@ -36,11 +36,13 @@ _ready: list = []
 def positions(image: dict):
     """(first, last) chapter positions of a picture from its keys ("p4", and the keys of joined slices), or None
     when the keys do not name positions (the browser extension's address hashes)."""
-    found = [_KEY.match(k) for k in [image.get("key"), *(image.get("merged_keys") or [])]]
-    if not found or not all(found):
-        return None
-    numbers = [int(m.group(1)) for m in found]
-    return min(numbers), max(numbers)
+    numbers = []
+    for key in [image.get("key"), *(image.get("merged_keys") or [])]:
+        match = _KEY.match(key) if isinstance(key, str) else None
+        if match is None:
+            return None
+        numbers.append(int(match.group(1)))
+    return (min(numbers), max(numbers)) if numbers else None
 
 
 def _text_on_edge(result: dict, top: bool) -> list:
@@ -201,8 +203,10 @@ class _Held:
     def __init__(self, run_id, image, result, emit, token):
         self.run_id, self.image, self.result, self.emit, self.token = run_id, image, result, emit, token
         self.born = time.monotonic()
-        first, last = positions(image)
-        self.first, self.last = first, last
+        span = positions(image)
+        if span is None:
+            raise ValueError("a held picture needs chapter positions")
+        self.first, self.last = span
         self.top = bool(_text_on_edge(result, top=True))
         self.bottom = bool(_text_on_edge(result, top=False))
         self.waiting = {side for side, open_ in (("top", self.top), ("bottom", self.bottom)) if open_}
