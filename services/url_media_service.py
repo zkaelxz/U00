@@ -468,6 +468,59 @@ def is_signed_in_account(principal) -> bool:
 
 
 _BOT_CHECK_RE = re.compile(r"confirm you.re not a bot", re.I)
+# After YouTube answers a login-free try with its bot check, every such try from this connection
+# is bound to fail and only prolongs the block, so later YouTube links skip it for this long.
+BOT_MEMORY_SECONDS = 24 * 60 * 60
+_BOT_BLOCKED = ("YouTube is asking this connection to sign in, so it is not giving videos to it "
+                "right now. Try again later.")
+_bot_blocked_until = float("-inf")
+
+
+def _bot_block_active(url: str) -> bool:
+    return _is_youtube(url) and _clock() < _bot_blocked_until
+
+
+def _note_bot_check(url: str, result: dict) -> None:
+    """Remembers a bot check on a login-free YouTube try, and forgets it after a login-free success."""
+    global _bot_blocked_until
+    if not _is_youtube(url):
+        return
+    if "path" in result:
+        _bot_blocked_until = float("-inf")
+    elif _BOT_CHECK_RE.search(str(result.get("error") or "")):
+        _bot_blocked_until = _clock() + BOT_MEMORY_SECONDS
+
+
+def _apply_remembered_bot_check(job_id: str, url: str, options: dict, spec: dict) -> dict:
+    """While a bot check is remembered for a YouTube link, puts the saved login into `spec` for the
+    first try, where the rules allow it (same login and rules as the retry, without the wasted
+    request), and returns the login given; else raises the clear message. {} when nothing is remembered."""
+    if not _bot_block_active(url):
+        return {}
+    lent_first = _login_first(url, options, settings_service.get_cookie_settings())
+    if lent_first is None:
+        applog.get_logger().info("URL download %s: a bot check is remembered and no login may be used.", job_id)
+        raise RuntimeError(_BOT_BLOCKED)
+    applog.get_logger().info("URL download %s: a bot check is remembered; starting with the saved login.", job_id)
+    spec.update(lent_first)
+    return {k: lent_first[k] for k in ("cookies_browser", "cookies_file")}
+
+
+def _login_first(url: str, options: dict, saved: dict) -> dict | None:
+    """The spec changes that send the saved login on the first try while a bot check is
+    remembered, where the rules allow the login at all, else None: a download at the PC
+    (never a part, which ffmpeg fetches), or one started from a signed-in account away from
+    the PC, for a plain public YouTube video only."""
+    if not (saved.get("cookies_browser") or saved.get("cookies_file")):
+        return None
+    if options.get("part_start") is not None or options.get("part_end") is not None:
+        return None
+    if options.get("use_saved_cookies", True):
+        return dict(saved)
+    video_id = _youtube_video_id(url)
+    if options.get("login_after_bot_check") and video_id:
+        return {**saved, "public_only": True, "url": f"https://www.youtube.com/watch?v={video_id}"}
+    return None
 _VIDEO_ID_RE = re.compile(r"[A-Za-z0-9_-]{11}")
 _YOUTUBE_PAGES = ("youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com")
 
@@ -529,7 +582,7 @@ def _login_run(job_id: str, url: str, tmp: str, spec: dict, options: dict, cooki
     canonical address of the video and only public videos (the child refuses the rest)."""
     result, end, state = last
     saved = settings_service.get_cookie_settings()
-    if not (saved.get("cookies_browser") or saved.get("cookies_file")):
+    if not (saved.get("cookies_browser") or saved.get("cookies_file")) or cookies:
         return None
     if options.get("use_saved_cookies", True):
         if not _owner_login_wanted(spec, result, end, state, job_id, options):
@@ -833,12 +886,12 @@ def _download(job_id: str, url: str, tmp: str, audio_only: bool, options: dict |
     # At the PC it is held back too: it goes to yt-dlp only for the one retry after a refusal it can
     # fix (_login_run), because a login on every download is what gets an account flagged.
     saved = settings_service.get_cookie_settings() if options.get("use_saved_cookies", True) else {}
-    cookies: dict = {}
     _log_cookie_use(job_id, saved, options)
     section = ranged and options.get("part_end") is not None
     wall = _WallClock(extended=bool(options.get("exact_cuts") and section),
                       may_extend=bool(options.get("allow_long")))
-    spec = {"url": url, "audio_only": audio_only, **cookies}
+    spec = {"url": url, "audio_only": audio_only}
+    cookies = _apply_remembered_bot_check(job_id, url, options, spec)
     if options.get("allow_long"):
         spec["max_seconds"] = ytdlp_child.HARD_MAX_DURATION_SECONDS
     for key in ("part_start", "part_end", "exact_cuts", "max_height"):
@@ -870,6 +923,8 @@ def _download(job_id: str, url: str, tmp: str, audio_only: bool, options: dict |
             if _cancel_aware_sleep(job_id, RETRY_BACKOFF_SECONDS):
                 background_jobs.update_progress(job_id, 0.02, "Retrying the download...")
                 result, end, state = _run_child(job_id, tmp, spec, wall, watch)
+        if not cookies:
+            _note_bot_check(url, result)
         lent = _login_run(job_id, url, tmp, spec, options, cookies, (result, end, state), wall, watch)
         if lent:
             cookies, (result, end, state) = lent

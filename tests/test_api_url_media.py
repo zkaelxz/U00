@@ -118,6 +118,7 @@ def env(isolated_db, monkeypatch):
     monkeypatch.setattr(svc, "_waiting", [])
     monkeypatch.setattr(svc, "_running", set())
     monkeypatch.setattr(svc, "YOUTUBE_PAUSE_SECONDS", 0.0)
+    monkeypatch.setattr(svc, "_bot_blocked_until", float("-inf"))
     monkeypatch.setattr(svc, "_youtube_jobs", set())
     monkeypatch.setattr(svc, "_youtube_last_end", float("-inf"))
     ffmpeg = []
@@ -2237,6 +2238,76 @@ def test_a_guest_link_never_gets_the_login(client, env, monkeypatch):
     svc.start_url_download(did, YOUTUBE, True, use_saved_cookies=False, login_after_bot_check=False)
     assert wait_for_job(f"urlmedia_{did}", missing_ok=True)["status"] == "error"
     assert {t["login"] for t in tries} == {False}
+
+
+def test_a_bot_check_is_remembered_so_the_next_youtube_link_starts_with_the_login(client, env, monkeypatch):
+    tries = _bot_check_without_login(monkeypatch)
+    a, b = _drama(), _drama()
+    svc.start_url_download(a, YOUTUBE, True, use_saved_cookies=True)
+    assert wait_for_job(f"urlmedia_{a}", missing_ok=True)["status"] == "done"
+    assert [t["login"] for t in tries] == [False, True]
+    tries.clear()
+    svc.start_url_download(b, "https://www.youtube.com/watch?v=zzzzzzzzzzz", True, use_saved_cookies=True)
+    assert wait_for_job(f"urlmedia_{b}", missing_ok=True)["status"] == "done"
+    assert [t["login"] for t in tries] == [True]      # no request that is bound to fail
+
+
+def test_a_remembered_bot_check_does_not_touch_other_sites(client, env, monkeypatch):
+    monkeypatch.setattr(svc, "_bot_blocked_until", svc._clock() + 1000)
+    monkeypatch.setattr(svc.settings_service, "get_cookie_settings", lambda: SAVED)
+    did = _drama()
+    svc.start_url_download(did, URL, True, use_saved_cookies=True)
+    assert wait_for_job(f"urlmedia_{did}", missing_ok=True)["status"] == "done"
+    assert "cookiefile" not in FakeYDL.last_opts
+
+
+def test_a_guest_link_while_a_bot_check_is_remembered_gets_a_clear_message_and_no_request(client, env, monkeypatch):
+    tries = _bot_check_without_login(monkeypatch)
+    monkeypatch.setattr(svc, "_bot_blocked_until", svc._clock() + 1000)
+    did = _drama()
+    svc.start_url_download(did, YOUTUBE, True, use_saved_cookies=False, login_after_bot_check=False)
+    st = wait_for_job(f"urlmedia_{did}", missing_ok=True)
+    assert st["status"] == "error" and st["error"].endswith(svc._BOT_BLOCKED) and tries == []
+
+
+def test_a_part_while_a_bot_check_is_remembered_gets_the_message_not_a_login(client, env, monkeypatch):
+    tries = _bot_check_without_login(monkeypatch)
+    monkeypatch.setattr(svc, "_bot_blocked_until", svc._clock() + 1000)
+    did = _drama()
+    svc.start_url_download(did, YOUTUBE, True, use_saved_cookies=True, part_start="0:00:01", part_end="0:00:09")
+    st = wait_for_job(f"urlmedia_{did}", missing_ok=True)
+    assert st["status"] == "error" and st["error"].endswith(svc._BOT_BLOCKED) and tries == []
+
+
+def test_a_signed_in_account_away_goes_straight_to_the_public_only_login_while_a_bot_check_is_remembered(
+        client, env, monkeypatch):
+    tries = _bot_check_without_login(monkeypatch)
+    monkeypatch.setattr(svc, "_bot_blocked_until", svc._clock() + 1000)
+    did = _drama()
+    st = _away_download(did, url="https://m.youtube.com/watch?v=abcdefghijk&list=PLx")
+    assert st["status"] == "done" and [t["login"] for t in tries] == [True]
+    assert tries[0]["url"] == "https://www.youtube.com/watch?v=abcdefghijk"
+    assert FakeYDL.last_opts["allowed_extractors"] == ["youtube"]
+
+
+def test_the_memory_ends_after_a_day_and_a_login_free_success_clears_it(client, env, monkeypatch):
+    now = [svc._clock() + 10.0]
+    monkeypatch.setattr(svc, "_clock", lambda: now[0])
+    monkeypatch.setattr(svc.settings_service, "get_cookie_settings", lambda: SAVED)
+    svc._note_bot_check(YOUTUBE, {"error": "Sign in to confirm you're not a bot"})
+    assert svc._bot_block_active(YOUTUBE)
+    now[0] += svc.BOT_MEMORY_SECONDS + 1
+    assert not svc._bot_block_active(YOUTUBE)
+    did = _drama()
+    svc.start_url_download(did, YOUTUBE, True, use_saved_cookies=True)
+    assert wait_for_job(f"urlmedia_{did}", missing_ok=True)["status"] == "done"
+    assert "cookiefile" not in FakeYDL.last_opts and svc._bot_blocked_until == float("-inf")
+
+
+def test_only_a_bot_check_on_youtube_is_remembered():
+    svc._note_bot_check("https://video.example/watch?v=1", {"error": "Sign in to confirm you're not a bot"})
+    svc._note_bot_check(YOUTUBE, {"error": "HTTP Error 429: Too Many Requests"})
+    assert not svc._bot_block_active(YOUTUBE)
 
 
 def test_only_a_real_account_counts_as_signed_in():
