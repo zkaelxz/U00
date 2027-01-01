@@ -17,6 +17,7 @@
     "library",
     "language_pack_data",
     "scanlate/hi_sam",
+    "fusealign",
     "**/node_modules",
     "**/__pycache__",
     "**/.*"

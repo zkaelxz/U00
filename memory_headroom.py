@@ -54,7 +54,8 @@ _WHISPER_MB = {
 _QWEN_ASR_MB = {"0.6B": (2500, 2500), "1.7B": (5200, 5200)}
 _ESTIMATES_MB = {
     # mms: an estimate from the 1.1 GB MMS_FA download plus activations, not a measurement.
-    "aligner": {"qwen3": (2000, 2000), "mms": (1500, 1500)},
+    # fusealign: an estimate from the 1.3 GB checkpoint plus activations for 30 s windows, not a measurement.
+    "aligner": {"qwen3": (2000, 2000), "mms": (1500, 1500), "fusealign": (2200, 2200)},
     "separation": {"separator": (3000, 3000)},
     # VRAM: 5.5 GB measured on a V100 in float16. RAM (CPU run): the 4.3 GB bfloat16 weights plus margin, an estimate.
     "second_engine": {"cohere-transcribe-2.0": (5600, 4800)},
@@ -327,6 +328,8 @@ def check(kind: str, name: str, use_gpu: bool) -> None:
     label = f"{_LABELS.get(kind, kind)} {name}" if kind in ("whisper", "qwen_asr") else _LABELS[kind]
     if (kind, name) == ("aligner", "mms"):
         label = "the MMS word aligner"
+    if (kind, name) == ("aligner", "fusealign"):
+        label = "the FuseAlign timing model"
     check_need(label, need[0] if use_gpu else need[1], "vram" if use_gpu else "ram")
     if use_gpu and (kind, name) in _GPU_RUN_RAM_MB:
         check_need(label, _GPU_RUN_RAM_MB[(kind, name)], "ram")

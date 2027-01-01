@@ -206,7 +206,8 @@ def run_owner_flows(server: Server, step):
     def _():
         server.json("POST", "/api/developer-mode", {"developer_mode": True})
         # The step transcribes tiny Whisper on the CPU, which is no longer the fresh-folder default.
-        server.json("POST", "/api/settings", {"use_gpu": False})
+        # Chinese re-timing is on by default and would download a 1.3 GB model; the smoke run stays offline.
+        server.json("POST", "/api/settings", {"use_gpu": False, "fuse_retime": False})
         engines = server.json("GET", "/api/translate/engines")["items"]
         check(any(e["name"] == "echo" for e in engines), "the Echo engine is not listed with Developer Mode on")
         drama = server.json("POST", "/api/dramas", {"source_language": "zh", "title_en": "Smoke test title"}, expect=201)
