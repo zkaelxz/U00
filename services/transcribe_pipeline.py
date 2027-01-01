@@ -799,7 +799,7 @@ class _PipelineRun:
         self.stage_seconds["retime"] = time.monotonic() - started
         if note:
             self.detector_notices.append(note)
-        else:
+        elif stats:
             self.stage_counts["line starts moved by FuseAlign"] = stats["moved"]
 
     def _convert_to_simplified(self):
