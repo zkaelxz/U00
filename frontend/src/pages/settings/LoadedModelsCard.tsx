@@ -12,7 +12,7 @@ import { CardFoldContext } from '../../components/cardFold'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { usePcOnly } from '../../hooks/usePcOnly'
-import { FREE_BUSY_NOTE, OLLAMA_EMPTY, gpuJobLine, gpuLine, llamaLine, loadedRows, memoryLine, unreadableReserveNote } from './loadedModelsModel'
+import { FREE_BUSY_NOTE, OLLAMA_EMPTY, anythingToFree, gpuJobLine, gpuLine, llamaLine, loadedRows, memoryLine, unreadableReserveNote, whisperStaysNote } from './loadedModelsModel'
 
 const TITLE = 'Models in memory'
 
@@ -98,12 +98,15 @@ export function LoadedModelsCard({ openSignal = 0, onChecked }: { openSignal?: n
                 verb="free"
                 tone="primary"
                 busy={busy}
-                disabled={data.gpu_job_running || data.app.models.length === 0}
+                disabled={data.gpu_job_running || !anythingToFree(data)}
                 describedBy={data.gpu_job_running ? 'loaded-busy' : undefined}
                 onConfirm={() => void run(freeAppModels)}
               />
               {data.gpu_job_running && <span id="loaded-busy" className="muted">{FREE_BUSY_NOTE}</span>}
             </div>
+          )}
+          {pc === 'local' && whisperStaysNote(data) && (
+            <p className="muted" data-testid="loaded-whisper-stays">{whisperStaysNote(data)}</p>
           )}
         </div>
       )}

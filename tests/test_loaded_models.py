@@ -221,7 +221,7 @@ def test_llama_cpp_probe(monkeypatch):
 def test_free_refused_while_gpu_job_runs(monkeypatch):
     monkeypatch.setattr(background_jobs, "list_all_jobs",
                         lambda: {"j1": {"status": "running", "gpu_touching": True}})
-    monkeypatch.setattr(whisper_models, "release_gpu_models", lambda: pytest.fail("freed under a job"))
+    monkeypatch.setattr(whisper_models, "release_gpu_models", lambda **k: pytest.fail("freed under a job"))
     with pytest.raises(ConflictError):
         svc.free_app_models()
 
@@ -231,9 +231,10 @@ def test_free_drops_models_when_idle(monkeypatch):
                         lambda: {"j1": {"status": "done", "gpu_touching": True},
                                  "j2": {"status": "running", "gpu_touching": False}})
     calls = []
-    monkeypatch.setattr(whisper_models, "release_gpu_models", lambda: calls.append(1))
+    monkeypatch.setattr(whisper_models, "release_gpu_models", lambda **k: calls.append(k))
     assert svc.free_app_models()["gpu_job_running"] is False
-    assert calls == [1]
+    # Whisper is left alone: freeing a CTranslate2 model off its loading thread crashed the app.
+    assert calls == [{"ctranslate2": False}]
 
 
 def test_ocr_models_are_listed_and_freed(monkeypatch):

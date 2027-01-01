@@ -263,9 +263,10 @@ def get_loaded_models() -> dict:
 
 
 def free_app_models() -> dict:
-    """Drops the app's cached models. Refused while a GPU job runs: it may be
-    using one of them, and the cache gives no way to tell which."""
+    """Drops the app's cached models, except Whisper's: freeing a CTranslate2 model from a thread
+    that did not load it (this request's) crashed the app, so it stays until Baihe restarts.
+    Refused while a GPU job runs: it may be using one of them, and the cache gives no way to tell which."""
     if _gpu_job_running():
         raise ConflictError(BUSY_MESSAGE)
-    whisper_models.release_gpu_models()
+    whisper_models.release_gpu_models(ctranslate2=False)
     return get_loaded_models()
