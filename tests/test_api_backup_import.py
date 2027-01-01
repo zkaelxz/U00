@@ -747,7 +747,7 @@ COPIED = {
                "vocabulary_hint", "translate_thinking", "source_url_full", "keep_original",
                "translate_by_sentence", "translate_start_json", "transcribe_start_json", "release_date",
                "difficult_audio", "ass_styles", "episode_brief", "topic_chapters", "glossary_inbox",
-               "episode_summary_by_run", "translation_engine_chosen"},
+               "episode_summary_by_run", "translation_engine_chosen", "external_video_id"},
     "lines": {"idx", "start", "end", "zh", "en", "speaker", "flag", "flag_note",
               "speaker_manual", "sfx", "lang", "word_timings", "reviewed", "ass_event", "confidence"},
     "characters": {"speaker_label", "character_name", "voice_actor", "tts_voice", "offline_voice",
