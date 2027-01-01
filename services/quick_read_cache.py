@@ -66,7 +66,8 @@ def _dir() -> str:
 # "21" (DRAW_VERSION only): a dark-edged sign's glow is erased out to where it fades, and one the picture cuts off is painted over whole.
 # "22" (DRAW_VERSION only): black lettering in a white rim on dark or toned art is erased with its rim, and its English uses the whole box.
 # "23" (DRAW_VERSION only): a faint tinted glow on flat pale ground is erased out to where it fades.
-READ_VERSION = "10"
+# "11" (READ_VERSION only): a short Korean word floating on the art starts its English near its own lettering, not at the balloon scale.
+READ_VERSION = "11"
 DRAW_VERSION = "23"
 # Path prefixes of that code; tools/check_change.py reads this tuple (by AST) to hint at a bump.
 # One tuple: scanlate/ holds both the read and the draw code, so splitting it would only mislead.
