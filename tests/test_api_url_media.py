@@ -117,6 +117,9 @@ def env(isolated_db, monkeypatch):
     monkeypatch.setattr(svc, "_last_start", float("-inf"))
     monkeypatch.setattr(svc, "_waiting", [])
     monkeypatch.setattr(svc, "_running", set())
+    monkeypatch.setattr(svc, "YOUTUBE_PAUSE_SECONDS", 0.0)
+    monkeypatch.setattr(svc, "_youtube_jobs", set())
+    monkeypatch.setattr(svc, "_youtube_last_end", float("-inf"))
     ffmpeg = []
 
     def fake_run(job_id, cmd, cwd=None, timeout=None, **kw):
@@ -1232,6 +1235,58 @@ def test_up_to_three_run_at_once_and_the_fourth_waits_in_line(client, env):
     assert set(FakeYDL.calls[:3]) == {_link(n) for n in range(3)}
     assert set(FakeYDL.calls[3:]) == {_link(3), _link(4)}
     assert svc._queued_total() == 0
+
+
+def _yt(n):
+    return f"https://www.youtube.com/watch?v=abcdefghi{n:02d}"
+
+
+def test_youtube_links_run_one_at_a_time_and_say_why_they_wait(client, env):
+    gate = Gate()
+    a, b = _drama(), _drama()
+    assert _start(client, a, url=_yt(1)).status_code == 200
+    assert _start(client, b, url=_yt(2)).status_code == 200
+    _until(lambda: len(gate.starts) == 1)
+    _until(lambda: "YouTube videos download one at a time" in (_message(b) or ""))
+    time.sleep(0.2)
+    assert len(gate.starts) == 1
+    gate.open()
+    for did in (a, b):
+        assert wait_for_job(f"urlmedia_{did}", missing_ok=True)["status"] == "done"
+
+
+def test_a_waiting_youtube_link_does_not_hold_other_sites_back(client, env):
+    gate = Gate()
+    a, b, c = _drama(), _drama(), _drama()
+    assert _start(client, a, url=_yt(1)).status_code == 200
+    assert _start(client, b, url=_yt(2)).status_code == 200    # waits for a
+    assert _start(client, c, url=_link(3)).status_code == 200  # another site: starts at once
+    _until(lambda: {call for _, call in gate.starts} >= {_yt(1), _link(3)})
+    assert _yt(2) not in {call for _, call in gate.starts}
+    gate.open()
+    for did in (a, b, c):
+        assert wait_for_job(f"urlmedia_{did}", missing_ok=True)["status"] == "done"
+
+
+def test_the_next_youtube_link_waits_for_the_pause_after_the_last_one_ended(client, env, monkeypatch):
+    now = [svc._clock() + 1000.0]
+    monkeypatch.setattr(svc, "_clock", lambda: now[0])
+    monkeypatch.setattr(svc, "YOUTUBE_PAUSE_SECONDS", 120.0)
+    a, b = _drama(), _drama()
+    assert _run(client, a, url=_yt(1))["status"] == "done"     # nothing before it: starts right away
+    assert _start(client, b, url=_yt(2)).status_code == 200
+    _until(lambda: "pause" in (_message(b) or ""))
+    time.sleep(0.7)
+    assert _yt(2) not in FakeYDL.calls
+    now[0] += 121
+    assert wait_for_job(f"urlmedia_{b}", missing_ok=True)["status"] == "done"
+    assert _yt(2) in FakeYDL.calls
+
+
+def test_only_youtube_addresses_count_as_youtube():
+    assert svc._is_youtube("https://www.youtube.com/watch?v=x") and svc._is_youtube("https://youtu.be/x")
+    assert svc._is_youtube("https://m.youtube.com/watch?v=x")
+    assert not svc._is_youtube("https://notyoutube.com/x") and not svc._is_youtube("https://video.example/youtube.com")
 
 
 class _TakesRecorded(set):
