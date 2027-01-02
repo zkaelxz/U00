@@ -21,11 +21,12 @@ test('dashboard, costs and series fit a phone', async ({ page }) => {
   await page.route((u) => u.pathname === '/api/library/series', (r) => r.fulfill({
     json: { items: [{ id: 1, name: 'A series with a long name', character_count: 9, glossary_term_count: 20, dramas: [ref(1, 'A rather long title title that wraps on a phone', 'audio_drama'), ref(2, 'Second', 'manhua')] }] },
   }))
+  await page.route(/\/api\/dramas\/\d+\/cover/, (r) => r.fulfill({ status: 404, json: { error: { code: 'not_found', message: 'No cover.' } } }))
   await page.goto('/#/library-tools')
   await expect(page.getByRole('heading', { name: 'Library tools' })).toBeVisible()
   await openSection(page, 'Organize')
   const tools = page.getByRole('region', { name: 'Library tools' })
-  const open = tools.getByRole('link', { name: 'Open Second' })
+  const open = tools.getByRole('list', { name: 'Series list' }).getByRole('link').first()
   await expect(open).toBeVisible()
   expect((await hitHeight(open))).toBeGreaterThanOrEqual(44)
   await pickTab(page, 'Costs', 'Library tools')

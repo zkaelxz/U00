@@ -11,7 +11,6 @@ import { pcOnlyFetch } from '../api/pcOnly'
 import { voiceBankAudioUrl } from '../api/voiceBankAudio'
 import { Badge } from '../components/Badge'
 import { ClipPlayButton } from '../components/ClipPlayButton'
-import { ButtonLink } from '../components/Button'
 import { ConfirmButton } from '../components/ConfirmButton'
 import { RowMenu } from '../components/RowMenu'
 import { ErrorBanner } from '../components/ErrorBanner'
@@ -20,7 +19,7 @@ import { Tabs } from '../components/Tabs'
 import { SidePane } from '../components/SidePane'
 import { tabButtonId, tabPanelId } from '../components/tabIds'
 import { SharingControl } from '../components/SharingControl'
-import { countDramas, dramaName, workspaceHref } from '../components/libraryView'
+import { dramaName, workspaceHref } from '../components/libraryView'
 import { buttonClass } from '../components/uiClasses'
 import { useHolds } from '../hooks/useHolds'
 import { useLoad } from '../hooks/useLoad'
@@ -38,7 +37,8 @@ import { exportableCount } from './libraryAdmin/libraryAdmin'
 import { ExportBlock } from './libraryAdmin/AdminBlocks'
 import { useAdminJob } from './libraryAdmin/useAdminJob'
 import { RENAME_MAX, showFold, validateRename } from './libraryForm'
-import { costLabel, costMeta, countsLine, sharedLine, sharedSeries } from './libraryParity/libraryParity'
+import { costLabel, costMeta, sharedSeries } from './libraryParity/libraryParity'
+import { SeriesRows } from './libraryParity/SeriesRows'
 import './libraryParity/libraryParity.css'
 import { listSavedSeries } from '../api/savedComics'
 import { SavedSeriesRows } from './SavedManga'
@@ -478,32 +478,11 @@ export default function LibraryToolsPage() {
         {organizeReady && !organizeShown.some(Boolean) && <EmptyTab>{ORGANIZE_EMPTY}</EmptyTab>}
         {organizeReady && organizeShown.slice(0, 3).some(Boolean) && <h2 className="tools-group-title">Lists</h2>}
         <ToolSection card="series" ready={organizeReady} first={firstOf(organizeShown) === 0} count={shared?.length} summary={SERIES_HELP} error={series.error}>
-          <ul className="tool-list series-list scroll-box" tabIndex={0} aria-label="Series list">
-            {shared?.map((x) => (
-              <li key={x.id} className="series-item">
-                <span className="tool-row"><strong>{x.name}</strong> <span className="muted">{countDramas(x.dramas.length)}</span></span>
-                <span className="muted series-meta">{countsLine(x.types, 'mediaType')}</span>
-                <span className="muted series-meta">{sharedLine(x)}</span>
-                <SharingControl kind="series" id={x.id} title={x.name} isPrivate={x.is_private} ownedByMe={x.owned_by_me} onChanged={onChanged} />
-                <ul className="series-drama-list" aria-label={`Titles in ${x.name}`}>
-                  {x.dramas.map((d) => (
-                    <li key={d.id} className="series-drama">
-                      <span className="series-drama-text">
-                        <span>{dramaName(d)}</span>
-                        <span className="series-drama-meta">
-                          <Badge kind="mediaType" value={d.media_type || 'audio_drama'} />
-                          {d.status && <Badge kind="status" value={d.status} />}
-                        </span>
-                      </span>
-                      <ButtonLink size="sm" href={workspaceHref(d.id)} aria-label={`Open ${dramaName(d)}`}>
-                        Open
-                      </ButtonLink>
-                    </li>
-                  ))}
-                </ul>
-              </li>
-            ))}
-          </ul>
+          {shared && (
+            <SeriesRows items={shared} sharing={(x) => (
+              <SharingControl kind="series" id={x.id} title={x.name} isPrivate={x.is_private} ownedByMe={x.owned_by_me} onChanged={onChanged} />
+            )} />
+          )}
         </ToolSection>
         <ToolSection card="presets" ready={organizeReady} first={firstOf(organizeShown) === 1} count={presets.data?.items.length} error={presets.error}>
           <ProfileTools
