@@ -48,6 +48,9 @@ final class BaiheClient {
     /** What the page said about its chapter (for the saved pages' chapter label) and its work. */
     volatile GrabBridge.PageMeta pageMeta = GrabBridge.PageMeta.NONE;
 
+    /** How long a call waits for the PC's answer; the on-screen translator shortens it so an unreachable PC is said so soon. */
+    volatile int readTimeoutMs = READ_TIMEOUT_MS;
+
     private volatile boolean aborted;
     private final java.util.Set<HttpURLConnection> open = new java.util.HashSet<>();
 
@@ -550,6 +553,23 @@ final class BaiheClient {
         return out.size() == 0 ? null : out.toString("UTF-8");
     }
 
+    /**
+     * One screen picture for the on-screen translator. "screen" tells the PC to keep nothing of it:
+     * no title, no cache entry, no lettered copy. The answer holds text boxes only.
+     */
+    JSONObject readScreen(byte[] jpeg, String language) throws BridgeException {
+        try {
+            JSONObject image = new JSONObject().put("key", "s0").put("content_type", "image/jpeg")
+                    .put("data", android.util.Base64.encodeToString(jpeg, android.util.Base64.NO_WRAP));
+            JSONObject body = new JSONObject().put("screen", true).put("filter_pages", false)
+                    .put("images", new JSONArray().put(image));
+            if (language != null && !language.isEmpty()) body.put("source_language", language);
+            return call("POST", "/page", body);
+        } catch (JSONException e) {
+            throw new BridgeException(0, "Could not build the request.");
+        }
+    }
+
     private JSONObject post(String pageUrl, List<PageImage> batch, long dramaId, boolean store) throws BridgeException {
         try {
             JSONObject body = requestBody(pageUrl, batch, dramaId, store);
@@ -623,7 +643,7 @@ final class BaiheClient {
             conn.setRequestMethod(method);
             conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
-            conn.setReadTimeout(READ_TIMEOUT_MS);
+            conn.setReadTimeout(readTimeoutMs);
             conn.setRequestProperty("Authorization", "Bearer " + token);
             conn.setRequestProperty("Accept", "application/json");
             if (body != null) {

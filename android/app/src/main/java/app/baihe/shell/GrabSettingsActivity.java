@@ -96,6 +96,18 @@ public class GrabSettingsActivity extends Activity {
                 13, false, palette.muted, 8));
         list.addView(reading);
 
+        list.addView(section("Screen translate"));
+        LinearLayout screen = card();
+        screen.addView(text("A floating EN button over any app. Tap it to translate what is on screen; the English is drawn over it "
+                + "until you tap the screen. It reads only when you tap, and nothing is saved: no screenshot, no gallery, no Library, "
+                + "no translated-page cache. Android asks to display over other apps and to share your screen each time you start it. "
+                + "Stop it here or from its notification. A page an app hides from screen capture comes out blank.",
+                13, false, palette.muted, 0));
+        screen.addView(button("Start screen translate", palette.accent, v -> startActivity(
+                new android.content.Intent(this, ScreenTranslateActivity.class))));
+        screen.addView(button("Stop screen translate", palette.accent, v -> ScreenTranslateService.stop(this)));
+        list.addView(screen);
+
         list.addView(section("Check what Grab photographs"));
         LinearLayout originals = card();
         originals.addView(toggle("Save the photo of each page to the gallery",

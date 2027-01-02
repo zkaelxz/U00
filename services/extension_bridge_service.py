@@ -735,7 +735,7 @@ def _glossary_version(drama_id) -> str:
 
 def _quick_read_key(image: dict, job: dict) -> str | None:
     """None for a saved send: the library is that send's memory, and it must store the page."""
-    if job["store"]:
+    if job["store"] or job.get("ephemeral"):
         return None
     config = page_server.get_translation_config()
     # No member in the key: a page one household member read is the same answer for the next.
@@ -1124,7 +1124,7 @@ def _translate_fresh(image: dict, job: dict, turn, cache_key: str | None, starte
             source_url=job["source_url"], source_language=job["source_language"], store=job["store"],
             member=job["member"], typeset=job["typeset"] and not job["store"],
             typeset_style=job["typeset_style"], turn=turn, typeset_max_width=job["typeset_max_width"],
-            cover=image["key"] == "p0" and not job["store"], cut_edges=image.get("cut_edges") or (),
+            cover=image["key"] == "p0" and not job["store"] and not job.get("ephemeral"), cut_edges=image.get("cut_edges") or (),
             cover_confirmed=_called_a_cover(image, job), name_memory=_name_memory(job))
         # Never part of an answer: the phone, the memory cache and the full-key entry get the trimmed regions.
         kept_read = result.pop("_kept_read", None)
@@ -1155,7 +1155,10 @@ def _translate_fresh(image: dict, job: dict, turn, cache_key: str | None, starte
     result.setdefault("seconds", {}).update(waited=round(page_turns.take_waited(), 2),
                                             total=round(time.monotonic() - started, 2))
     _show_original_when_not_redrawn(result, image, job)
-    if not job["store"] and not interim and quick_read_keep.enabled():
+    if job.get("ephemeral"):
+        # Developer Mode's kept pages would otherwise hold the screen picture and its text.
+        quick_read_keep.take()
+    elif not job["store"] and not interim and quick_read_keep.enabled():
         quick_read_keep.save(cache_key or image["key"], image["content"], image["content_type"],
                              quick_read_keep.take(), result)
     _remember_quick_read(cache_key, result)
@@ -1339,25 +1342,29 @@ def run_images(payload, images, principal=None, on_page=None) -> dict:
     token passes its member, who may only send into a title they can edit.
     `on_page(result)` hears each page as soon as it is done; the answer
     still lists every page, in the order they were sent."""
-    drama_id = payload.get("drama_id")
-    store = bool(payload.get("store", True))
+    # The phone's on-screen translator sends a picture of whatever app is open: nothing of it may be
+    # kept, so it is a Quick read with no title, no run record, no cache entry and no lettered copy.
+    screen = payload.get("screen") is True
+    drama_id = None if screen else payload.get("drama_id")
+    store = False if screen else bool(payload.get("store", True))
     from services import settings_service
     typeset_style = _typeset_style(payload.get("typeset_style"))
     require_drama_access(principal, drama_id)
-    source_url = str(payload.get("source_url") or "")
-    decoded = _decode_images(images, allow_fetch=not store)
+    source_url = "" if screen else str(payload.get("source_url") or "")
+    decoded = _decode_images(images, allow_fetch=not store and not screen)
     job = {"drama_id": drama_id, "source_url": source_url, "store": store,
            "source_language": _comic_language(payload.get("source_language")),
            # The phone's save sends no flag and wants the drawn page; only the extension, whose
            # "Clean and typeset" is off by default because it costs seconds, sends an explicit false.
-           "typeset": payload.get("typeset") is True or (store and payload.get("typeset") is not False),
+           "typeset": not screen and (payload.get("typeset") is True or (store and payload.get("typeset") is not False)),
+           "ephemeral": screen,
            "typeset_style": typeset_style,
            "typeset_max_width": _typeset_max_width(payload.get("typeset_max_width")),
            "cover_pages": cover_page_numbers(settings_service.get("quick_read_cover_pages")),
            "glossary_version": _glossary_version(drama_id),
            "media_type": (db.get_drama(int(drama_id)) or {}).get("media_type") if drama_id else None,
            "member": principal is not None, "reader": _reader(principal), "single": False,
-           "run_id": _run_id(payload),
+           "run_id": "" if screen else _run_id(payload),
            "redo": payload.get("redo") is True and not store,
            # Keyed by the first image sent: the extension names pages by hash, the phone p0, p1...
            "cover_key": (decoded[0]["key"] if decoded and payload.get("first_page_is_cover") is True else None)}
@@ -1399,7 +1406,7 @@ def run_images(payload, images, principal=None, on_page=None) -> dict:
     job["single"] = len(decoded) == 1
     # A saved page is kept for good, so a saved send refuses every flat page as before.
     job["flat_pages"] = page_capture_checks.FlatPages(decoded, keep_plain=not store)
-    if not store:
+    if not store and not screen:
         _heard_from(job["run_id"])
         quick_read_runs.begin(job["run_id"], _user_id(principal), source_url, len(decoded), mark_cancelled,
                               device=(principal or {}).get("device_token_id"))
@@ -1407,7 +1414,7 @@ def run_images(payload, images, principal=None, on_page=None) -> dict:
     # is named so the person sees a mismatch instead of a short count.
     results, failed, stopped = [], [], ""
     # The page workers are made inside the meter, so they copy it and every paid call of the run lands on it.
-    with (paid_calls.metering(quick_read_runs.meter(job["run_id"])) if not store else contextlib.nullcontext()):
+    with (paid_calls.metering(quick_read_runs.meter(job["run_id"])) if not store and not screen else contextlib.nullcontext()):
         outcomes = _translate_all(decoded, job, on_page) if decoded else []
     _release_unread(decoded, outcomes, job["run_id"])
     for outcome, value in outcomes:
