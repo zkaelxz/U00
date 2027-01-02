@@ -30,7 +30,7 @@ from lib.errors import (ConflictError, InvalidInputError, NotFoundError,
                                      UnsupportedOperationError)
 from services import private_sites_service
 from services.sources_extension_service import (
-    _ROTATING_EXTENSION_ONLY_HOST, EXTENSION_ONLY_SITES, FOLLOW_RECORD_KEY, follow_rotating_host, ROTATING_SITE_NAME, require_not_extension_only)
+    _ROTATING_EXTENSION_ONLY_HOST, EXTENSION_ONLY_SITES, FOLLOW_RECORD_KEY, MAX_REJECTED, follow_rotating_host, ROTATING_SITE_NAME, require_not_extension_only)
 from sources import domains
 from sources import auth_browser, cache as src_cache, extension_marker, health, ladder, pacing, registry, store
 from sources import http as src_http
@@ -525,7 +525,8 @@ def _settle_followed_host(chosen: str) -> None:
     if not isinstance(rec, dict):
         return
     if chosen != rec.get("host"):
-        store.set_setting("blacktoon_follow_rejected", rec.get("host"))
+        rejected = [h for h in (store.get_setting("blacktoon_follow_rejected") or []) if h != rec.get("host")]
+        store.set_setting("blacktoon_follow_rejected", ([rec.get("host")] + rejected)[:MAX_REJECTED])
     store.set_setting(FOLLOW_RECORD_KEY, None)
 
 
@@ -588,7 +589,6 @@ def update_settings(changes: dict) -> dict:
             clean[k] = _import_hosts(v)
         elif k == "blacktoon_host":
             clean[k] = _rotating_host(v)
-            _settle_followed_host(clean[k])
         elif k == "cache_mode":
             if v not in src_cache.MODES:
                 raise InvalidInputError("cache_mode must be one of: " + ", ".join(src_cache.MODES))
@@ -604,6 +604,8 @@ def update_settings(changes: dict) -> dict:
                            ("session_break_min_delay", "session_break_max_delay")):
         if lo_key in clean or hi_key in clean:
             clean[hi_key] = max(merged[lo_key], merged[hi_key])
+    if "blacktoon_host" in clean:
+        _settle_followed_host(clean["blacktoon_host"])
     for k, v in clean.items():
         store.set_setting(k, v)
     if clean.get("check_interval_hours", cur["check_interval_hours"]) != cur["check_interval_hours"]:

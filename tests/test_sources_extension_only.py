@@ -316,9 +316,9 @@ def test_rotating_site_address_can_be_changed_and_still_stops_imports(isolated_d
 _GUIDE = '<a href="https://twitter.example/x">x</a><a class="btn" href="https://002.blacktoon600.com">go</a>'
 
 
-class _Page:
-    def __init__(self, text, status=200):
-        self.text, self.status_code = text, status
+def _Page(text, status=200):
+    from lib import http
+    return http.Response(status, {}, text.encode(), "https://guide.example/")
 
 
 def _follow(monkeypatch, page, now):
@@ -372,3 +372,34 @@ def test_keep_closes_the_note(isolated_db, monkeypatch):
     reg.update_settings({"blacktoon_host": "002.blacktoon600.com"})
     s = reg.get_settings()
     assert s["blacktoon_host"] == "002.blacktoon600.com" and s["blacktoon_followed"] is None
+
+
+def test_second_change_waits_until_the_first_is_kept_or_undone(isolated_db, monkeypatch):
+    from services import sources_registry_service as reg
+    _follow(monkeypatch, _Page(_GUIDE), 1000.0)
+    _follow(monkeypatch, _Page(_GUIDE.replace("600", "700")), 1000.0 + 90000)
+    s = reg.get_settings()
+    assert s["blacktoon_host"] == "002.blacktoon600.com"
+    assert s["blacktoon_followed"]["previous"] == "002.blacktoon573.com"
+
+
+def test_an_injected_second_link_or_plain_http_makes_the_page_unreadable():
+    assert ext.guide_host(_GUIDE) == "002.blacktoon600.com"
+    assert ext.guide_host(_GUIDE + '<a href="http://blacktoon601.com/x?y=1">i</a>') == ""
+    assert ext.guide_host(_GUIDE + '<a href="//blacktoon601.com/home">i</a>') == ""
+    assert ext.guide_host('<a href="https://-a.blacktoon600.com">x</a>') == ""
+    assert ext.guide_host('<a href="https://www.blacktoon600.com">x</a>') == ""
+
+
+def test_a_failed_settings_save_keeps_the_followed_note(isolated_db, monkeypatch):
+    from services import sources_registry_service as reg
+    _follow(monkeypatch, _Page(_GUIDE), 1000.0)
+    with pytest.raises(Exception):
+        reg.update_settings({"blacktoon_host": "002.blacktoon573.com", "cache_mode": "nonsense"})
+    assert reg.get_settings()["blacktoon_followed"] is not None
+
+
+def test_no_look_while_a_proxy_is_set(isolated_db, monkeypatch):
+    from sources import store
+    store.set_setting("http_proxy_url", "http://127.0.0.1:9")
+    assert _follow(monkeypatch, _Page(_GUIDE), 1000.0) == []
