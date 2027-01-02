@@ -1,5 +1,6 @@
-import type { NovelChapterList, NovelChapterMoved, NovelChapterRenamed, NovelChapterRetranslatePreview, NovelChapterRetranslateStarted, NovelChapterText, NovelLineChapters } from '../types/novelChapters'
+import type { NovelChapterDeleted, NovelChapterList, NovelChapterMoved, NovelChapterRenamed, NovelChapterRetranslatePreview, NovelChapterRetranslateStarted, NovelChapterText, NovelLineChapters } from '../types/novelChapters'
 import { getJson, postJson, type Fetch } from './client'
+import { pcOnlyFetch } from './pcOnly'
 
 // api/routers/novel_files_routes.py: library.read, bounded (a list page is
 // at most 200 rows, a text slice at most 50,000 characters).
@@ -23,6 +24,11 @@ export const renameRawChapter = (dramaId: number, number: number, title: string,
 // api/routers/novel_files_routes.py: lines.edit. Moves one saved chapter, with its lines and their translations, to another place in the order.
 export const moveRawChapter = (dramaId: number, number: number, toNumber: number, f?: Fetch) =>
   postJson<NovelChapterMoved>(`/api/novel/dramas/${dramaId}/raw-novel/chapters/${number}/move`, { to_number: toNumber }, f)
+
+// api/routers/novel_files_routes.py: PC only. Deletes one saved chapter and its lines; `title` is the name the list showed, so a stale list is refused.
+export const deleteRawChapter = (dramaId: number, number: number, title: string, f?: Fetch) =>
+  postJson<NovelChapterDeleted>(
+    `/api/novel/dramas/${dramaId}/raw-novel/chapters/${number}/delete`, { confirm: true, title }, pcOnlyFetch(f))
 
 /** Read-only (lines.read): the chapter's line counts and a cost estimate; no engine call. */
 export const getChapterRetranslatePreview = (dramaId: number, number: number, f?: Fetch) =>

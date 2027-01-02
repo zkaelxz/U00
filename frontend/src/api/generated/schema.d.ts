@@ -3742,6 +3742,27 @@ export interface components {
              */
             url: string;
         };
+        /** ComicChapterDeleteRequest */
+        ComicChapterDeleteRequest: {
+            /** Chapter Ids */
+            chapter_ids: string[];
+            /**
+             * Confirm
+             * @default false
+             */
+            confirm?: boolean;
+        };
+        /** ComicChapterDeleteResult */
+        ComicChapterDeleteResult: {
+            /** Deleted Chapters */
+            deleted_chapters: number;
+            /** Deleted Pages */
+            deleted_pages: number;
+            /** Snapshot */
+            snapshot: string;
+            /** Warnings */
+            warnings: string[];
+        };
         /** ComicChapterMark */
         ComicChapterMark: {
             /** Bookmarked */
@@ -3767,6 +3788,18 @@ export interface components {
             chapter_ids: string[];
             /** Read */
             read?: boolean | null;
+        };
+        /** ComicChapterOrderRequest */
+        ComicChapterOrderRequest: {
+            /** Order */
+            order: string[];
+        };
+        /** ComicChapterOrderResult */
+        ComicChapterOrderResult: {
+            /** Changed */
+            changed: boolean;
+            /** Chapters */
+            chapters: number;
         };
         /**
          * ComicCoverRequest
@@ -12043,6 +12076,44 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** NovelChapterDeleteRequest */
+        NovelChapterDeleteRequest: {
+            /**
+             * Confirm
+             * @default false
+             */
+            confirm?: boolean;
+            /**
+             * Title
+             * @default
+             */
+            title?: string;
+        };
+        /** NovelChapterDeleted */
+        NovelChapterDeleted: {
+            /** Drama Id */
+            drama_id: number;
+            /** Lines Deleted */
+            lines_deleted: number;
+            /** Number */
+            number: number;
+            /** Snapshot */
+            snapshot: string;
+            /** Title */
+            title: string;
+            /**
+             * Translation Text Stale
+             * @default false
+             */
+            translation_text_stale: boolean;
+            /**
+             * Translation Text Updated
+             * @default false
+             */
+            translation_text_updated: boolean;
+            /** Warnings */
+            warnings: string[];
+        };
         /** NovelChapterList */
         NovelChapterList: {
             /** Chapters */
@@ -16316,6 +16387,13 @@ export interface components {
             /** Updated */
             updated: boolean;
         };
+        /** RotatingAddressChange */
+        RotatingAddressChange: {
+            /** Host */
+            host: string;
+            /** Previous */
+            previous: string;
+        };
         /** RunningJob */
         RunningJob: {
             /** Description */
@@ -17273,6 +17351,73 @@ export interface components {
             series_id: number;
             /** Streamer */
             streamer: string | null;
+        };
+        /** SeriesTidyDone */
+        SeriesTidyDone: {
+            /** Name */
+            name: string;
+            /** Series Id */
+            series_id: number;
+            /** Title */
+            title: string;
+        };
+        /** SeriesTidyItem */
+        SeriesTidyItem: {
+            /** Characters */
+            characters: number;
+            /** Glossary Terms */
+            glossary_terms: number;
+            /** Media Type */
+            media_type: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Outcome
+             * @description remove: nothing saved, the series is deleted and the title kept; keep: its names and characters stay with the title.
+             * @enum {string}
+             */
+            outcome: "remove" | "keep";
+            /** Pre Ticked */
+            pre_ticked: boolean;
+            /** Series Id */
+            series_id: number;
+            /** Title */
+            title: string;
+            /** Title Id */
+            title_id: number;
+        };
+        /** SeriesTidyLeftOut */
+        SeriesTidyLeftOut: {
+            /** Count */
+            count: number;
+            /** Reason */
+            reason: string;
+        };
+        /** SeriesTidyPreview */
+        SeriesTidyPreview: {
+            /** Items */
+            items: components["schemas"]["SeriesTidyItem"][];
+            /** Left Out */
+            left_out: components["schemas"]["SeriesTidyLeftOut"][];
+        };
+        /** SeriesTidyRequest */
+        SeriesTidyRequest: {
+            /** Series Ids */
+            series_ids: number[];
+        };
+        /** SeriesTidyResult */
+        SeriesTidyResult: {
+            /** Kept With Title */
+            kept_with_title: components["schemas"]["SeriesTidyDone"][];
+            /** Removed */
+            removed: components["schemas"]["SeriesTidyDone"][];
+            /**
+             * Saved Copy
+             * @description File name of the library copy saved first.
+             */
+            saved_copy: string | null;
+            /** Skipped */
+            skipped: number[];
         };
         /** SeriesTitle */
         SeriesTitle: {
@@ -19978,6 +20123,8 @@ export interface components {
         SourcesSettings: {
             /** Auto Queue New Chapters */
             auto_queue_new_chapters: boolean;
+            /** @description The last address change Baihe made by itself from the site's address page, until the owner saves an address; it carries the address before, for Undo. */
+            blacktoon_followed: components["schemas"]["RotatingAddressChange"] | null;
             /**
              * Blacktoon Host
              * @description The address of the rotating extension-only site as the owner last set it; empty means the built-in one.

@@ -32,6 +32,10 @@ ALLOWED = {
     ("tests/test_scanlate_koharu.py",
      "could not import 'huggingface_hub': No module named 'huggingface_hub'"),
     ("tests/test_scanlate_koharu.py", "could not import 'torch': No module named 'torch'"),
+    # Lettering layout tests tuned on a face that is not in the repo; the release check runs them on the server.
+    *((f"tests/test_scanlate_{name}.py",
+       "Anime Ace is not installed here; these layout tests run on the server before each release")
+      for name in ("condense", "effects", "outlined", "room", "typeset_fit")),
     ("tests/test_glossary_phonetic.py", "pykakasi not installed"),
     ("tests/test_glossary_variants_service.py", "pykakasi not installed"),
     ("tests/test_sources_series_match.py",
