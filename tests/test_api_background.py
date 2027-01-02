@@ -161,3 +161,34 @@ def test_each_poll_runs_the_gpu_guard_before_the_queue_recheck(fakes, monkeypatc
     with TestClient(create_app(ApiSettings(background_services=True))):
         assert _until(lambda: len(order) >= 4)
     assert order[:4] == ["guard", "recheck", "guard", "recheck"]
+
+
+def _app_log(db_module) -> str:
+    import os
+    with open(os.path.join(db_module.LIBRARY_DIR, "logs", "app.log"), encoding="utf-8") as fh:
+        return fh.read()
+
+
+def test_the_library_access_check_writes_its_count_to_the_log(isolated_db):
+    import db
+    background._repair_library_access(str(isolated_db), lambda folder: 3)
+    assert "library access check done: 3 files and folders got their inherited access back" in _app_log(db)
+
+
+def test_a_failed_library_access_check_logs_why(isolated_db):
+    import db
+
+    def refuse(folder):
+        raise OSError("refused")
+    background._repair_library_access(str(isolated_db), refuse)
+    assert "library file access was not repaired: refused" in _app_log(db)
+
+
+def test_the_start_line_names_the_updated_program_files(fakes, monkeypatch):
+    import db
+    import portable
+    monkeypatch.setattr(portable, "app_update_version", lambda: "9.9.9")
+    monkeypatch.setattr(portable, "installed_app_version", lambda: "9.0.0")
+    with TestClient(create_app(ApiSettings(background_services=True))):
+        pass
+    assert "Baihe 9.9.9 started" in _app_log(db)

@@ -242,7 +242,8 @@ def list_series_with_dramas(principal=None, include_single: bool = False) -> lis
     # own flag on joining one stays hidden from others (one query for all).
     seen = None if visible_to is None else {
         d["id"] for d in db.list_dramas(visible_to=visible_to)}
-    series = db.list_series(visible_to=visible_to)
+    own_glossaries = db.glossary_only_series_ids()
+    series = [s for s in db.list_series(visible_to=visible_to) if s["id"] not in own_glossaries]
     # Grouped queries: the cost must not grow with the number of series.
     dramas_by_series = db.list_dramas_by_series_ids([s["id"] for s in series])
     character_counts = db.count_series_characters_by_series()
@@ -264,6 +265,11 @@ def list_series_with_dramas(principal=None, include_single: bool = False) -> lis
             "dramas": [{k: d.get(k) for k in ("id", "title_en", "title_zh", "status", "media_type")}
                        for d in dramas]})
     return out
+
+
+def is_own_glossary_series(series_id) -> bool:
+    """The series is one the app made to hold a single title's terms, which the lists hide."""
+    return bool(series_id) and bool(db.glossary_only_series_ids(series_id))
 
 
 def search_lines(query: str, limit: int = 50, principal=None) -> dict:

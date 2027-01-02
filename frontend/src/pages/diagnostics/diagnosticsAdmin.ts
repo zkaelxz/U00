@@ -246,6 +246,8 @@ export const MODEL_DOWNLOAD_IDS: Record<string, string[]> = {
   'Hi-SAM text mask': ['hisam_text_mask'],
   'Koharu high-res layout': ['koharu_highres'],
   'Koharu layout 3 add-on': ['koharu_layout_addon'],
+  'Hayai OCR model': ['hayai_ocr'],
+  FuseAlign: ['fusealign'],
   'audio-separator': ['vocal_separation_fv4'],
   'Nemotron-3-Diarization': ['nemotron_diarization'],
   'pyannote diarization model': ['pyannote_diarization'],

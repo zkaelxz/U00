@@ -41,7 +41,12 @@ FREQUENCIES = {"daily": 1, "weekly": 7, "monthly": 30}  # days between runs
 
 
 DEFAULT_SETTINGS = {"enabled": True, "frequency": "daily", "include_media": False,
-                    "folder": ""}
+                    "folder": "", "keep_copies": 0}
+
+# keep_copies is the owner's own limit on how many copies the rotation
+# keeps; 0 = the standard rule (7 daily + 4 weekly). get_settings checks it
+# by range because its type-matching load would take a bool for an int.
+KEEP_COPIES_MIN, KEEP_COPIES_MAX = 2, 30
 
 
 DEFAULT_SUBDIR = ("backups", "auto")
@@ -55,6 +60,9 @@ _MAX_FOLDER_LEN = 1024
 RETRY_AFTER_FAILURE = datetime.timedelta(days=1)
 
 
+OFF_NOTICE_AFTER = datetime.timedelta(days=7)
+
+
 def get_settings() -> dict:
     stored = db.get_app_setting(SETTINGS_KEY, None)
     out = dict(DEFAULT_SETTINGS)
@@ -64,6 +72,9 @@ def get_settings() -> dict:
                 out[key] = stored[key]
     if out["frequency"] not in FREQUENCIES:
         out["frequency"] = DEFAULT_SETTINGS["frequency"]
+    keep = stored.get("keep_copies") if isinstance(stored, dict) else None
+    out["keep_copies"] = (keep if type(keep) is int and KEEP_COPIES_MIN <= keep <= KEEP_COPIES_MAX
+                          else 0)
     if out["folder"]:
         # A folder that breaks a rule (folder_refusal) or is missing (a drive
         # not plugged in) is kept: its backup fails visibly, rather than
@@ -292,10 +303,14 @@ def problem(settings: dict, state: dict, now=None):
     run failed), "stale" (no run that counts for a long while) or
     "files_missing" (a folder of the library was out of reach in the last
     run, or the last copy with media lacks much of the media). Backups
-    turned off are not a problem: the default is on, so off is the owner's
-    own choice."""
+    turned off are the owner's choice, so they are reported ("off") only
+    once the newest copy is over 7 days old, or there is none."""
     if not settings["enabled"]:
-        return None
+        # Off is the owner's choice, but nothing on screen said so when it went
+        # unnoticed for weeks, and any copy (an update's too) counts as recent.
+        last = _parse(state.get("last_success_at"))
+        now = now or _now()
+        return "off" if last is None or last > now or now - last > OFF_NOTICE_AFTER else None
     if folder_refusal(settings["folder"]):
         return "folder"
     if state.get("last_error"):
