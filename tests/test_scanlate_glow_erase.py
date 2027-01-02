@@ -389,6 +389,17 @@ def test_a_word_with_a_soft_shadow_leaves_clean_paper_in_its_balloon(copying_mod
     assert (page[~balloon] == before[~balloon]).all()
 
 
+@pytest.mark.parametrize("tone", [222, 40])
+def test_a_line_drawn_under_shadowed_letters_is_left_to_the_model(tone):
+    page, letters, balloon = _balloon_with_a_shadowed_word(60)
+    grown = cv2.dilate(letters.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
+    assert scanlate_glow_erase.shadow_on_paper(page, grown, ~balloon) is not None
+    line = np.zeros(page.shape[:2], bool)
+    line[110:113] = True
+    page[line & balloon & ~letters] = tone
+    assert scanlate_glow_erase.shadow_on_paper(page, grown, ~balloon) is None
+
+
 def test_a_pale_halo_on_grey_tone_is_no_shadow():
     page, letters, balloon = _balloon_with_a_shadowed_word(0)
     grown = cv2.dilate(letters.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0

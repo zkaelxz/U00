@@ -128,7 +128,20 @@ _SHADOW_FADED_SHARE = 0.5  # of its strength that is left past that ring; a draw
 _WHITE_PAPER_MIN = 240    # on grey tone the pale edge round the letters is a halo, and art can run under them
 _PAPER_MIN_SHARE = 0.95   # of the paper beyond the shadow that has one colour
 _SHADOW_ART_GAP_PX = 3    # a drawn line's soft edge is as pale as a shadow
+_OUTSIDE_MIN_PX = 9       # a line drawn on the paper is thinner than what lies outside a balloon
 _SHADOW_HOLE_PX = 12      # between two strokes: a bit of them that the mask missed
+
+
+def _lines_into_the_letters(marks: np.ndarray, solid: np.ndarray, away: np.ndarray) -> bool:
+    """Whether a line of `marks`, however pale, comes from beyond a shadow's reach right up to the lettering, so
+    that only the model can draw it on. `solid`: what is drawn and all outside the balloon, `away`: the distance
+    from the lettering. The balloon's own outline is none: it runs along the thick area outside it."""
+    import cv2
+    opened = cv2.morphologyEx(solid.astype(np.uint8), cv2.MORPH_OPEN, np.ones((_OUTSIDE_MIN_PX,) * 2, np.uint8))
+    outline = cv2.dilate(opened, np.ones((2 * _SHADOW_RING_PX + 1,) * 2, np.uint8)) > 0
+    lines = marks & ~outline
+    labels = cv2.connectedComponents(lines.astype(np.uint8), connectivity=8)[1]
+    return np.intersect1d(labels[lines & (away > _SHADOW_REACH_PX)], labels[lines & (away <= _SHADOW_RING_PX)]).size > 0
 
 
 def shadow_on_paper(roi_bgr: np.ndarray, found: np.ndarray, outside: np.ndarray) -> np.ndarray | None:
@@ -153,6 +166,8 @@ def shadow_on_paper(roi_bgr: np.ndarray, found: np.ndarray, outside: np.ndarray)
     near, far = (ring & (away <= _SHADOW_RING_PX / 2)), (away > _SHADOW_RING_PX) & (away <= _SHADOW_REACH_PX) & ~near_art
     if not near.any() or not far.any() \
             or np.percentile(off[far], 95) > _SHADOW_FADED_SHARE * np.percentile(off[near], 95):
+        return None
+    if _lines_into_the_letters((off > _SHADOW_CLEAR_OFF) & ~found, drawn | outside, away):
         return None
     shadow = (off > _SHADOW_MIN_OFF) & (away <= _SHADOW_REACH_PX) & ~near_art & ~found
     labels = cv2.connectedComponents((shadow | found).astype(np.uint8), connectivity=8)[1]
