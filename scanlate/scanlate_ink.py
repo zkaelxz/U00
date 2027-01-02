@@ -288,12 +288,12 @@ def sampled_edge_colour(page_bgr, box: dict):
     h, w = page_bgr.shape[:2]
     x, y = max(0, int(box["x"])), max(0, int(box["y"]))
     roi = page_bgr[y:min(h, y + int(box["h"])), x:min(w, x + int(box["w"]))]
-    if roi.shape[0] < 16 or roi.shape[1] < 16:
+    if roi.ndim != 3 or roi.shape[2] != 3 or roi.shape[0] < 16 or roi.shape[1] < 16:
         return None
     grey = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY).astype(int)
     median = float(np.median(grey))
     # On flat light paper the white "letters" found are the paper's own islands (the counters of plain letters),
-    # and a coloured plain letter looks ringed by its own colour; that case has its own rule (on_ground).
+    # and a coloured plain letter looks ringed by its own colour; plain coloured lettering is left plain.
     if median >= _EDGE_PAPER_LIGHT and float((np.abs(grey - median) <= _EDGE_PAPER_SPREAD).mean()) >= _EDGE_PAPER_SHARE:
         return None
     rgb = roi[:, :, ::-1].astype(int)
