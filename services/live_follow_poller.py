@@ -76,6 +76,20 @@ _ERRORS = (
     (r"timed? ?out|resolve|connection|network|unreachable|proxy|ssl|errno", "error",
      "Could not reach {site}."),
 )
+# What the saved login can fix: a bot check, or a stream that needs an account. Other errors
+# (offline, missing, network) are not, so they never spend a second try with the login.
+_LOGIN_HELPS_RE = re.compile(
+    r"confirm you.re not a bot|sign in|log in|members[- ]only|join this channel|membership|"
+    r"age[- ]restrict|confirm your age|inappropriate for some users|private", re.I)
+_BOT_CHECK_RE = re.compile(r"confirm you.re not a bot", re.I)
+_ERROR_PREFIX_RE = re.compile(r"^\s*(?:ERROR:\s*)?\[[^\]]*\]\s*[^:]*:\s*")
+
+
+def _error_message(result) -> str:
+    """yt-dlp's error text without its "[extractor] name:" lead, so a channel name that holds
+    "private" or "membership" cannot look like a refusal."""
+    text = str(result.get("error") or "") if isinstance(result, dict) else ""
+    return _ERROR_PREFIX_RE.sub("", text, count=1)
 _ERROR_RES = tuple((re.compile(p, re.I), state, text) for p, state, text in _ERRORS)
 TIMED_OUT = "The check took too long."
 NO_YTDLP = "yt-dlp is not installed."
@@ -292,12 +306,32 @@ def check_one(follow_id, now=None, manual=False) -> str:
 def probe(row) -> dict:
     """One yt-dlp metadata read of the channel's live page: {"live": {...}},
     {"error": text}, {"missing": True}, {"timed_out": True} or
-    {"cancelled": True}. Saved cookies only for the PC owner's own follows,
-    so a member's follow never reads YouTube as the owner's account."""
-    from services import egress_proxy, settings_service, ytdlp_child
-    spec = {"url": row["channel_url"]}
-    if row.get("pc_owner"):
-        spec.update(settings_service.get_cookie_settings())
+    {"cancelled": True}. The saved login is the PC owner's own follows' only, so a
+    member's follow never reads YouTube as the owner's account, and it goes after a
+    login-free read was refused for a reason it can fix: an account signed in to every
+    hourly check is what gets flagged, and most checks only learn "not live"."""
+    from services import settings_service, url_media_service
+    saved = settings_service.get_cookie_settings() if row.get("pc_owner") else {}
+    if not (saved.get("cookies_browser") or saved.get("cookies_file")):
+        return _probe_run(row, {})
+    youtube = follows.site_of(row["channel_url"]) == "youtube"
+    if youtube and url_media_service.youtube_bot_check_remembered():
+        return _probe_run(row, saved)
+    result = _probe_run(row, {})
+    message = _error_message(result)
+    # Never cleared here: a channel page read says nothing about the video requests a download
+    # makes, so only the hour running out (or a download's own success) ends the memory.
+    if youtube and _BOT_CHECK_RE.search(message):
+        url_media_service.remember_youtube_bot_check()
+    if "live" in result or not _LOGIN_HELPS_RE.search(message):
+        return result
+    _log("followed-channel check %s: refused without the login; retrying once with it", row["id"])
+    return _probe_run(row, saved)
+
+
+def _probe_run(row, login: dict) -> dict:
+    from services import egress_proxy, ytdlp_child
+    spec = {"url": row["channel_url"], **login}
     tmp = storage.new_workdir("live_follow")
     result, end = {}, {}
     try:

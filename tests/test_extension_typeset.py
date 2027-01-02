@@ -187,6 +187,21 @@ def test_regions_say_which_boxes_the_preview_must_not_paint_over_and_which_staye
     assert [r["left_alone"] for r in regions] == [False, False, False, True, True]
 
 
+def test_a_region_carries_the_paper_colour_of_its_balloon_for_the_opaque_cover():
+    import io
+
+    from PIL import Image, ImageDraw
+
+    from comic import page_capture_checks as checks
+    img = Image.new("RGB", (100, 100), (250, 240, 200))
+    ImageDraw.Draw(img).rectangle((40, 45, 60, 50), fill=(0, 0, 0))
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    box = {"x": 10, "y": 10, "w": 80, "h": 80, "translated_text": "Hi", "source_text": "x"}
+    assert checks.regions_for_response([box], buf.getvalue())[0]["paper"] == "#faf0c8"
+    assert "paper" not in checks.regions_for_response([box])[0]
+
+
 def test_a_saved_page_with_no_text_keeps_a_note_saying_so(token, drama, monkeypatch):
     from scanlate import scanlate
     monkeypatch.setattr(scanlate, "detect_and_ocr_page", lambda *a, **k: ([], []))
