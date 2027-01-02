@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from installer import service_layout, service_lock, setup_lock
-from lib import file_lock, proc_kill
+from lib import file_lock, inherited_access, proc_kill
 
 windows_only = pytest.mark.skipif(sys.platform != "win32", reason="needs the Windows API")
 
@@ -596,3 +596,27 @@ def test_a_title_folder_moved_away_with_a_junction_is_restored_as_the_junction(i
     with open(os.path.join(folder, "source.wav"), "rb") as f:
         assert f.read() == b"RIFF"
     assert result["previous_library_kept"] is False
+
+
+@windows_only
+def test_a_file_renamed_out_of_a_mkdtemp_folder_is_repaired(tmp_path):
+    import tempfile
+    library = tmp_path / "library"
+    library.mkdir()
+    work = tempfile.mkdtemp(dir=tmp_path)
+    made = Path(work) / "audio.flac"
+    made.write_bytes(b"x")
+    kept = library / "audio.flac"
+    os.replace(made, kept)
+    assert inherited_access.needs_reset(str(kept), str(library))
+    assert inherited_access.repair_tree(str(library)) == 1
+    assert not inherited_access.needs_reset(str(kept), str(library))
+
+
+@windows_only
+def test_make_dir_inherits_where_mkdtemp_does_not(tmp_path):
+    import tempfile
+    private = Path(tempfile.mkdtemp(dir=tmp_path))
+    ours = Path(inherited_access.make_dir("job~", str(tmp_path)))
+    assert inherited_access.needs_reset(str(private), str(tmp_path))
+    assert not inherited_access.needs_reset(str(ours), str(tmp_path))

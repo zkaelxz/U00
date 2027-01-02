@@ -310,13 +310,22 @@ def stop_keep_awake(timeout: float = 5.0) -> None:
         keeper.stop(timeout)
 
 
+def _repair_library_access(folder, repair) -> None:
+    try:
+        fixed = repair(folder)
+        if fixed:
+            log_warning("gave %d library files and folders their inherited access back", fixed)
+    except Exception as exc:
+        log_warning("library file access was not repaired: %s", redact_secrets(str(exc)))
+
+
 def _start_library_access_repair() -> None:
     """Off the startup path: it reads every library file's access list once."""
     try:
         import db
         from lib import inherited_access
-        threading.Thread(target=inherited_access.repair_tree, args=(db.DRAMAS_DIR,), daemon=True,
-                         name="library-access-repair").start()
+        threading.Thread(target=_repair_library_access, args=(db.DRAMAS_DIR, inherited_access.repair_tree),
+                         daemon=True, name="library-access-repair").start()
     except Exception as exc:
         log_warning("library file access was not repaired: %s", redact_secrets(str(exc)))
 
