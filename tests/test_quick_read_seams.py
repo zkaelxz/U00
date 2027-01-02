@@ -209,6 +209,23 @@ def test_a_window_read_that_joins_nothing_says_which_test_its_boxes_failed(monke
     assert any("not joined, window cut row" in line and "0 across the cut" in line for line in lines)
 
 
+def test_a_window_read_that_only_found_punctuation_leaves_both_halves_as_read():
+    sent, seen, token = [], [], object()
+    upper_image, upper = _picture("p30", region_at_bottom=True)
+    lower_image, lower = _picture("p31", region_at_top=True)
+    read = _window_reader(seen)
+
+    def junk(content):
+        answer = read(content)
+        answer["regions"][0]["translated_text"] = "."
+        return answer
+    seams.submit("run-k", upper_image, upper, sent.append, token, junk)
+    seams.submit("run-k", lower_image, lower, sent.append, token, junk)
+    seams.wait(token)
+    assert not any(r.get("seam_joined") for r in upper["regions"] + lower["regions"])
+    assert [r["translated_text"] for r in upper["regions"] + lower["regions"]] == ["Half one", "Half two"]
+
+
 def test_a_seam_whose_joined_region_covers_a_balloon_of_the_page_is_left_as_read():
     box = {"x": 60, "y": 20, "w": 120, "h": 40, "source_text": "熱搜", "translated_text": "Trending"}
     joined, lower = _joined_or_not(extra_page_box=box)

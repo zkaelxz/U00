@@ -160,13 +160,15 @@ def merge(upper: dict, lower: dict, read_window) -> bool:
     answer = read_window(window_png)
     picture, top_pic, low_pic = (_decode(answer or {}), _decode(up), _decode(low))
     if picture is None or top_pic is None or low_pic is None:
-        get_logger().info("seam: not joined, a picture to draw on was missing (window %s, upper %s, lower %s)",
+        get_logger().info("seam: not joined, a picture to draw on was missing (the window read drew a picture: %s; upper %s, lower %s)",
                           picture is not None, top_pic is not None, low_pic is not None)
         return False
     _dump_window(upper, lower, rows, window_png, picture, answer, cut_up, cut_low)
     others = [_in_window(r, u_height - rows, rows) for r in up["regions"] if r not in cut_up] + \
              [_in_window(r, -rows, rows) for r in low["regions"] if r not in cut_low]
-    crossing = [r for r in answer["regions"] if r["y"] < rows < r["y"] + r["h"] and (r.get("translated_text") or "").strip()
+    # Punctuation alone ("." from a mis-read window) is no English: pasting it would blank both halves of the balloon.
+    crossing = [r for r in answer["regions"] if r["y"] < rows < r["y"] + r["h"]
+                and any(c.isalnum() for c in r.get("translated_text") or "")
                 and any(_shared(r, c) for c in cut_up) and any(_shared(r, c) for c in cut_low)]
     if not crossing:
         _log_no_crossing(answer, rows, cut_up, cut_low)
