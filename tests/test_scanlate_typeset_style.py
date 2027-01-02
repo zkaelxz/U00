@@ -292,18 +292,6 @@ def test_flat_ground_luma_is_none_over_art():
     assert R._flat_ground_luma(noise, box) is None
 
 
-def test_coloured_lettering_on_light_paper_is_white_with_its_own_colour_outline():
-    from PIL import ImageDraw
-    page = Image.new("RGB", (160, 60), (252, 252, 252))
-    style = TypesetStyle(stroke=True).on_ground(252)
-    style.draw_text(ImageDraw.Draw(page), (10, 5), "COCO", ImageFont.load_default(34), (118, 107, 170))
-    colours = {px for px in page.getdata()}
-    assert (255, 255, 255) in colours and (118, 107, 170) in colours
-    black = Image.new("RGB", (160, 60), (252, 252, 252))
-    style.draw_text(ImageDraw.Draw(black), (10, 5), "COCO", ImageFont.load_default(34), (10, 10, 10))
-    assert (10, 10, 10) in set(black.getdata()) and (255, 255, 255) in set(black.getdata())
-
-
 def test_outline_keeps_the_original_edge_colour_and_the_fill():
     from PIL import ImageDraw
     page = Image.new("RGB", (160, 60), (110, 110, 115))
@@ -342,8 +330,3 @@ def _stroke_fill_pixels(fill, edge_colour=None, size=40):
 def test_letters_and_outline_of_close_brightness_keep_the_plain_outline():
     """Blue letters in a blue outline merge into a blob, so the original's edge colour is ignored."""
     assert (40, 40, 200) not in _stroke_fill_pixels((60, 60, 190), (40, 40, 200))
-
-
-def test_coloured_lettering_keeps_its_fill_when_white_would_not_contrast_with_its_colour():
-    pixels = _stroke_fill_pixels((170, 170, 230))
-    assert (255, 255, 255) in pixels and (170, 170, 230) in pixels
