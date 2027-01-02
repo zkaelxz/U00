@@ -346,6 +346,11 @@ def _language_runs(works: list) -> list:
     return runs
 
 
+# About 2.5 times the 95th percentile of cloud answers in the saved Live logs (3.1 s; 99% under
+# 8.1 s), so a re-send follows a stuck request, not one that is merely slow.
+CLOUD_REQUEST_SOFT_LIMIT_SECONDS = 8.0
+
+
 class TranslationWorker:
     """Translates chunks on one thread, oldest first; chunks that waited while a
     request ran go together in the next one, which costs a hosted model little
@@ -428,9 +433,10 @@ class TranslationWorker:
     def _run(self) -> None:
         # Context variables do not cross threads: without these an Ollama request
         # here could not be abandoned, and a retry backoff would not see Stop.
-        from engine_backends.local import abort_check_var
+        from engine_backends.local import abort_check_var, soft_request_limit_var
         from engine_backends.shared import _cancel_check_var
-        tokens = (_cancel_check_var.set(self._stop_now), abort_check_var.set(self._stop_now))
+        tokens = (_cancel_check_var.set(self._stop_now), abort_check_var.set(self._stop_now),
+                  soft_request_limit_var.set(CLOUD_REQUEST_SOFT_LIMIT_SECONDS))
         try:
             while True:
                 works = self._next()
@@ -441,6 +447,7 @@ class TranslationWorker:
         finally:
             _cancel_check_var.reset(tokens[0])
             abort_check_var.reset(tokens[1])
+            soft_request_limit_var.reset(tokens[2])
 
     def _translate(self, works: list) -> bool:
         """False once the session was cancelled."""
