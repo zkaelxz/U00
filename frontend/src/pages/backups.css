@@ -2,7 +2,8 @@
    snapshot block (libraryAdmin/SnapshotBlock.tsx). */
 
 /* The frequency row wraps on narrow screens so the segmented control drops under its label. */
-.auto-backup .setting-list > .backup-frequency { flex-wrap: wrap; }
+.auto-backup .setting-list > .backup-frequency,
+.auto-backup .setting-list > .backup-keep { flex-wrap: wrap; }
 .auto-backup .setting-list { margin: 0; }
 .auto-backup { display: grid; gap: var(--space-3); }
 /* A folder path needs room, not the whole card. */

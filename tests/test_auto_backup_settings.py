@@ -28,7 +28,7 @@ class TestSettings:
     def test_defaults_on_daily_db_only_default_folder(self, isolated_db):
         s = abt_.get_settings()
         assert s == {"enabled": True, "frequency": "daily", "include_media": False,
-                     "folder": ""}
+                     "folder": "", "keep_copies": 0}
         ov = abs_.settings_overview()
         assert ov["enabled"] is True and ov["next_run_at"] is not None
         assert ov["same_drive_as_library"] is True and ov["problem"] is None
@@ -51,7 +51,7 @@ class TestSettings:
         abs_.set_settings(enabled=True, frequency="daily", include_media=True)
         abs_.set_settings(frequency="monthly")
         assert abt_.get_settings() == {"enabled": True, "frequency": "monthly",
-                                       "include_media": True, "folder": ""}
+                                       "include_media": True, "folder": "", "keep_copies": 0}
 
     @pytest.mark.parametrize("kw", [
         {"enabled": "yes"}, {"enabled": 1}, {"frequency": "hourly"}, {"frequency": "Weekly"},
@@ -499,10 +499,15 @@ class TestProblem:
     def _settings(self, **kw):
         return {**abt_.DEFAULT_SETTINGS, **kw}
 
-    def test_off_by_choice_is_quiet(self, isolated_db):
-        abs_.set_settings(enabled=False)
-        assert abs_.settings_overview()["problem"] is None
-        assert abt_.problem(self._settings(enabled=False), {"last_error": "boom"}, self.NOW) is None
+    def test_off_is_quiet_while_the_newest_copy_is_recent(self):
+        recent = abt_._iso(self.NOW - datetime.timedelta(days=6))
+        assert abt_.problem(self._settings(enabled=False),
+                            {"last_error": "boom", "last_success_at": recent}, self.NOW) is None
+
+    def test_off_is_reported_once_the_newest_copy_is_over_a_week_old_or_missing(self):
+        old = abt_._iso(self.NOW - datetime.timedelta(days=8))
+        assert abt_.problem(self._settings(enabled=False), {"last_success_at": old}, self.NOW) == "off"
+        assert abt_.problem(self._settings(enabled=False), {}, self.NOW) == "off"
 
     def test_failed_last_run(self):
         assert abt_.problem(self._settings(), {"last_error": "boom"}, self.NOW) == "failing"
@@ -539,6 +544,7 @@ class TestProblem:
         assert abs_.settings_overview()["problem"] is None
         monkeypatch.undo()
         abs_.set_settings(enabled=False)
+        abt_._update_state(last_success_at=abt_._iso(abt_._now()))
         assert abs_.settings_overview()["problem"] is None
 
     def test_titles_are_not_counted_once_the_note_cannot_show(self, isolated_db, monkeypatch):
