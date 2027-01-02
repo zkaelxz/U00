@@ -171,6 +171,12 @@ def _startup_sweeps() -> list:
     from jobs import gpu_slots
     from services import jobs_service, usage_counts_service
     log = logging.getLogger(__name__)
+    # First: the older app folder that still holds the faces is pruned at the next update.
+    try:
+        from scanlate import scanlate_fonts
+        scanlate_fonts.adopt_older_fonts_at_startup()
+    except Exception:
+        log.warning("Carrying the comic lettering faces over failed", exc_info=True)
     cut_off = []
     try:
         cut_off = jobs_service.sweep_at_startup()

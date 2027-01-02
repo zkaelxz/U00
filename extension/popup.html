@@ -75,7 +75,7 @@
       <div class="switches">
         <input type="checkbox" id="store" checked hidden>
         <label class="switch"><input type="checkbox" role="switch" id="overlay" checked><span>Draw over page</span></label>
-        <div class="row"><label class="switch"><input type="checkbox" role="switch" id="typeset"><span>Clean and typeset pages</span></label><span class="help"><button type="button" class="help-btn" aria-label="Help: Clean and typeset pages" aria-describedby="help-typeset" aria-expanded="false">i</button><span id="help-typeset" role="tooltip" class="help-text" hidden>Off: pages are saved with their text and the preview is drawn over the page. On: Baihe also erases the original lettering and puts the English in, in saved pages too, so Typeset is already on when you open the title. It adds a few seconds per page on the PC running Baihe.</span></span></div>
+        <div class="row"><label class="switch"><input type="checkbox" role="switch" id="typeset"><span>Clean and typeset pages</span></label><span class="help"><button type="button" class="help-btn" aria-label="Help: Clean and typeset pages" aria-describedby="help-typeset" aria-expanded="false">i</button><span id="help-typeset" role="tooltip" class="help-text" hidden>On (the default): Baihe erases the original lettering and puts the English in, in saved pages too, so Typeset is already on when you open the title. Off: pages are saved with their text and a preview is drawn over the page. It adds a few seconds per page on the PC running Baihe.</span></span></div>
       </div>
       <button id="openLettering" type="button" class="nav-row"><span>Lettering</span><span aria-hidden="true">›</span></button>
     </div>
@@ -183,7 +183,7 @@
         </select>
         <label for="typesetFont">Font</label>
         <select id="typesetFont">
-          <option value="default">Default (Anime Ace)</option>
+          <option value="default">Default</option>
           <option value="bangers">Bangers</option>
           <option value="anime_ace">Anime Ace</option>
           <option value="wild_words">CC Wild Words</option>

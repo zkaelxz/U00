@@ -185,6 +185,7 @@ def test_an_outlined_column_is_widened_rather_than_cut_into_half_words(monkeypat
     assert not any(n.endswith("-") for n in wider) and wider_size >= size
 
 
+@pytest.mark.comic_face
 @pytest.mark.parametrize("own_rim", [False, True])
 def test_a_column_on_the_picture_is_widened_at_a_readable_size_too(monkeypatch, own_rim):
     """A narrower face fits a column large enough, but only with its words cut."""

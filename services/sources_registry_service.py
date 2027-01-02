@@ -30,7 +30,8 @@ from lib.errors import (ConflictError, InvalidInputError, NotFoundError,
                                      UnsupportedOperationError)
 from services import private_sites_service
 from services.sources_extension_service import (
-    _ROTATING_EXTENSION_ONLY_HOST, EXTENSION_ONLY_SITES, ROTATING_SITE_NAME, require_not_extension_only)
+    _ROTATING_EXTENSION_ONLY_HOST, EXTENSION_ONLY_SITES, FOLLOW_RECORD_KEY, MAX_REJECTED, follow_rotating_host, ROTATING_SITE_NAME, require_not_extension_only)
+from sources import domains
 from sources import auth_browser, cache as src_cache, extension_marker, health, ladder, pacing, registry, store
 from sources import http as src_http
 from sources import http_transport
@@ -163,7 +164,7 @@ def _summary(name: str, cls) -> dict:
     return {
         "name": name,
         "display_name": cls.display_name or name,
-        "homepage": cls.homepage,
+        "homepage": domains.current_homepage(cls),
         "content_types": list(cls.content_types),
         "languages": list(cls.languages),
         "supports": {m: bool(adapter.supports(m)) for m in
@@ -257,6 +258,9 @@ def get_settings() -> dict:
     out["cache_modes"] = list(src_cache.MODES)
     stats = src_cache.RawCache().stats()
     out["cache"] = {"entries": stats["entries"], "bytes": stats["bytes"]}
+    rec = s.get(FOLLOW_RECORD_KEY)
+    out["blacktoon_followed"] = ({"host": rec["host"], "previous": rec["previous"]}
+                                 if isinstance(rec, dict) and rec.get("host") == s.get("blacktoon_host") else None)
     # The owner's private list first (it carries the labels); the built-in names fill in for any host it lacks.
     private = private_sites_service.entries()
     listed = {private_sites_service.host_of(e["url"]) for e in private}
@@ -514,6 +518,24 @@ def _rotating_host(value) -> str:
     return host
 
 
+def _settle_followed_host(chosen: str) -> None:
+    """Any save of the address closes the automatic change for good: keeping it is the default, and
+    going back to the previous address (Undo) also stops that address coming back by itself."""
+    rec = store.get_setting(FOLLOW_RECORD_KEY)
+    if not isinstance(rec, dict):
+        return
+    if chosen != rec.get("host"):
+        rejected = [h for h in (store.get_setting("blacktoon_follow_rejected") or []) if h != rec.get("host")]
+        store.set_setting("blacktoon_follow_rejected", ([rec.get("host")] + rejected)[:MAX_REJECTED])
+    store.set_setting(FOLLOW_RECORD_KEY, None)
+
+
+def follow_rotating_site() -> dict:
+    """Looks for a moved address (rate-limited inside) and answers with the settings."""
+    follow_rotating_host()
+    return get_settings()
+
+
 def _import_hosts(value) -> list:
     """Hosts, lower-cased and de-duplicated; a pasted link is cut to its host."""
     if not isinstance(value, list) or len(value) > MAX_IMPORT_HOSTS:
@@ -582,6 +604,8 @@ def update_settings(changes: dict) -> dict:
                            ("session_break_min_delay", "session_break_max_delay")):
         if lo_key in clean or hi_key in clean:
             clean[hi_key] = max(merged[lo_key], merged[hi_key])
+    if "blacktoon_host" in clean:
+        _settle_followed_host(clean["blacktoon_host"])
     for k, v in clean.items():
         store.set_setting(k, v)
     if clean.get("check_interval_hours", cur["check_interval_hours"]) != cur["check_interval_hours"]:

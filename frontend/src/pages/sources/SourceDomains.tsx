@@ -37,9 +37,11 @@ const DESCRIBE = { pcOnly: true, serverText: true }
 /** Per-source address lists (PC only). Renders nothing when the server has no such routes. */
 export function SourceDomains({
   extensionSites = [],
+  followed,
   onSettings,
 }: {
   extensionSites?: ExtensionSite[]
+  followed?: SourcesSettings['blacktoon_followed']
   onSettings?: (s: SourcesSettings) => void
 }) {
   const [entries, setEntries] = useState<SourceDomainEntry[] | null>(null)
@@ -89,7 +91,7 @@ export function SourceDomains({
           onRefresh={load}
         />
       ))}
-      <ExtensionOnlySites sites={extensionSites} onSettings={onSettings} />
+      <ExtensionOnlySites sites={extensionSites} followed={followed} onSettings={onSettings} />
     </ManageCard>
   )
 }

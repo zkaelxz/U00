@@ -235,6 +235,8 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/dramas/duplicates/scan` | admin.library |
 | `POST /api/dramas/same` | library.create |
 | `DELETE /api/dramas/{drama_id}` | local_only() |
+| `POST /api/dramas/{drama_id}/chapters/delete` | local_only() |
+| `POST /api/dramas/{drama_id}/chapters/reorder` | local_only() |
 | `GET /api/dramas/{drama_id}/cover` | library.read |
 | `POST /api/dramas/{drama_id}/cover` | media.upload |
 | `POST /api/dramas/{drama_id}/cover/from-site` | lines.edit |
@@ -522,6 +524,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/novel/dramas/{drama_id}/raw-novel` | media.upload |
 | `GET /api/novel/dramas/{drama_id}/raw-novel/chapters` | library.read |
 | `GET /api/novel/dramas/{drama_id}/raw-novel/chapters/{number}` | lines.read |
+| `POST /api/novel/dramas/{drama_id}/raw-novel/chapters/{number}/delete` | local_only() |
 | `POST /api/novel/dramas/{drama_id}/raw-novel/chapters/{number}/move` | lines.edit |
 | `POST /api/novel/dramas/{drama_id}/raw-novel/chapters/{number}/rename` | lines.edit |
 | `POST /api/novel/dramas/{drama_id}/raw-novel/remove` | local_only() |
@@ -695,6 +698,8 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/scanlate/dramas/{drama_id}/view-prefs` | library.read |
 | `POST /api/scanlate/dramas/{drama_id}/view-prefs` | lines.edit |
 | `GET /api/series` | library.read |
+| `GET /api/series/tidy` | local_only() |
+| `POST /api/series/tidy` | local_only() |
 | `GET /api/series/{series_id}` | library.read |
 | `GET /api/series/{series_id}/auto-run` | library.read |
 | `POST /api/series/{series_id}/auto-run/ceiling` | jobs.start |
@@ -807,6 +812,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/sources/settings` | admin.settings |
 | `POST /api/sources/settings` | local_only() |
 | `POST /api/sources/settings/proxy` | local_only() |
+| `POST /api/sources/settings/rotating-site-follow` | local_only() |
 | `GET /api/sources/tracked` | library.read |
 | `POST /api/sources/tracked` | sources.import |
 | `POST /api/sources/tracked/auto-import` | sources.import |

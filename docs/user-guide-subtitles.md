@@ -556,7 +556,10 @@ profiles in groups; tap one to choose it.
 - **Aliases fix the transcript.** After a transcription finishes, every spelling you saved as an alias of a
   glossary term is rewritten to the term's own text in the title's source lines (only whole names, and never a
   spelling two terms share). Titles of the same series share the glossary, so a spelling you confirm once is
-  fixed in that creator's later titles too. Translation is told about them as well: the glossary it receives
+  fixed in that creator's later titles too. A Traditional alias also matches a Simplified line (and the
+  other way round); the fix is written in the title's own script. A title you add to a series after it was
+  transcribed gets the same fix on its existing lines, except lines you edited by hand: the popup says how
+  many names it fixed, and History holds one step to undo it. Translation is told about them as well: the glossary it receives
   lists each term's aliases ("also written in the source as ..."), so a spelling still in the lines (an
   imported file, a comic page, a spelling you confirmed after transcribing) is read as the same name. The
   stored source text is not changed by this, and only aliases you confirmed are sent.

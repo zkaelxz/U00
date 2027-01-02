@@ -30,8 +30,8 @@ _SUMMARY_FIELDS = tuple(f for f in DramaSummary.model_fields
                                     "pages_translated", "new_chapters", "followed", "read_percent", "unread_chapters"))
 _DETAIL_FIELDS = tuple(f for f in DramaDetail.model_fields
                        if f not in ("custom_tags", "is_private", "owned_by_me", "made_by_me", "has_audio", "has_novel_reference",
-                                    "has_cover_art", "original_media", "source_url", "keep_original", "line_count", "translated_count", "page_count",
-                                    "pages_translated", "new_chapters", "followed", "read_percent", "unread_chapters"))
+                                    "has_cover_art", "original_media", "source_url", "keep_original", "series_glossary_only", "line_count", "translated_count", "page_count",
+                                    "pages_translated", "new_chapters", "followed", "read_percent", "unread_chapters", "names_fixed"))
 
 
 def _original_media(drama: dict) -> Literal["video", "audio"] | None:
@@ -64,6 +64,7 @@ def _to_summary(drama: dict) -> DramaSummary:
 def to_detail(drama: dict) -> DramaDetail:
     fields: dict[str, Any] = {f: drama.get(f) for f in _DETAIL_FIELDS}
     return DramaDetail(**fields,
+                       names_fixed=drama.get("names_fixed") or 0,
                        custom_tags=library_service.split_custom_tags(drama),
                        # Never the query: a pasted download link can carry a token.
                        source_url=source_link_service.shown_link(drama) or None,
@@ -71,7 +72,8 @@ def to_detail(drama: dict) -> DramaDetail:
                        has_novel_reference=novel_files_service.has_reference(drama["id"], drama),
                        has_cover_art=bool(drama.get("cover_art_filename")),
                        original_media=_original_media(drama),
-                       keep_original=bool(drama.get("keep_original")))
+                       keep_original=bool(drama.get("keep_original")),
+                       series_glossary_only=library_service.is_own_glossary_series(drama.get("series_id")))
 
 
 @router.get("/dramas", dependencies=[require_permission("library.read")], response_model=DramaListResponse,

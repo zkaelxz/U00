@@ -194,6 +194,11 @@ def balloon_text(b: dict, all_caps: bool = False) -> str:
     return text.upper() if all_caps or b.get("language") in _CAPS_LANGUAGES else text
 
 
+def sets_in_capitals(b: dict) -> bool:
+    """True when `_in_balloon_capitals` would set this balloon's English in capitals."""
+    return b.get("language") in _CAPS_LANGUAGES and (b.get("kind") or "bubble") in _CAPS_KINDS
+
+
 def _in_balloon_capitals(regions: list, all_caps: bool = False) -> list:
     """Copies, so the stored text keeps the case the person sees in Review."""
     # A sentence read as a sign (wordy_sfx) is speech or narration the detector took for lettering on the art.

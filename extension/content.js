@@ -677,6 +677,13 @@
 
   // -- overlay ---------------------------------------------------------
 
+  // The browser's own page translation rewrites text it finds on the page: it would turn the
+  // original a click reveals into English, and re-translate our English.
+  function noTranslate(el) {
+    el.setAttribute("translate", "no");
+    return el;
+  }
+
   function ensureStyles() {
     if (document.getElementById("baihe-overlay-styles")) return;
     const style = document.createElement("style");
@@ -693,12 +700,18 @@
                    line-height: 1.12; pointer-events: auto; cursor: help;
                    white-space: pre-wrap; word-break: break-word; }
       .baihe-box[data-kind="narration"] { border-radius: 2px; }
-      .baihe-box { background: rgba(255,255,255,0.98); }
+      .baihe-box { background: #fff; }
+      .baihe-box.baihe-hit { background: transparent; cursor: help; }
+      .baihe-box.baihe-hit.baihe-showing-original { color: #111; }
+      .baihe-bridge { position: absolute; border-radius: 50%; background: #fff; z-index: -1;
+                      pointer-events: none; }
       .baihe-typeset { position: absolute; top: 0; left: 0; width: 100%; height: 100%;
                        pointer-events: none; }
       .baihe-box.baihe-untranslated { outline: 2px dashed #c0392b; outline-offset: -2px; }
+      .baihe-box.baihe-caps { text-transform: uppercase; }
+      .baihe-box.baihe-showing-original { text-transform: none; }
       .baihe-box.baihe-bold { font-weight: 700; }
-      .baihe-box.baihe-showing-original { background: rgba(255,244,214,0.96);
+      .baihe-box.baihe-showing-original { background-color: rgb(255,244,214) !important;
                                           font-style: italic; }
       .baihe-hidden { display: none !important; }
       .baihe-capture-chip { display: flex; align-items: center; gap: 10px; }
@@ -728,8 +741,8 @@
 
   function toast(message, ms = 4200) {
     ensureStyles();
-    const el = document.createElement("div");
-    el.className = "baihe-toast";
+    const el = noTranslate(document.createElement("div"));
+    el.className = "baihe-toast notranslate";
     el.textContent = message;
     document.documentElement.appendChild(el);
     setTimeout(() => el.remove(), ms);
@@ -739,8 +752,8 @@
     let entry = state.active.get(el);
     if (entry) return entry;
     ensureStyles();
-    const layer = document.createElement("div");
-    layer.className = "baihe-layer";
+    const layer = noTranslate(document.createElement("div"));
+    layer.className = "baihe-layer notranslate";
     document.body.appendChild(layer);
     entry = { layer, regions: [], naturalWidth: 0 };
     state.active.set(el, entry);
@@ -755,17 +768,17 @@
     entry.naturalWidth = elementSize(el).width;
     entry.picture = pictureOf(el);
     entry.layer.textContent = "";
-    if (regions.typesetImage) {
+    entry.bridges = [];
+    entry.boxes = [];
+    const typeset = !!regions.typesetImage;
+    if (typeset) {
       // Baihe's own cleaned and typeset page replaces the preview boxes: it erases the lettering,
       // fits the text to each balloon's real shape and leaves sound effects alone.
       const image = document.createElement("img");
       image.className = "baihe-typeset";
       image.src = regions.typesetImage;
       image.alt = "";
-      entry.regions = [];
       entry.layer.appendChild(image);
-      positionOverlay(el);
-      return;
     }
     entry.regions = regions;
     for (const region of regions) {
@@ -773,13 +786,21 @@
       // Sound effects and skipped regions keep their original lettering, as in the typeset page.
       if (region.left_alone) continue;
       const box = document.createElement("div");
+      // On a typeset page the box is an invisible click area that shows the original on a click.
       box.className = "baihe-box" +
+        (typeset ? " baihe-hit" : "") +
         (region.font_category === "bold" ? " baihe-bold" : "") +
-        (region.untranslated ? " baihe-untranslated" : "");
+        (region.untranslated && !typeset ? " baihe-untranslated" : "") +
+        (region.caps ? " baihe-caps" : "");
       box.dataset.kind = region.kind || "bubble";
+      if (typeset) box.dataset.hit = "1";
+      if (!typeset && /^#[0-9a-f]{6}$/i.test(region.paper || "")) {
+        box.style.background = region.paper;
+        box.style.color = paperIsDark(region.paper) ? "#fff" : "#111";
+      }
       box.dataset.translated = region.translated_text || "";
       box.dataset.original = region.source_text || "";
-      box.textContent = region.translated_text || region.source_text || "";
+      box.textContent = typeset ? "" : (region.translated_text || region.source_text || "");
       box.title = region.source_text ? `Original: ${region.source_text}` : "";
       // Click-to-see-original, so a translation is always checkable
       // against what is actually printed on the page.
@@ -787,13 +808,41 @@
         event.preventDefault();
         event.stopPropagation();
         const showingOriginal = box.classList.toggle("baihe-showing-original");
+        // On a typeset page "the original" is the page's own picture under it, shown in place; a
+        // picture the browser cannot reuse (a canvas) falls back to the text that was read.
+        if (typeset && el.tagName === "IMG" && (el.currentSrc || el.src)) {
+          box.textContent = "";
+          if (showingOriginal) {
+            box.dataset.pic = el.currentSrc || el.src;
+            applyPicture(box, el);
+          } else {
+            delete box.dataset.pic;
+            box.style.backgroundImage = "";
+          }
+          return;
+        }
         box.textContent = showingOriginal
           ? (box.dataset.original || "(nothing was read here)")
-          : (box.dataset.translated || box.dataset.original || "");
+          : (typeset ? "" : (box.dataset.translated || box.dataset.original || ""));
+        if (box.dataset.fitStart) fitText(box, Number(box.dataset.fitStart));
       });
       entry.layer.appendChild(box);
+      entry.boxes.push(box);
     }
     positionOverlay(el);
+  }
+
+  // Shows the part of the page's own picture that lies under the box, at the picture's scale.
+  function applyPicture(box, el) {
+    const rect = el.getBoundingClientRect();
+    const natural = elementSize(el);
+    if (!natural.width || !natural.height) return;
+    const left = parseFloat(box.style.left) || 0;
+    const top = parseFloat(box.style.top) || 0;
+    box.style.backgroundImage = `url("${String(box.dataset.pic).replace(/["\\]/g, "")}")`;
+    box.style.backgroundSize = `${rect.width}px ${rect.height}px`;
+    box.style.backgroundPosition = `${-left}px ${-top}px`;
+    box.style.backgroundRepeat = "no-repeat";
   }
 
   // Image coordinates -> screen coordinates, by the element's own
@@ -816,35 +865,100 @@
     layer.style.top = `${rect.top + window.scrollY}px`;
     layer.style.width = `${rect.width}px`;
     layer.style.height = `${rect.height}px`;
-    const boxes = layer.children;
+    const boxes = entry.boxes || [];
     const visible = entry.regions.filter((r) => (r.translated_text || r.source_text) && !r.left_alone);
     for (let i = 0; i < boxes.length && i < visible.length; i += 1) {
       placeBox(boxes[i], visible[i], scaleX, scaleY, rect.width, rect.height);
     }
+    for (const box of boxes) if (box.dataset && box.dataset.pic) applyPicture(box, el);
+    if (!entry.regions.typesetImage) bridgeCovers(entry, layer, visible, scaleX, scaleY);
   }
+
+  // One balloon can come back as two regions (a lettering block and an aside under it). Each cover
+  // is only the middle of its box, so lettering in the gap between them would stay; a cover behind
+  // both, over the larger one's width, closes the gap. Only boxes that overlap or touch count, so
+  // balloons that are truly apart keep their outline between them.
+  function bridgeCovers(entry, layer, visible, scaleX, scaleY) {
+    const wanted = [];
+    const roundish = (r) => (r.kind || "bubble") === "bubble" || r.kind === "thought";
+    for (let i = 0; i < visible.length; i += 1) {
+      for (let j = i + 1; j < visible.length; j += 1) {
+        const a = visible[i];
+        const b = visible[j];
+        if (!roundish(a) || !roundish(b)) continue;
+        const overlapX = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+        const gapY = Math.max(a.y, b.y) - Math.min(a.y + a.h, b.y + b.h);
+        if (overlapX < 0.5 * Math.min(a.w, b.w) || gapY > 0.05 * Math.min(a.h, b.h)) continue;
+        wanted.push([i, j]);
+      }
+    }
+    const made = entry.bridges || (entry.bridges = []);
+    while (made.length > wanted.length) made.pop().remove();
+    while (made.length < wanted.length) {
+      const bridge = document.createElement("div");
+      bridge.className = "baihe-bridge";
+      layer.appendChild(bridge);
+      made.push(bridge);
+    }
+    const boxes = entry.boxes || [];
+    wanted.forEach(([i, j], n) => {
+      const a = visible[i];
+      const b = visible[j];
+      const wide = a.w >= b.w ? a : b;
+      const top = Math.min(a.y, b.y);
+      const bottom = Math.max(a.y + a.h, b.y + b.h);
+      const share = COVER_SHARE.round;
+      const height = (bottom - top) * scaleY * share;
+      const bridge = made[n];
+      bridge.style.left = `${wide.x * scaleX + wide.w * scaleX * (1 - share) / 2}px`;
+      bridge.style.width = `${wide.w * scaleX * share}px`;
+      bridge.style.top = `${top * scaleY + (bottom - top) * scaleY * (1 - share) / 2}px`;
+      bridge.style.height = `${height}px`;
+      const paper = boxes[i] && boxes[i].style && boxes[i].style.background;
+      if (paper) bridge.style.background = paper;
+    });
+  }
+
+  const paperIsDark = (hex) => (parseInt(hex.slice(1, 3), 16) * 299 + parseInt(hex.slice(3, 5), 16) * 587
+    + parseInt(hex.slice(5, 7), 16) * 114) / 1000 < 110;
+
+  // The detector's box is the whole balloon, outline included; the cover takes only the middle of it so
+  // the drawn outline stays, and is opaque so the original lettering cannot show through.
+  const HIT_GROW_X = 0.8;
+  const HIT_GROW_Y = 0.45;
+  const COVER_SHARE = { round: 0.84, flat: 0.94 };
 
   // A box the page is cropped around (the edge of the image) would clip its text, so it is
   // kept inside the page; the text is then shrunk until it fits what is left.
   function placeBox(box, region, scaleX, scaleY, maxW, maxH) {
-    const left = Math.max(0, region.x * scaleX);
-    const top = Math.max(0, region.y * scaleY);
-    const width = Math.max(1, Math.min(region.w * scaleX, maxW - left));
-    const height = Math.max(1, Math.min(region.h * scaleY, maxH - top));
+    const round = box.dataset.kind === "bubble" || box.dataset.kind === "thought";
+    // An invisible click area takes the whole balloon: there is no cover to keep inside the outline.
+    const hit = box.dataset.hit === "1";
+    const share = hit ? 1 : round ? COVER_SHARE.round : COVER_SHARE.flat;
+    // The typeset English can run wider than the lettering it replaced, so a click area reaches past
+    // the detected box; what it shows on a click is the original picture, so the extra is harmless.
+    const grow = hit ? { x: HIT_GROW_X, y: HIT_GROW_Y } : { x: 0, y: 0 };
+    const fullW = region.w * scaleX * (1 + 2 * grow.x);
+    const fullH = region.h * scaleY * (1 + 2 * grow.y);
+    const left = Math.max(0, (region.x - region.w * grow.x) * scaleX + fullW * (1 - share) / 2);
+    const top = Math.max(0, (region.y - region.h * grow.y) * scaleY + fullH * (1 - share) / 2);
+    const width = Math.max(1, Math.min(fullW * share, maxW - left));
+    const height = Math.max(1, Math.min(fullH * share, maxH - top));
     box.style.left = `${left}px`;
     box.style.top = `${top}px`;
     box.style.width = `${width}px`;
     box.style.height = `${height}px`;
     // An ellipse only has about 70% of its bounding box to write in; narration stays a rounded box.
-    const round = box.dataset.kind === "bubble" || box.dataset.kind === "thought";
-    box.style.borderRadius = round ? "50%" : "";
-    const inset = round ? 0.15 : 0;
+    box.style.borderRadius = round && !hit ? "50%" : "";
+    const inset = round ? 0.1 : 0;
     box.style.padding = `${Math.max(2, height * inset)}px ${Math.max(2, width * inset)}px`;
     // Scrolling repositions every box; measuring text on each scroll would stall the page, so
     // the fit is redone only when the box's size changed.
     const sizeKey = `${Math.round(width)}x${Math.round(height)}`;
     if (box.dataset.fitted !== sizeKey) {
       box.dataset.fitted = sizeKey;
-      fitText(box, Math.max(8, Math.min(region.h * scaleY * 0.32, 22)));
+      box.dataset.fitStart = String(Math.max(8, Math.min(fullH * 0.32, 22)));
+      fitText(box, Number(box.dataset.fitStart));
     }
   }
 
@@ -1221,7 +1335,7 @@
     ensureStyles();
     let panel = document.getElementById("baihe-text-panel");
     if (panel) return panel;
-    panel = document.createElement("div");
+    panel = noTranslate(document.createElement("div"));
     panel.id = "baihe-text-panel";
     const header = document.createElement("div");
     header.className = "baihe-text-panel-header";
@@ -1922,8 +2036,8 @@
 
   function showCaptureChip(run) {
     ensureStyles();
-    const chip = document.createElement("div");
-    chip.className = "baihe-toast baihe-capture-chip";
+    const chip = noTranslate(document.createElement("div"));
+    chip.className = "baihe-toast baihe-capture-chip notranslate";
     const label = document.createElement("span");
     const cancel = document.createElement("button");
     cancel.type = "button";
@@ -2189,33 +2303,60 @@
     // reason, or "".
     const sendRange = async (items, range) => {
       sendingNote = ` — translating ${range.from}-${range.to} of ${range.total}`;
+      currentRange = range;
       report();
+      for (const item of items) inFlight.set(item.extracted.hash, item);
       return sendBatch(items, { dramaId, store, filterPages: items.length > 1 });
+    };
+    // Draws one answered page. A virtualised reader may have recycled the element for a later page
+    // while the batch was in flight; drawing then would put these bubbles on the wrong page.
+    const drawItem = async ({ extracted, elements, srcKey }, regions) => {
+      for (const el of elements) {
+        const isImg = el.tagName === "IMG";
+        // Kept even when drawn here: the element may show another page and then this one again.
+        if (srcKey && isImg) {
+          rememberPicture(srcKey, regions);
+          // The load that would draw it may come before this batch ends.
+          watchForPageChanges();
+        }
+        if (srcKey && el.isConnected && (!isImg || showsLoadedPicture(el)) && await currentDrawTargetKey(el) === srcKey) {
+          drawOverlay(el, regions);
+          counts.drawn += 1;
+        } else if (srcKey && isImg && drawWherePictureShows(srcKey, regions)) {
+          counts.drawn += 1;
+        }
+      }
+    };
+    // Each page is drawn as the app finishes it, not when its whole batch does.
+    const inFlight = new Map();
+    const drawnEarly = new Set();
+    let currentRange = null;
+    let answered = 0;
+    run.onPage = (page) => {
+      const item = inFlight.get(page && page.key);
+      if (!item || run.cancelled || drawnEarly.has(page.key)) return;
+      // The batch line would stand still for minutes; it counts pages as they come back instead.
+      answered += 1;
+      if (currentRange) {
+        sendingNote = ` — translated ${answered} of ${currentRange.total}`;
+        report();
+      }
+      const regions = regionsOf(page);
+      rememberAnswer(page.key, regions, store);
+      drawnEarly.add(page.key);
+      drawItem(item, regions).catch(() => drawnEarly.delete(page.key));
     };
     const onBatch = async (items, data) => {
       recordAnswers(data);
       const byHash = regionsByKey(data);
-      for (const { extracted, elements, srcKey } of items) {
-        const regions = byHash.get(extracted.hash);
+      for (const item of items) {
+        const regions = byHash.get(item.extracted.hash);
         if (!regions) continue;
-        rememberAnswer(extracted.hash, regions, store);
-        // A virtualised reader may have recycled the element for a
-        // later page while this batch was in flight; drawing then
-        // would put these bubbles on the wrong page.
-        for (const el of elements) {
-          const isImg = el.tagName === "IMG";
-          // Kept even when drawn here: the element may show another page and then this one again.
-          if (srcKey && isImg) {
-            rememberPicture(srcKey, regions);
-            // The load that would draw it may come before this batch ends.
-            watchForPageChanges();
-          }
-          if (srcKey && el.isConnected && (!isImg || showsLoadedPicture(el)) && await currentDrawTargetKey(el) === srcKey) {
-            drawOverlay(el, regions);
-            counts.drawn += 1;
-          } else if (srcKey && isImg && drawWherePictureShows(srcKey, regions)) {
-            counts.drawn += 1;
-          }
+        rememberAnswer(item.extracted.hash, regions, store);
+        inFlight.delete(item.extracted.hash);
+        if (!drawnEarly.has(item.extracted.hash)) {
+          answered += 1;
+          await drawItem(item, regions);
         }
       }
       const reused = (data.pages || []).filter((p) => p.already_stored).length;
@@ -2591,8 +2732,8 @@
   }
 
   function subsChip(subs) {
-    const chip = document.createElement("div");
-    chip.className = "baihe-subs-chip";
+    const chip = noTranslate(document.createElement("div"));
+    chip.className = "baihe-subs-chip notranslate";
     const label = document.createElement("span");
     const nudge = (step) => {
       subs.nudge = Math.round((subs.nudge + step) * 10) / 10;
@@ -2638,9 +2779,9 @@
       return { ok: true, data: { media: true, found: !!data.found, title: data.title || "", count: 0 } };
     }
     ensureSubsStyles();
-    const root = document.createElement("div");
+    const root = noTranslate(document.createElement("div"));
     root.id = "baihe-subs";
-    if (media.tagName !== "VIDEO") root.className = "baihe-subs-audio";
+    root.className = media.tagName !== "VIDEO" ? "baihe-subs-audio notranslate" : "notranslate";
     const lines = document.createElement("div");
     lines.className = "baihe-subs-lines";
     const subs = { media, root, lines, pageKey, nudge: 0, shownKey: null, listeners: [],
@@ -2672,7 +2813,7 @@
             respond(await translateVisible(message));
             break;
           case "pageReady":
-            if (state.visible && state.visible.onPage) state.visible.onPage(message.page);
+            for (const run of [state.visible, state.capture]) if (run && run.onPage) run.onPage(message.page);
             respond({ ok: true });
             break;
           case "translatePageText":
@@ -2739,7 +2880,7 @@
   });
 
   // Exposed for the popup's injected checks and for tests.
-  window.__baihe = { canvasSignature, translateVisible, sendInBatches, setOverlaysVisible, candidateElements, state, toast,
+  window.__baihe = { drawOverlay, canvasSignature, translateVisible, sendInBatches, setOverlaysVisible, candidateElements, state, toast,
                      translatePageText, collectPageText, mainContentBlock,
                      isTextPage, chapterHeading, saveNovelText, pageFacts, chapterTitles,
                      looksLikeChallengePage, sampleSignature, waitForStableSignature,

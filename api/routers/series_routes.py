@@ -4,6 +4,8 @@ services/series_service.py.
 
     GET  /api/series                                    library.read  every visible series
     GET  /api/series/{series_id}                        library.read  titles and counts
+    GET  /api/series/tidy                               PC only       one-title series that could be tidied
+    POST /api/series/tidy                               PC only       tidy the ticked ones, library copy first
     POST /api/series/{series_id}/rename                 lines.edit    editable series
     POST /api/series/{series_id}/speaker-mode           lines.edit    editable series
     POST /api/series/{series_id}/streamer               lines.edit    editable series; empty clears
@@ -44,7 +46,7 @@ from api.schemas import (SeriesAutoRunCeiling, SeriesAutoRunOn, SeriesAutoRunSta
                          SeriesDefaultsApplyResult, SeriesDefaultsPreview, SeriesDefaultsUpdate,
                          SeriesDeletePreview, SeriesDeleteRequest, SeriesDeleteResult,
                          SeriesListResponse, SeriesPage, SeriesRenameRequest, SeriesRenameResult,
-                         SeriesSharedGlossary, SeriesSharedGlossaryRequest,
+                         SeriesSharedGlossary, SeriesSharedGlossaryRequest, SeriesTidyPreview, SeriesTidyRequest, SeriesTidyResult,
                          SeriesSpeakerModeRequest, SeriesSpeakerModeResult,
                          SeriesStreamerRequest, SeriesStreamerResult, SeriesHiddenRequest, SeriesHiddenResult,
                          SeriesTmxImportRequest, SeriesTmxImportResult, error_responses)
@@ -54,6 +56,7 @@ from services import series_auto_service
 from services import series_consistency_service
 from services import series_defaults_service as defaults_svc
 from services import series_service as svc
+from services import series_tidy_service
 from services import shared_glossary_service
 from services import tm_service
 
@@ -74,6 +77,18 @@ def _id():
             summary="Every series the caller can see, with title and term counts")
 def list_series(request: Request):
     return {"items": svc.list_series(principal=request.state.principal)}
+
+
+@router.get("/tidy", dependencies=[local_only()], response_model=SeriesTidyPreview,
+            summary="One-title series named after their title that could be tidied (PC only)")
+def tidy_preview():
+    return series_tidy_service.preview()
+
+
+@router.post("/tidy", dependencies=[local_only()], response_model=SeriesTidyResult, responses=_ERRS,
+             summary="Tidy the ticked one-title series after saving a library copy (PC only)")
+def tidy_apply(body: SeriesTidyRequest, request: Request):
+    return series_tidy_service.apply(request.state.principal, body.series_ids)
 
 
 @router.get("/{series_id}", dependencies=[require_permission("library.read")],
