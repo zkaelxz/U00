@@ -808,6 +808,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/sources/settings` | admin.settings |
 | `POST /api/sources/settings` | local_only() |
 | `POST /api/sources/settings/proxy` | local_only() |
+| `POST /api/sources/settings/rotating-site-follow` | local_only() |
 | `GET /api/sources/tracked` | library.read |
 | `POST /api/sources/tracked` | sources.import |
 | `POST /api/sources/tracked/auto-import` | sources.import |

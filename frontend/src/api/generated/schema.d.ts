@@ -16354,6 +16354,13 @@ export interface components {
             /** Updated */
             updated: boolean;
         };
+        /** RotatingAddressChange */
+        RotatingAddressChange: {
+            /** Host */
+            host: string;
+            /** Previous */
+            previous: string;
+        };
         /** RunningJob */
         RunningJob: {
             /** Description */
@@ -20016,6 +20023,8 @@ export interface components {
         SourcesSettings: {
             /** Auto Queue New Chapters */
             auto_queue_new_chapters: boolean;
+            /** @description The last address change Baihe made by itself from the site's address page, until the owner saves an address; it carries the address before, for Undo. */
+            blacktoon_followed: components["schemas"]["RotatingAddressChange"] | null;
             /**
              * Blacktoon Host
              * @description The address of the rotating extension-only site as the owner last set it; empty means the built-in one.

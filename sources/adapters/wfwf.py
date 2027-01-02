@@ -1,5 +1,5 @@
 """
-sources/adapters/wfwf.py -- a Korean webtoon aggregator whose domain number rotates (wfwf546.com).
+sources/adapters/wfwf.py -- a Korean webtoon aggregator whose domain number rotates (wfwf571.com).
 
 Server-rendered pages in EUC-KR, so plain GETs are enough and no JavaScript runs
 (read live 2026-11-26).
@@ -27,7 +27,7 @@ from ..models import (AutomationPermission, ChapterInfo, ContentAccess, ContentT
                       SearchResult, SeriesInfo)
 from ..registry import register
 
-BASE_URL = "https://wfwf546.com"
+BASE_URL = "https://wfwf571.com"
 MAX_LIST_PAGES = 40
 
 _ID = re.compile(r"[0-9]{1,12}")

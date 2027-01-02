@@ -32,6 +32,7 @@ __all__ = [
     "SourceDetail",
     "SourceAttempt",
     "SourceCacheStats",
+    "RotatingAddressChange",
     "SourcesSettings",
     "SourceProfileVersion",
     "SourceProfileDomain",
@@ -229,6 +230,11 @@ class PrivateSite(BaseModel):
     extension_only: StrictBool = True
 
 
+class RotatingAddressChange(BaseModel):
+    host: str
+    previous: str
+
+
 class SourcesSettings(BaseModel):
     pace_min_delay: float
     pace_max_delay: float
@@ -246,6 +252,7 @@ class SourcesSettings(BaseModel):
     extraction_diagnostics: bool
     import_allowed_hosts: List[str] = Field(default_factory=list, description="Sites without a reader that links may be imported from away from the PC.")
     blacktoon_host: str = Field("", description="The address of the rotating extension-only site as the owner last set it; empty means the built-in one.")
+    blacktoon_followed: Optional[RotatingAddressChange] = Field(None, description="The last address change Baihe made by itself from the site's address page, until the owner saves an address; it carries the address before, for Undo.")
     proxy_configured: bool = Field(description="Whether a proxy is set. The URL is never returned.")
     cache_modes: List[str]
     cache: SourceCacheStats
