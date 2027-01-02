@@ -21,6 +21,10 @@ _RETRY_AFTER_FAILURE = 3600
 _CACHE_CEILING_BYTES = 150 * 1024 * 1024
 # The person's own page pace applies (an image pace could only be faster), so a grid of covers trickles in.
 _WAIT_FOR_TURN_SECONDS = 25
+# A source that declares no cover pace would make a grid of ~24 covers wait the full page pace (3-8 s each plus
+# session breaks), so most requests time out in the queue and the grid stays blank. A declared host interval
+# and slowdowns on 429 still apply on top of this.
+_DEFAULT_COVER_PACE = (0.5, 1.5)
 
 # Keyed by who searched too: a search is private to its starter, so another member must not learn from a cover
 # answering whether a series came up for someone else.
@@ -95,7 +99,7 @@ def _download(owner: str, source: str, series_id: str, cover_url: str, page_url:
     referer = cover_art_service.cover_referer(cover_url, page_url)
     data = client.get(cover_url, classify_body=False, headers={"Referer": referer} if referer else {},
                       action="Loading a cover", record_health=False,
-                      image_pace=adapter.cover_pace).content
+                      image_pace=adapter.cover_pace or _DEFAULT_COVER_PACE).content
     if not data or len(data) > _MAX_COVER_BYTES:
         raise InvalidInputError("No usable cover.")
     clean, ext, _, _ = cover_art_service._clean_image(data)
