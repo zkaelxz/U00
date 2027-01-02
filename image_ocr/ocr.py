@@ -1097,6 +1097,8 @@ def reader_while_hayai_downloads(source_language: str) -> str | None:
     anyway. A page read with the named reader must not be kept as Hayai's read."""
     if source_language not in ("ja", "ko") or hayai_ocr_on_disk() or not hayai_usable():
         return None
+    if source_language == "ko" and backend_problem("rapidocr") is not None:
+        return None   # Auto never picks Hayai for Korean without RapidOCR, so nothing is waiting on a download
     _start_hayai_fetch()
     return auto_ocr_backend(source_language, without_hayai=True)
 

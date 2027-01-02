@@ -1129,8 +1129,10 @@ def _translate_fresh(image: dict, job: dict, turn, cache_key: str | None, starte
         # Never part of an answer: the phone, the memory cache and the full-key entry get the trimmed regions.
         kept_read = result.pop("_kept_read", None)
         # Read by the older reader while Hayai's weights download: shown now, but not kept as the new reader's read.
-        if result.pop("_interim_reader", False):
-            cache_key, kept_read = None, None
+        interim = result.pop("_interim_reader", False)
+        if interim:
+            # On the job too: a tall pair joins its two parts afterwards and would cache the joined pages.
+            cache_key, kept_read, job["interim_reader"] = None, None, True
     except page_turns.Stopped:
         return "stopped", None
     except page_server.EndpointError as e:
@@ -1153,7 +1155,7 @@ def _translate_fresh(image: dict, job: dict, turn, cache_key: str | None, starte
     result.setdefault("seconds", {}).update(waited=round(page_turns.take_waited(), 2),
                                             total=round(time.monotonic() - started, 2))
     _show_original_when_not_redrawn(result, image, job)
-    if not job["store"] and quick_read_keep.enabled():
+    if not job["store"] and not interim and quick_read_keep.enabled():
         quick_read_keep.save(cache_key or image["key"], image["content"], image["content_type"],
                              quick_read_keep.take(), result)
     _remember_quick_read(cache_key, result)
@@ -1205,6 +1207,8 @@ def _read_pair_of(upper: dict, lower: dict, job: dict, turns: tuple, first_done)
         return _cached_quick_read(key) or _disk_cached(key)
 
     def remember(image, result):
+        if job.get("interim_reader"):
+            return
         key = _quick_read_key(image, job)
         _remember_quick_read(key, result)
         _remember_on_disk(key, _quick_read_url_key(image, job), result, job["source_url"], job.get("reader"))

@@ -180,6 +180,12 @@ class TestPageReadNeverWaitsOnDownload:
         ocr_module._hayai_fetch_thread.join(5)
         assert not ocr_module._hayai_fetch_thread.is_alive()
 
+    def test_korean_without_rapidocr_starts_no_download(self, monkeypatch):
+        monkeypatch.setattr(ocr_module, "hayai_ocr_on_disk", lambda: False)
+        monkeypatch.setattr(ocr_module, "backend_problem", lambda name, *a, **k: "missing" if name == "rapidocr" else None)
+        assert ocr_module.reader_while_hayai_downloads("ko") is None
+        assert self.fetches == []
+
     def test_other_languages_are_not_touched(self, monkeypatch):
         monkeypatch.setattr(ocr_module, "hayai_ocr_on_disk", lambda: False)
         assert ocr_module.reader_while_hayai_downloads("zh") is None
@@ -314,6 +320,7 @@ class TestInterimReadIsNotKept:
         image = {"key": "p1", "url": "", "content": b"x", "content_type": "image/jpeg"}
         status, result = bridge._translate_fresh(image, job, None, "k", 0.0)
         assert status == "page" and "_interim_reader" not in result
+        assert job.get("interim_reader", False) is interim
         return kept
 
     def test_a_page_read_with_the_reader_of_the_moment_is_not_cached(self, monkeypatch):
