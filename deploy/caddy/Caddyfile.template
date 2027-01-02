@@ -147,6 +147,8 @@
 		path /api/dramas/*/link-details/probe /api/dramas/*/link-details/apply
 		# Merging titles and moving chapters rewrite files on the PC.
 		path /api/dramas/*/restructure /api/dramas/*/restructure/preview
+		# Reordering and deleting single comic chapters move picture files on the PC.
+		path /api/dramas/*/chapters/reorder /api/dramas/*/chapters/delete
 		path /api/docs /api/docs/* /api/openapi.json /docs/*
 		# Household members may send a bug report from their own device.
 		not {
