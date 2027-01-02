@@ -6193,6 +6193,11 @@ export interface components {
             made_by_me: boolean | null;
             /** Media Type */
             media_type: string | null;
+            /**
+             * Names Fixed
+             * @default 0
+             */
+            names_fixed: number;
             /** Narration Language */
             narration_language: string | null;
             /**
@@ -6384,6 +6389,11 @@ export interface components {
             made_by_me: boolean | null;
             /** Media Type */
             media_type: string | null;
+            /**
+             * Names Fixed
+             * @default 0
+             */
+            names_fixed: number;
             /** Narration Language */
             narration_language: string | null;
             /**

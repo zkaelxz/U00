@@ -39,6 +39,10 @@ export class YouTubeClock extends EventTarget {
   private speed = 1
   // A report already on its way when a seek is sent still carries the old time; it must not pull the page back.
   private seekUntil = -Infinity
+  // The embedded player starts when told to seek before it has ever played, so opening a title at its saved place would
+  // start it, sound and all. Until the first play a seek is only held here, and sent when playing starts.
+  private started = false
+  private heldSeek: number | null = null
 
   private readonly send: (message: string) => void
   private readonly now: () => number
@@ -63,9 +67,21 @@ export class YouTubeClock extends EventTarget {
     this.base = Math.max(0, seconds)
     this.at = this.now()
     this.ended = false
-    this.seekUntil = this.at + SEEK_SETTLE_MS
-    this.send(ytCommand('seekTo', [this.base, true]))
+    if (this.started) this.seekNow(this.base)
+    else this.heldSeek = this.base
     queueMicrotask(() => this.dispatchEvent(new Event('seeked')))
+  }
+
+  private seekNow(seconds: number): void {
+    this.seekUntil = this.now() + SEEK_SETTLE_MS
+    this.send(ytCommand('seekTo', [seconds, true]))
+  }
+
+  private sendHeldSeek(): void {
+    if (this.heldSeek === null) return
+    const at = this.heldSeek
+    this.heldSeek = null
+    this.seekNow(at)
   }
 
   get playbackRate(): number {
@@ -80,6 +96,7 @@ export class YouTubeClock extends EventTarget {
   }
 
   play(): Promise<void> {
+    this.sendHeldSeek()
     this.send(ytCommand('playVideo'))
     return Promise.resolve()
   }
@@ -102,7 +119,9 @@ export class YouTubeClock extends EventTarget {
         this.dispatchEvent(new Event('loadedmetadata'))
       }
     }
-    const stale = info.currentTime !== undefined && this.now() < this.seekUntil && Math.abs(info.currentTime - this.base) > SEEK_NEAR_S
+    // While a seek is held the player still sits at its start; the page keeps the held place.
+    const stale = info.currentTime !== undefined && (this.heldSeek !== null ||
+      (this.now() < this.seekUntil && Math.abs(info.currentTime - this.base) > SEEK_NEAR_S))
     if (info.currentTime !== undefined && !stale) {
       this.base = info.currentTime
       this.at = this.now()
@@ -110,6 +129,11 @@ export class YouTubeClock extends EventTarget {
     if (info.playerState === undefined || info.playerState === this.state) return
     const wasPaused = this.paused
     this.state = info.playerState
+    if (!this.started && !this.paused) {
+      // Played from the player's own button: the held place is sent now, as play() would have.
+      this.started = true
+      this.sendHeldSeek()
+    }
     if (this.state === ENDED) {
       this.ended = true
       this.dispatchEvent(new Event('ended'))
