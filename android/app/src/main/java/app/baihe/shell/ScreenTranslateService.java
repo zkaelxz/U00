@@ -44,11 +44,11 @@ import java.util.List;
  *
  * Nothing of the screen is kept. The picture exists only as memory: a frame from the capture, a
  * bitmap, the JPEG bytes sent to the PC. This class never opens a file or the gallery, and the
- * capture session (with Android's own consent) ends with Stop, a locked phone or a revoked share.
+ * capture session (with Android's own consent) ends with Stop or a revoked share (newer Android versions also end it when the phone locks).
  */
 public class ScreenTranslateService extends Service {
     private static final String CHANNEL = "screen_translate";
-    private static final int NOTIFICATION_ID = 9;
+    private static final int NOTIFICATION_ID = 21;
     static final String ACTION_START = "app.baihe.shell.SCREEN_START";
     static final String ACTION_STOP = "app.baihe.shell.SCREEN_STOP";
     static final String EXTRA_RESULT_CODE = "result_code";
@@ -58,6 +58,9 @@ public class ScreenTranslateService extends Service {
     /** Short on purpose: an unreachable PC is a message, not a long wait. */
     private static final int READ_TIMEOUT_MS = 90_000;
     private static final int JPEG_QUALITY = 88;
+    static final String KEY_LANGUAGE = "screen_language";
+    /** The reader the PC uses; a screen has no address to learn the language from, so the person picks one. */
+    static final String[] LANGUAGES = {"ko", "zh", "ja"};
 
     private static volatile boolean running;
 
@@ -73,6 +76,10 @@ public class ScreenTranslateService extends Service {
     private WindowManager.LayoutParams buttonParams;
     private ScreenOverlayView overlay;
     private boolean busy;
+    private volatile boolean destroyed;
+    private volatile String language = "";
+    private volatile BaiheClient client;
+    private MediaProjection.Callback stopCallback;
 
     static boolean isRunning() {
         return running;
@@ -110,8 +117,17 @@ public class ScreenTranslateService extends Service {
         }
         if (projection != null) return START_NOT_STICKY;
         // The foreground service must be up before the projection is made (Android 14).
-        startForeground(NOTIFICATION_ID, notification(), Build.VERSION.SDK_INT >= 29
-                ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION : 0);
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
+            } else {
+                startForeground(NOTIFICATION_ID, notification());
+            }
+        } catch (RuntimeException e) {
+            toast("Screen translate could not start.");
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         Intent data = intent == null ? null : intent.getParcelableExtra(EXTRA_DATA);
         int code = intent == null ? 0 : intent.getIntExtra(EXTRA_RESULT_CODE, 0);
         if (data == null || !begin(code, data)) {
@@ -133,19 +149,21 @@ public class ScreenTranslateService extends Service {
             worker.start();
             work = new Handler(worker.getLooper());
             // Android 14 refuses a projection with no callback; it also ends on a locked phone or a revoked share.
-            projection.registerCallback(new MediaProjection.Callback() {
+            stopCallback = new MediaProjection.Callback() {
                 @Override
                 public void onStop() {
                     main.post(() -> {
+                        if (destroyed) return;
                         toast("Screen translate stopped.");
                         stopSelf();
                     });
                 }
-            }, main);
+            };
+            projection.registerCallback(stopCallback, main);
             measure();
             reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2);
             display = projection.createVirtualDisplay("baihe-screen-translate", width, height, density,
-                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader.getSurface(), null, null);
+                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, null, null, null);
             showButton();
             return true;
         } catch (RuntimeException e) {
@@ -237,6 +255,8 @@ public class ScreenTranslateService extends Service {
             toast("Connect Baihe first: Grab, then Settings.");
             return;
         }
+        int chosen = prefs.getInt(KEY_LANGUAGE, 0);
+        language = chosen >= 0 && chosen < LANGUAGES.length ? LANGUAGES[chosen] : "";
         // Gone before the capture, so neither the button nor the last English is read as text.
         removeOverlay();
         button.setVisibility(View.INVISIBLE);
@@ -263,8 +283,9 @@ public class ScreenTranslateService extends Service {
         });
         BaiheClient client = new BaiheClient(server, token);
         client.readTimeoutMs = READ_TIMEOUT_MS;
+        this.client = client;
         try {
-            JSONObject answer = client.readScreen(jpeg, "");
+            JSONObject answer = client.readScreen(jpeg, language);
             List<ScreenRegions.Box> boxes = ScreenRegions.parse(answer, width, height);
             finishRead(boxes, boxes.isEmpty() ? "No text found on this screen." : null);
         } catch (BaiheClient.BridgeException e) {
@@ -275,7 +296,10 @@ public class ScreenTranslateService extends Service {
         }
     }
 
-    /** The newest frame drawn after the overlay went away, as JPEG bytes, or null. */
+    /**
+     * The screen as JPEG bytes, or null. The capture is attached to the reader only for this call, so
+     * nothing is mirrored between taps, and the button is already hidden when it is attached.
+     */
     private byte[] grabFrame() {
         int oldW = width, oldH = height;
         measure();
@@ -284,59 +308,58 @@ public class ScreenTranslateService extends Service {
             reader.close();
             reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2);
             display.resize(width, height, density);
-            display.setSurface(reader.getSurface());
         }
-        drain();
-        long until = System.currentTimeMillis() + FRAME_WAIT_MS;
-        while (System.currentTimeMillis() < until) {
-            Image image = reader.acquireLatestImage();
-            if (image != null) {
-                try {
-                    return toJpeg(image);
-                } finally {
-                    image.close();
-                }
-            }
-            try {
-                Thread.sleep(40);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                return null;
-            }
-        }
-        return null;
-    }
-
-    private void drain() {
-        Image stale;
-        while ((stale = reader.acquireLatestImage()) != null) stale.close();
-        // The hide takes a frame or two to reach the display; a frame older than this is not trusted.
         try {
-            Thread.sleep(180);
+            // The hide takes a frame or two to reach the display; attaching after it means every frame is without the button.
+            Thread.sleep(200);
+            display.setSurface(reader.getSurface());
+            long until = System.currentTimeMillis() + FRAME_WAIT_MS;
+            while (System.currentTimeMillis() < until) {
+                Image image = reader.acquireLatestImage();
+                if (image != null) {
+                    try {
+                        return toJpeg(image);
+                    } finally {
+                        image.close();
+                    }
+                }
+                Thread.sleep(40);
+            }
+            return null;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+            return null;
+        } finally {
+            display.setSurface(null);
         }
-        while ((stale = reader.acquireLatestImage()) != null) stale.close();
     }
 
     private byte[] toJpeg(Image image) {
+        int w = image.getWidth(), h = image.getHeight();
         Image.Plane plane = image.getPlanes()[0];
-        ByteBuffer buffer = plane.getBuffer();
         int pixelStride = plane.getPixelStride(), rowStride = plane.getRowStride();
-        int padded = width + (rowStride - pixelStride * width) / pixelStride;
-        Bitmap bitmap = Bitmap.createBitmap(padded, height, Bitmap.Config.ARGB_8888);
+        // Some phones hand over a buffer shorter than rowStride * height; copy it into a full-size one first.
+        ByteBuffer full = ByteBuffer.allocate(rowStride * h);
+        full.put(plane.getBuffer());
+        full.rewind();
+        Bitmap padded = Bitmap.createBitmap(rowStride / pixelStride, h, Bitmap.Config.ARGB_8888);
+        Bitmap cropped = null;
         try {
-            bitmap.copyPixelsFromBuffer(buffer);
+            padded.copyPixelsFromBuffer(full);
+            cropped = Bitmap.createBitmap(padded, 0, 0, w, h);
             ByteArrayOutputStream out = new ByteArrayOutputStream(512 * 1024);
-            Bitmap.createBitmap(bitmap, 0, 0, width, height).compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out);
+            cropped.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out);
             return out.toByteArray();
         } finally {
-            bitmap.recycle();
+            padded.recycle();
+            if (cropped != null && cropped != padded) cropped.recycle();
         }
     }
 
     private void finishRead(List<ScreenRegions.Box> boxes, String message) {
         main.post(() -> {
+            // Stop may have come while the PC was still answering; nothing is drawn after it.
+            if (destroyed) return;
             busy = false;
             if (button != null) button.setText("EN");
             if (message != null) toast(message);
@@ -353,11 +376,15 @@ public class ScreenTranslateService extends Service {
                 | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
         try {
             windows.addView(overlay, p);
-            // Re-added so the button stays above the English.
-            windows.removeView(button);
-            windows.addView(button, buttonParams);
+            try {
+                // Re-added so the button stays above the English.
+                windows.removeView(button);
+                windows.addView(button, buttonParams);
+            } catch (RuntimeException ignored) {
+                // The English still shows; a tap on it clears it.
+            }
         } catch (RuntimeException e) {
-            overlay = null;
+            removeOverlay();
             toast("Could not draw over this screen.");
         }
     }
@@ -394,7 +421,11 @@ public class ScreenTranslateService extends Service {
 
     @Override
     public void onDestroy() {
+        destroyed = true;
         running = false;
+        BaiheClient inFlight = client;
+        // Off the main thread, as abort() requires; the answer of a read in flight is not wanted after Stop.
+        if (inFlight != null) new Thread(inFlight::abort, "screen-translate-abort").start();
         removeOverlay();
         try {
             if (button != null) windows.removeView(button);
@@ -404,7 +435,10 @@ public class ScreenTranslateService extends Service {
         button = null;
         if (display != null) display.release();
         if (reader != null) reader.close();
-        if (projection != null) projection.stop();
+        if (projection != null) {
+            if (stopCallback != null) projection.unregisterCallback(stopCallback);
+            projection.stop();
+        }
         if (worker != null) worker.quitSafely();
         super.onDestroy();
     }
