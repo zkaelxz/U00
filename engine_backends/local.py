@@ -415,11 +415,18 @@ def _chat_with_soft_limit(base_url: str, payload: dict, check, key, limit: float
         with _soft_limit_lock:
             _soft_limit_state["slow_in_a_row"] = 0
         return reply
+    giving_up = False
     with _soft_limit_lock:
         _soft_limit_state["slow_in_a_row"] += 1
         if _soft_limit_state["slow_in_a_row"] >= SOFT_LIMIT_GIVE_UP_AFTER:
             _soft_limit_state["slow_in_a_row"] = 0
             _soft_limit_state["paused_until"] = time.monotonic() + SOFT_LIMIT_PAUSE_SECONDS
+            giving_up = True
+    if giving_up:
+        import applog
+        applog.get_logger().info(
+            f"Live: {SOFT_LIMIT_GIVE_UP_AFTER} cloud translate requests in a row gave no answer in "
+            f"{limit:.0f} s; not sending again for {SOFT_LIMIT_PAUSE_SECONDS:.0f} s")
     resent = time.monotonic()
     reply = _ollama_chat_abortable(base_url, payload, check, cloud_key=key)
     import applog

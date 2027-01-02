@@ -84,14 +84,16 @@ def test_a_local_model_is_never_limited(monkeypatch):
     assert len(calls) == 1 and calls[0]() is False
 
 
-def test_three_stalls_in_a_row_pause_the_limit(monkeypatch):
+def test_three_stalls_in_a_row_pause_the_limit(monkeypatch, caplog):
     # A service that is slow for everyone gains nothing from a second request.
     calls = _fake(monkeypatch)
+    caplog.set_level("INFO")
     token = local.abort_check_var.set(_plain)
     try:
         for _ in range(local.SOFT_LIMIT_GIVE_UP_AFTER):
             local._ollama_chat("http://x", CLOUD)
         assert local._soft_limit_state["paused_until"] > 0
+        assert "not sending again for" in caplog.text
         before = len(calls)
         local._ollama_chat("http://x", CLOUD)
     finally:
