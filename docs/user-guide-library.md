@@ -295,6 +295,10 @@ Raw and translated text side by side, for proofing and language learning.
   titles says so: **Sorted: Title (A-Z) · Grouped: Series**. **Covers** shows a shelf of big covers, two across
   on a phone, with the title, type and a progress bar under each, plus Read and Details buttons. **Show covers**
   turns the cover pictures off in Cards and Covers.
+- **Hide test titles**: a series' Settings tab has **Keep out of the main Library**. Its titles then leave All
+  titles, the counts, Continue and recent, and the series shows **Hidden from Library**. Search still finds them,
+  and a **Hidden (n)** chip beside the quick filters (shown only when something is hidden) lists them. Switching it
+  off puts them back. Jobs, files and who can open the titles don't change.
 - **Sort by** (under **View**; a series page has **Sort titles by**) offers Date added newest first (the default)
   or oldest first, Stream / release date oldest or newest first, and Title A-Z.
 - **Cards** show a line-progress bar ("12 left" or "40 translated") and a Translate or Review button for the

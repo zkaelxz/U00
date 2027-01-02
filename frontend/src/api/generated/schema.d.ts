@@ -6440,6 +6440,12 @@ export interface components {
         DramaListResponse: {
             /** Count */
             count: number;
+            /**
+             * Hidden Count
+             * @description Titles in series hidden from the Library that this account may see (only counted when a `view` is asked for).
+             * @default 0
+             */
+            hidden_count: number;
             /** Items */
             items: components["schemas"]["DramaSummary"][];
         };
@@ -9393,6 +9399,11 @@ export interface components {
             dramas: components["schemas"]["LibraryDramaRef"][];
             /** Glossary Term Count */
             glossary_term_count: number;
+            /**
+             * Hidden From Library
+             * @default false
+             */
+            hidden_from_library: boolean;
             /** Id */
             id: number;
             /** Is Private */
@@ -17007,6 +17018,18 @@ export interface components {
             /** Titles Kept */
             titles_kept: number;
         };
+        /** SeriesHiddenRequest */
+        SeriesHiddenRequest: {
+            /** Hidden */
+            hidden: boolean;
+        };
+        /** SeriesHiddenResult */
+        SeriesHiddenResult: {
+            /** Hidden */
+            hidden: boolean;
+            /** Series Id */
+            series_id: number;
+        };
         /** SeriesListItem */
         SeriesListItem: {
             /**
@@ -17016,6 +17039,11 @@ export interface components {
             cover_title_id: number | null;
             /** Glossary Term Count */
             glossary_term_count: number;
+            /**
+             * Hidden From Library
+             * @default false
+             */
+            hidden_from_library: boolean;
             /** Id */
             id: number;
             /** Is Private */
@@ -17053,6 +17081,11 @@ export interface components {
             glossary_term_count: number;
             /** Has Instructions */
             has_instructions: boolean;
+            /**
+             * Hidden From Library
+             * @default false
+             */
+            hidden_from_library: boolean;
             /** Id */
             id: number;
             /** Is Private */
