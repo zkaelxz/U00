@@ -27,6 +27,17 @@ def _ink_columns(pixels):
     return cols.min(), cols.max()
 
 
+@pytest.fixture
+def symbol_less_face(monkeypatch):
+    """The comic faces that used to be bundled had no note, heart, star or won sign and are not in the
+    repo any more; this makes whichever face is found lack them too, as they did."""
+    from scanlate import scanlate_fonts
+    real = scanlate_fonts._font_draws
+    monkeypatch.setattr(scanlate_fonts, "_font_draws",
+                        lambda path, c: False if c in "\u266a\u2665\u2605\u20a9" and path != "cjk.ttc" else real(path, c))
+    monkeypatch.setattr(scanlate_fonts, "user_fonts_dir", lambda: None)
+
+
 def test_default_style_is_the_plain_render():
     plain, _ = _render()
     styled, _ = _render(TypesetStyle())
@@ -151,10 +162,10 @@ def test_a_box_style_overrides_only_what_the_box_sets():
 
 
 def test_line_spacing_spreads_or_tightens_the_lines():
-    narrow = {"x": 0, "y": 0, "w": 90, "h": 120}
+    narrow = {"x": 0, "y": 0, "w": 90, "h": 300}
 
     def tall(spacing):
-        image = Image.new("RGB", (200, 120), "white")
+        image = Image.new("RGB", (200, 300), "white")
         scanlate_text_layout.render_text_in_box(image, narrow, "Hello there friend again", font_size=20,
                                                 style=TypesetStyle(line_spacing=spacing))
         ink = np.where((np.asarray(image.convert("L")) < 128).any(axis=1))[0]
@@ -163,24 +174,26 @@ def test_line_spacing_spreads_or_tightens_the_lines():
 
 
 def test_a_balloon_layout_honours_line_spacing_too():
-    mask = np.ones((120, 90), dtype=bool)
+    mask = np.ones((300, 90), dtype=bool)
 
     def tall(spacing):
-        image = Image.new("RGB", (200, 120), "white")
+        image = Image.new("RGB", (200, 300), "white")
         scanlate_text_layout.render_text_in_box(
-            image, {"x": 0, "y": 0, "w": 90, "h": 120}, "Hello there friend again", font_size=20,
+            image, {"x": 0, "y": 0, "w": 90, "h": 300}, "Hello there friend again", font_size=20,
             mask=mask, style=TypesetStyle(line_spacing=spacing))
         ink = np.where((np.asarray(image.convert("L")) < 128).any(axis=1))[0]
         return ink.max() - ink.min()
     assert tall(1.4) > tall(1.0)
 
 
-def test_accented_letters_the_face_cannot_draw_become_plain_letters():
+def test_accented_letters_the_face_cannot_draw_become_plain_letters(monkeypatch):
     import os
     from scanlate import scanlate_fonts
     fonts = os.path.join(os.path.dirname(scanlate_fonts.__file__), "..", "assets", "fonts")
-    anime = os.path.join(fonts, "AnimeAce-Bold.ttf")
+    anime = os.path.join(fonts, "NoAccents.ttf")
     bangers = os.path.join(fonts, "Bangers-Regular.ttf")
+    # A face with Latin letters only, as the comic faces are (they are not in the repo any more).
+    monkeypatch.setattr(scanlate_fonts, "_font_draws", lambda face, ch: face != anime or ch.isascii())
     assert scanlate_fonts.draw_safe_text("FIANCÉ, naïve, façade, œuvre, Straße", anime) == "FIANCE, naive, facade, oeuvre, Strasse"
     assert scanlate_fonts.draw_safe_text("FIANCÉ", bangers) == "FIANCÉ"
     assert scanlate_fonts.draw_safe_text("plain ascii", anime) == "plain ascii"
@@ -218,7 +231,7 @@ def test_a_mark_the_face_cannot_draw_is_left_out_or_spelled_instead_of_set_as_an
         assert scanlate_fonts.draw_safe_text("\u20a9500", face) == "\u20a9500", "a lost currency sign changes the meaning"
 
 
-def test_a_balloon_with_only_a_note_is_set_in_a_font_that_has_it(monkeypatch):
+def test_a_balloon_with_only_a_note_is_set_in_a_font_that_has_it(monkeypatch, symbol_less_face):
     from scanlate import scanlate_text_layout
     monkeypatch.setattr(scanlate_text_layout, "find_cjk_font", lambda: "cjk.ttc")
     text, face = scanlate_text_layout.face_and_text("\u266a", None, "regular", None)
@@ -240,7 +253,7 @@ def test_the_font_with_the_currency_sign_gets_no_empty_box_for_a_mark_it_lacks_i
 
 
 @pytest.mark.parametrize("draw", ["caption", "gloss"])
-def test_a_caption_and_a_sound_effect_note_get_no_empty_box_for_a_mark_the_font_lacks(draw):
+def test_a_caption_and_a_sound_effect_note_get_no_empty_box_for_a_mark_the_font_lacks(draw, symbol_less_face):
     from PIL import Image
     from scanlate import scanlate_art_text, scanlate_sfx
 

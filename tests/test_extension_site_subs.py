@@ -26,7 +26,7 @@ _PAGE = """
   document.createElement = (tag) => {
     const e = { tag, children: [], style: {}, className: "", textContent: "", parentNode: null,
                 append(...c) { this.children.push(...c); }, appendChild(c) { this.children.push(c); },
-                addEventListener() {}, remove() { this.removed = true; } };
+                addEventListener() {}, setAttribute() {}, remove() { this.removed = true; } };
     made.push(e);
     return e;
   };

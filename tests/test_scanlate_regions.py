@@ -1859,6 +1859,48 @@ def test_the_watermark_re_read_is_korean_only_and_survives_a_failing_second_read
     assert calls == [True, True, False]
 
 
+def test_the_other_recognizer_is_asked_on_a_korean_box_unless_the_caller_turns_it_off(monkeypatch):
+    pytest.importorskip("cv2")
+    asked = []
+    monkeypatch.setattr(scanlate, "ocr_box_region", lambda *a, **k: "..")
+    monkeypatch.setattr(scanlate, "take_read_confidence", lambda: 0.3)
+    monkeypatch.setattr(scanlate, "_read_without_hangul", lambda page, box: asked.append(box) or None)
+    page = np.full((300, 400, 3), 255, np.uint8)
+    box = {"x": 100, "y": 100, "w": 100, "h": 80}
+    scanlate._ocr_scored("", dict(box), "ko", backend="rapidocr", image=page)
+    assert len(asked) == 2  # the padded read and the watermark re-read
+    asked.clear()
+    scanlate._ocr_scored("", dict(box), "ko", backend="rapidocr", image=page, other_script=False)
+    assert asked == []
+
+
+def test_a_read_the_sound_word_pass_would_keep_still_gets_the_inset_other_script_check(monkeypatch):
+    pytest.importorskip("cv2")
+    asked = []
+    monkeypatch.setattr(scanlate, "ocr_box_region", lambda *a, **k: "탁")
+    monkeypatch.setattr(scanlate, "take_read_confidence", lambda: 0.87)
+    monkeypatch.setattr(scanlate, "_read_without_hangul", lambda page, box: asked.append(box) or None)
+    page = np.full((300, 400, 3), 255, np.uint8)
+    scanlate._ocr_scored("", {"x": 100, "y": 100, "w": 100, "h": 80}, "ko", backend="rapidocr", image=page,
+                         other_script=False)
+    assert asked == []  # Hangul read: no fallback on the padded read
+    monkeypatch.setattr(scanlate, "_hangul_fallback_read", lambda *a, **k: asked.append(a[-1]) or None)
+    scanlate._ocr_scored("", {"x": 100, "y": 100, "w": 100, "h": 80}, "ko", backend="rapidocr", image=page,
+                         other_script=False)
+    assert asked == [False, True]  # padded read skipped, the inset re-read still asks
+
+
+def test_the_sound_word_pass_turns_the_other_recognizer_off(monkeypatch):
+    seen = []
+    monkeypatch.setattr(scanlate.scanlate_detect, "bubble_ml_weights_cached", lambda: True)
+    monkeypatch.setattr(scanlate.scanlate_detect, "detect_bubbles_ml", lambda *a, **k: [{"x": 1}])
+    monkeypatch.setattr(scanlate, "_ocr_scored", lambda *a, **k: seen.append(k.get("other_script")) or "")
+    monkeypatch.setattr(scanlate.scanlate_small_sfx, "small_sound_word_regions",
+                        lambda page, found, regions, read: read({"x": 1, "y": 1, "w": 1, "h": 1}) and [])
+    scanlate._with_small_sound_words("p", np.zeros((10, 10, 3), np.uint8), [], [], "rapidocr", None)
+    assert seen == [False]
+
+
 class TestCornerMarks:
     def _r(self, x, y, w, h, **kw):
         return {"x": x, "y": y, "w": w, "h": h, "kind": "caption", "skip": False, **kw}

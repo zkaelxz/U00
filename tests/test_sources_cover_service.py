@@ -58,6 +58,13 @@ def test_covers_load_at_the_adapters_cover_pace(setup):
     assert setup.calls[0][1]["image_pace"] == (0.3, 0.9)
 
 
+def test_a_source_with_no_cover_pace_still_loads_covers_at_the_default_pace(setup, monkeypatch):
+    monkeypatch.setattr(registry, "get_adapter", lambda name, **kw: type("A", (), {"client": setup, "cover_pace": None})())
+    covers.remember("pc", "alpha", "s8", f"{SECRET_HOST}/c.png", "https://site.test/series/s8")
+    covers.cover_file("pc", "alpha", "s8")
+    assert setup.calls[0][1]["image_pace"] == covers._DEFAULT_COVER_PACE
+
+
 def test_fetches_once_then_serves_from_the_kept_copy(setup):
     covers.remember("pc", "alpha", "s1", f"{SECRET_HOST}/c.png", "https://site.test/series/s1")
     path, media = covers.cover_file("pc", "alpha", "s1")

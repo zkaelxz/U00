@@ -1,9 +1,12 @@
 """Lettering faces for the comic typeset: font lookup, the look settings, CJK glyph cover and style sampling."""
 
 import functools
+import glob
+import logging
 import math
 import os
 import re
+import shutil
 import unicodedata
 from typing import Any
 
@@ -35,18 +38,75 @@ BALLOON_FONTS = {"bubble": "bold", "narration": "bold", "thought": "regular"}
 # this ships with by default.
 # Windows can live on any drive; WINDIR names the real folder.
 _WINDOWS_FONTS = os.path.join(os.environ.get("WINDIR") or "C:\\Windows", "Fonts")
-# Anime Ace (Blambot, assets/fonts/): a comic-lettering face always present so a page
-# does not depend on which system fonts exist. Regular and bold variants both bundled.
+# Anime Ace and CC Wild Words are not licensed for redistribution, so the repo does not ship them: they are
+# read from the data folder's fonts/ (put there by hand, or adopted once from an older install's own
+# assets/fonts/ by _adopt_older_fonts). Bangers (OFL, assets/fonts/) is the only bundled face.
 _BUNDLED_FONTS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "fonts")
+_UNBUNDLED_FACES = ("AnimeAce-Regular.ttf", "AnimeAce-Bold.ttf", "CCWildWords-Regular.ttf", "CCWildWords-Bold.ttf")
+
+
+def _adopt_older_fonts(target: str) -> list[str]:
+    """Copies the unbundled faces an older version shipped in its own assets/fonts/ into `target`, never
+    replacing one already there, and returns the file names now missing from `target`.
+    An app update swaps the whole app folder (installer/app_swap.py keeps only the previous one, and
+    prunes it at the next update), so files left there would be lost; the data folder survives."""
+    from portable import APP_DIR
+    sources = [os.path.join(APP_DIR, "assets", "fonts")]
+    sources += sorted(glob.glob(os.path.join(os.path.dirname(APP_DIR), "app-*", "assets", "fonts")), reverse=True)
+    for name in _UNBUNDLED_FACES:
+        dest = os.path.join(target, name)
+        if os.path.exists(dest):
+            continue
+        for folder in sources:
+            src = os.path.join(folder, name)
+            if os.path.isfile(src):
+                try:
+                    os.makedirs(target, exist_ok=True)
+                    # Renamed into place so a kill mid-copy never leaves a truncated face that the
+                    # exists() check above would then accept for good.
+                    shutil.copyfile(src, dest + ".part")
+                    os.replace(dest + ".part", dest)
+                except OSError:
+                    pass
+                break
+    return [n for n in _UNBUNDLED_FACES if not os.path.exists(os.path.join(target, n))]
+
+
+def user_fonts_dir() -> str | None:
+    """The data folder's fonts/, or None when this copy has no known data folder."""
+    import portable
+    try:
+        return os.path.join(portable.data_dir(), "fonts")
+    except portable.UnknownDataDirError:
+        return None
+
+
+def adopt_older_fonts_at_startup() -> None:
+    """Run at server start, not on first use: a second update before the first comic page would
+    prune the only older copy."""
+    target = user_fonts_dir()
+    if not target:
+        return
+    missing = _adopt_older_fonts(target)
+    if missing:
+        logging.getLogger(__name__).info(
+            "Comic lettering faces not found (%s); a system face is used until they are put in %s",
+            ", ".join(missing), target)
+
+
+def _unbundled_face(name: str) -> str | None:
+    folder = user_fonts_dir()
+    path = os.path.join(folder, name) if folder else ""
+    return path if path and os.path.exists(path) else None
+
+
 _SYSTEM_FONT_CANDIDATES = {
     "bold": [
-        os.path.join(_BUNDLED_FONTS, "AnimeAce-Bold.ttf"),
         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
         "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
         os.path.join(_WINDOWS_FONTS, "arialbd.ttf"),
     ],
     "regular": [
-        os.path.join(_BUNDLED_FONTS, "AnimeAce-Regular.ttf"),
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
         "/System/Library/Fonts/Supplemental/Arial.ttf",
         os.path.join(_WINDOWS_FONTS, "arial.ttf"),
@@ -54,9 +114,10 @@ _SYSTEM_FONT_CANDIDATES = {
     "handwritten": [
         os.path.join(_WINDOWS_FONTS, "comic.ttf"),  # Comic Sans MS -- present on most Windows installs
         "/System/Library/Fonts/Supplemental/Bradley Hand Bold.ttf",
-        os.path.join(_BUNDLED_FONTS, "AnimeAce-Regular.ttf"),
     ],
 }
+# Tried before the system faces: the comic-lettering face, when this copy has it.
+_PREFERRED_FACES = {"bold": ["AnimeAce-Bold.ttf"], "regular": ["AnimeAce-Regular.ttf"]}
 
 
 def _finite(value: Any, default: float) -> float:
@@ -76,8 +137,8 @@ class TypesetStyle:
     """Look settings a person picks for the on-page typeset (extension popup); the
     defaults reproduce the plain render, so nothing changes until one is set."""
     ALIGNS = ("auto", "left", "center", "right")
-    # Fonts a person can pick for the lettering, each shipped under the SIL Open Font
-    # License in assets/fonts/. "default" keeps the per-bubble face choice.
+    # Fonts a person can pick for the lettering; a face this copy does not have falls back to "default",
+    # which keeps the per-bubble face choice.
     FONTS = {
         "bangers": "Bangers-Regular.ttf",
         "anime_ace": "AnimeAce-Regular.ttf",
@@ -142,8 +203,10 @@ class TypesetStyle:
     def font_file(self) -> str | None:
         """The chosen bundled font's path, or None to keep the usual face choice."""
         name = self.FONTS.get(self.font)
-        path = os.path.join(_BUNDLED_FONTS, name) if name else None
-        return path if path and os.path.exists(path) else None
+        if not name:
+            return None
+        path = _unbundled_face(name) or os.path.join(_BUNDLED_FONTS, name)
+        return path if os.path.exists(path) else None
 
     def floor(self, floor: int, font_size: int) -> int:
         """`floor` raised to the chosen minimum, never above the size the fit starts at,
@@ -206,11 +269,12 @@ def _find_font(font_path: str | None = None, category: str = "regular", custom_f
     custom = custom_fonts.get(category)
     if custom and os.path.exists(custom):
         return custom
-    for c in _SYSTEM_FONT_CANDIDATES.get(category, []):
-        if os.path.exists(c):
-            return c
-    if category != "regular":
-        for c in _SYSTEM_FONT_CANDIDATES.get("regular", []):
+    for categ in ([category] if category == "regular" else [category, "regular"]):
+        for name in _PREFERRED_FACES.get(categ, []):
+            found = _unbundled_face(name)
+            if found:
+                return found
+        for c in _SYSTEM_FONT_CANDIDATES.get(categ, []):
             if os.path.exists(c):
                 return c
     return None

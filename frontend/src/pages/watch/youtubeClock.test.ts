@@ -31,9 +31,12 @@ describe('YouTubeClock', () => {
     expect(clock.duration).toBe(100)
   })
 
-  it('sends the player commands for a seek, play, pause and speed', () => {
+  it('sends the player commands for a seek, play, pause and speed once it has played', () => {
     const sent: string[] = []
     const clock = new YouTubeClock((m) => sent.push(m), () => 0)
+    clock.take(info({ playerState: 2 }))
+    clock.take(info({ playerState: 1 }))
+    clock.take(info({ playerState: 2 }))
     clock.currentTime = 42
     void clock.play()
     clock.pause()
@@ -41,6 +44,29 @@ describe('YouTubeClock', () => {
     expect(sent.map((m) => JSON.parse(m).func)).toEqual(['seekTo', 'playVideo', 'pauseVideo', 'setPlaybackRate'])
     expect(JSON.parse(sent[0]).args).toEqual([42, true])
     expect(clock.currentTime).toBe(42)
+  })
+
+  it('holds a seek before the first play, which the embedded player would take as a play, and sends it with the play', () => {
+    const sent: string[] = []
+    const clock = new YouTubeClock((m) => sent.push(m), () => 0)
+    clock.currentTime = 95
+    expect(sent).toEqual([])
+    expect(clock.currentTime).toBe(95)
+    clock.take(info({ currentTime: 0, playerState: 5 }))
+    expect(clock.currentTime).toBe(95)
+    void clock.play()
+    expect(sent.map((m) => JSON.parse(m).func)).toEqual(['seekTo', 'playVideo'])
+    expect(JSON.parse(sent[0]).args).toEqual([95, true])
+  })
+
+  it("sends the held seek when the picture is started from the player's own button", () => {
+    const sent: string[] = []
+    const clock = new YouTubeClock((m) => sent.push(m), () => 0)
+    clock.currentTime = 95
+    clock.take(info({ currentTime: 0, playerState: 1 }))
+    expect(sent.map((m) => JSON.parse(m))).toEqual([expect.objectContaining({ func: 'seekTo', args: [95, true] })])
+    clock.take(info({ currentTime: 0.4 }))
+    expect(clock.currentTime).toBeCloseTo(95)
   })
 
   it('ignores a report from before a seek that arrives just after it, then follows the player again', () => {

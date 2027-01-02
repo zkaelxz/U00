@@ -44,6 +44,7 @@ import { EpisodeSummaryGenerate } from './EpisodeSummaryGenerate'
 import { TopicChaptersPanel } from './TopicChaptersPanel'
 import { FillFromLink } from './FillFromLink'
 import { MediaTabPanel } from './MediaTabPanel'
+import { ComicChapterEditPanel } from './ComicChapterEditPanel'
 import { TitleRestructurePanel } from './TitleRestructurePanel'
 import { ContentModeField } from './SourceModes'
 import { SERIES_HELP } from '../../../helpText'
@@ -440,6 +441,7 @@ export function DetailsPanel({ tab, onUnsaved, fillIn }: Props) {
             </form>
           </Section>
         </section>
+        {mediaKind(drama.media_type) === 'comic' && <ComicChapterEditPanel />}
         {mediaKind(drama.media_type) !== 'audio' && <TitleRestructurePanel />}
       </MediaTabPanel>
       <MediaTabPanel id="credits" shownOn="details" active={tab}>

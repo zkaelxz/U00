@@ -78,6 +78,7 @@ def test_stretch_in_a_roomy_box_widens_the_letters_and_keeps_their_height():
     assert not report
 
 
+@pytest.mark.comic_face
 def test_stretch_in_a_box_the_text_already_fills_gives_the_asked_proportions_by_shrinking():
     plain, wide, report = _page(), _page(), {}
     scanlate_effects.draw(plain, BOX, 40, None, {}, (250, 250, 250), _plain)

@@ -13,9 +13,10 @@
  */
 import { featureOn } from '../../../api/features'
 import { useFeatures } from '../../../hooks/useFeatures'
+import { usePcOnly } from '../../../hooks/usePcOnly'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { getRawChapterText, getRawChapters, moveRawChapter, renameRawChapter } from '../../../api/novelChapters'
+import { deleteRawChapter, getRawChapterText, getRawChapters, moveRawChapter, renameRawChapter } from '../../../api/novelChapters'
 import { ButtonLink } from '../../../components/Button'
 import { ErrorBanner } from '../../../components/ErrorBanner'
 import { Section } from '../../../components/Section'
@@ -60,6 +61,9 @@ export function NovelChaptersPanel() {
   // The chapter number a move is waiting to be confirmed for, and whether one is running.
   const [movingTo, setMovingTo] = useState<number | null>(null)
   const [moveBusy, setMoveBusy] = useState(false)
+  // Whether a delete is waiting for its confirmation (PC only), reusing moveBusy while it runs.
+  const [deleting, setDeleting] = useState(false)
+  const pc = usePcOnly()
   // A message to show once the reload that follows a move has cleared the old notice.
   const [afterReload, setAfterReload] = useState<string | null>(null)
 
@@ -94,6 +98,7 @@ export function NovelChaptersPanel() {
     setSeenReloadKey(reloadKey)
     setPreview(null)
     setMovingTo(null)
+    setDeleting(false)
     setNotice(afterReload)
     setAfterReload(null)
   }
@@ -121,6 +126,7 @@ export function NovelChaptersPanel() {
     // A name or move waiting for the chapter that was open must not land on the next one.
     setRenaming(null)
     setMovingTo(null)
+    setDeleting(false)
     setNotice(null)
     setLoading(true)
     getRawChapterText(dramaId, number, 0, FIRST_SLICE).then(
@@ -181,6 +187,24 @@ export function NovelChaptersPanel() {
       setError(e)
       setMovingTo(null)
     }
+    setMoveBusy(false)
+  }
+
+  const remove = async () => {
+    if (!preview || moveBusy) return
+    setMoveBusy(true)
+    try {
+      const done = await deleteRawChapter(dramaId, preview.number, preview.head.title)
+      setAfterReload(
+        `Deleted “${done.title}” and its ${done.lines_deleted} lines. A copy is in the library's backups/deleted-chapters folder as ${done.snapshot}.` +
+          (done.translation_text_stale ? ' The translation text still holds the chapter, because it is not a copy of the saved chapters.' : ''),
+      )
+      setPreview(null)
+      setReloads((n) => n + 1)
+    } catch (e) {
+      setError(e)
+    }
+    setDeleting(false)
     setMoveBusy(false)
   }
 
@@ -293,6 +317,16 @@ export function NovelChaptersPanel() {
                 <button type="button" className={buttonClass('secondary')} disabled={moveBusy} onClick={() => setMovingTo(null)}>Cancel</button>
               </form>
             )}
+            {deleting && (
+              <form className="actions" role="alertdialog" aria-label="Confirm delete" onSubmit={(e) => { e.preventDefault(); void remove() }}>
+                <span>
+                  Delete “{preview.head.title}”? Its text and its lines, with their translations and notes, leave this title;
+                  the other chapters stay as they are. A saved copy is kept on the PC. Lines with their own times can't be deleted this way.
+                </span>
+                <button type="submit" className={buttonClass('danger')} disabled={moveBusy}>Delete this chapter</button>
+                <button type="button" className={buttonClass('secondary')} disabled={moveBusy} onClick={() => setDeleting(false)}>Keep it</button>
+              </form>
+            )}
             <div className="chapters-text" tabIndex={0} data-testid="chapters-text">{preview.text}</div>
             <div className="actions">
               <button type="button" onClick={copy}>Copy</button>
@@ -301,9 +335,12 @@ export function NovelChaptersPanel() {
               )}
               {list?.split && !preview.head.unsplit && (
                 <>
-                  <button type="button" disabled={!prev || moveBusy || movingTo !== null} onClick={() => setMovingTo(prev)}>Move earlier</button>
-                  <button type="button" disabled={!following || moveBusy || movingTo !== null} onClick={() => setMovingTo(following)}>Move later</button>
+                  <button type="button" disabled={!prev || moveBusy || movingTo !== null || deleting} onClick={() => setMovingTo(prev)}>Move earlier</button>
+                  <button type="button" disabled={!following || moveBusy || movingTo !== null || deleting} onClick={() => setMovingTo(following)}>Move later</button>
                 </>
+              )}
+              {pc !== 'remote' && list?.split && !preview.head.unsplit && !!preview.head.title && (
+                <button type="button" disabled={moveBusy || movingTo !== null || deleting} onClick={() => setDeleting(true)}>Delete chapter</button>
               )}
               {preview.next !== null && (
                 <button type="button" disabled={loading} onClick={showAll}>Show all</button>

@@ -1,6 +1,7 @@
 """The glossary a title keeps of its own: the series made for it, the link to that series, and the terms a run uses once the title joins another series."""
 
 import contextlib
+import sqlite3
 
 import db
 from lib import clock
@@ -47,6 +48,49 @@ def make_title_series(drama_id: int, name: str) -> int | None:
                      "ON CONFLICT(drama_id) DO UPDATE SET series_id = excluded.series_id", (drama_id, new))
         conn.commit()
     return new
+
+
+def glossary_only_series_ids(series_id: int | None = None) -> set[int]:
+    """Series the app made by itself to hold one title's terms (named for the title, linked as
+    its own glossary, with no other title in it). Lists hide them so an import that saved a
+    term doesn't fill the series list. A series the owner renamed no longer matches the app's
+    naming and stays visible, as does one a second title has joined. `series_id` limits the
+    check to one series."""
+    query = ("SELECT s.id FROM series s JOIN title_glossary_series t ON t.series_id = s.id "
+             "WHERE (s.name = 'Title ' || t.drama_id OR s.name LIKE '% (title ' || t.drama_id || ')') "
+             "AND NOT EXISTS (SELECT 1 FROM dramas d WHERE d.series_id = s.id AND d.id != t.drama_id)")
+    args: tuple = ()
+    if series_id is not None:
+        query += " AND s.id = ?"
+        args = (series_id,)
+    with contextlib.closing(db.get_conn()) as conn:
+        return {r["id"] for r in conn.execute(query, args)}
+
+def adopt_as_title_glossary(series_id: int, drama_id: int, names: list[str]) -> str | None:
+    """Turns a series that holds only this title into the title's own glossary series: it is
+    renamed to the first free name in `names` (the app's own "... (title N)" pattern, which the
+    lists hide) and linked. The series id stays, so every term, character and setting keeps
+    working. Nothing is written, and None returned, when the title is no longer the series' only
+    one or already has a different own glossary linked. Returns the new name."""
+    with contextlib.closing(db.get_conn()) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        others = conn.execute("SELECT 1 FROM dramas WHERE series_id = ? AND id != ?", (series_id, drama_id)).fetchone()
+        mine = conn.execute("SELECT 1 FROM dramas WHERE series_id = ? AND id = ?", (series_id, drama_id)).fetchone()
+        link = conn.execute("SELECT series_id FROM title_glossary_series WHERE drama_id = ?", (drama_id,)).fetchone()
+        if others or not mine or (link and link["series_id"] != series_id):
+            conn.rollback()
+            return None
+        for name in names:
+            try:
+                conn.execute("UPDATE series SET name = ? WHERE id = ?", (name, series_id))
+            except sqlite3.IntegrityError:
+                continue
+            conn.execute("INSERT OR REPLACE INTO title_glossary_series (drama_id, series_id) VALUES (?, ?)",
+                         (drama_id, series_id))
+            conn.commit()
+            return name
+        conn.rollback()
+    return None
 
 
 def link_title_glossary(drama_id: int, series_id: int) -> None:

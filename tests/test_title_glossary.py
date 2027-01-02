@@ -323,3 +323,48 @@ def test_a_title_joins_a_series_unasked_only_with_the_same_owner_and_privacy(hou
     same = db.create_series("Alex, private", owner_user_id=alex["user_id"], is_private=True)
     assert db.dramas.assign_series_if_none(d, same)
     assert db.get_drama(d)["series_id"] == same
+
+
+def _listed_series_names():
+    from services import library_service, series_service
+    return ({s["name"] for s in series_service.list_series(None)},
+            {s["name"] for s in library_service.list_series_with_dramas(None, include_single=True)})
+
+
+def test_the_series_made_for_one_titles_terms_is_hidden_from_the_lists(isolated_db):
+    d = _title()
+    _add(d, "小明", "Xiaoming")
+    own = db.get_title_glossary_series(d)
+    real = db.create_series("Saga")
+    _title(real)
+    assert db.glossary_only_series_ids() == {own}
+    assert _listed_series_names() == ({"Saga"}, {"Saga"})
+    # hiding changes nothing the title uses
+    assert db.get_drama(d)["series_id"] == own
+    assert "小明 -> Xiaoming" in _run_terms(d, "小明")
+
+
+def test_a_renamed_or_shared_own_glossary_series_stays_visible(isolated_db):
+    renamed, shared = _title(), _title()
+    _add(renamed, "小明", "Xiaoming")
+    _add(shared, "大白", "Dabai")
+    db.rename_series(db.get_title_glossary_series(renamed), "My own name", str.lower)
+    second = _title()
+    db.assign_drama_series(second, db.get_title_glossary_series(shared))
+    assert db.glossary_only_series_ids() == set()
+    assert "My own name" in _listed_series_names()[0]
+
+
+def test_a_hidden_series_is_told_apart_on_the_title_and_the_terms_follow_it_into_a_real_series(isolated_db):
+    from api.routers.library_routes import to_detail
+    d = _title()
+    _add(d, "小明", "Xiaoming")
+    assert to_detail(db.get_drama(d)).series_glossary_only is True
+    series = db.create_series("Saga")
+    db.upsert_glossary_term(series, "大白", "Dabai")
+    db.assign_drama_series(d, series)
+    assert to_detail(db.get_drama(d)).series_glossary_only is False
+    text = _run_terms(d, "小明和大白")
+    assert "小明 -> Xiaoming" in text and "大白 -> Dabai" in text
+    assert db.glossary_only_series_ids() == {db.get_title_glossary_series(d)}
+    assert _listed_series_names()[0] == {"Saga"}

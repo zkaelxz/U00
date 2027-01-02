@@ -314,6 +314,8 @@ class DramaSummary(BaseModel):
 
 class DramaDetail(DramaSummary):
     """Everything a client needs to show one drama, minus internals."""
+    # Only set by a series change: how many misheard names it fixed on the lines (0 otherwise).
+    names_fixed: int = 0
     summary: Optional[str] = None
     genre: Optional[str] = None
     publication_status: Optional[str] = None
@@ -337,6 +339,9 @@ class DramaDetail(DramaSummary):
     keep_original: bool = Field(
         default=False, description="\"Keep original files\": storage cleanup never removes "
                                    "this title's originals and an export always includes them.")
+    series_glossary_only: bool = Field(
+        default=False, description="The title's series is one the app made to hold this title's own names and terms, "
+                                   "so the title shows as being in no series.")
 
 
 class AssStyleOverrides(BaseModel):
