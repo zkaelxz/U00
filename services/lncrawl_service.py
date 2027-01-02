@@ -42,7 +42,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 from collections import deque
@@ -54,7 +53,7 @@ from jobs import job_launch
 import db
 import storage
 from services import drama_service, novel_attach_service, ownership_service, settings_service
-from lib import proc as proc_run, url_guard
+from lib import inherited_access, proc as proc_run, url_guard
 from lib.errors import (ConflictError, DependencyUnavailableError,
                                      InvalidInputError)
 
@@ -509,7 +508,7 @@ def _run_job(job_id, drama_id, program, url, chapters, count, mode):
     work = None
     try:
         background_jobs.update_progress(job_id, 0.05, "Starting lightnovel-crawler...")
-        work = tempfile.mkdtemp(prefix=".lncrawl_", dir=db.drama_dir(drama_id))
+        work = inherited_access.make_dir(".lncrawl_", db.drama_dir(drama_id))
         output = _run_process(job_id, build_argv(program, url, chapters, count), work)
         epub = _find_epub(work)
         if epub is None:

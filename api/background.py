@@ -310,6 +310,17 @@ def stop_keep_awake(timeout: float = 5.0) -> None:
         keeper.stop(timeout)
 
 
+def _start_library_access_repair() -> None:
+    """Off the startup path: it reads every library file's access list once."""
+    try:
+        import db
+        from lib import inherited_access
+        threading.Thread(target=inherited_access.repair_tree, args=(db.DRAMAS_DIR,), daemon=True,
+                         name="library-access-repair").start()
+    except Exception as exc:
+        log_warning("library file access was not repaired: %s", redact_secrets(str(exc)))
+
+
 def start_background_services(features_off=frozenset()) -> dict:
     """Starts what is due (and runs the startup sweeps above); returns
     {"chapter_scheduler": bool, "page_server": bool} (True = running after this call). Never raises: a
@@ -349,6 +360,7 @@ def start_background_services(features_off=frozenset()) -> dict:
         storage.sweep_stale_temp()
     except Exception as exc:
         log_warning("leftover temp files were not swept: %s", redact_secrets(str(exc)))
+    _start_library_access_repair()
     try:
         import storage
         storage.sweep_legacy_system_temp()
