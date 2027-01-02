@@ -576,7 +576,7 @@ class TestRotatingExtensionHost:
     def test_a_page_from_the_new_address_updates_the_saved_one(self, world):
         from services import sources_extension_service as ext
         ext.remember_rotating_host("https://001.blacktoon999.com/webtoon/1/2")
-        assert store.get_setting("blacktoon_host") == "blacktoon999.com"
+        assert store.get_setting("blacktoon_host") == "001.blacktoon999.com"
 
     def test_other_hosts_change_nothing(self, world):
         from services import sources_extension_service as ext

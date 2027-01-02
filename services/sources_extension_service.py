@@ -27,15 +27,12 @@ BUILT_IN_EXTENSION_ONLY_HOSTS = ("mangafire.to", "syosetu.org", "novelpia.com",
 # Sites shown read-only in Manage sources: they have no adapter, so they are not counted there.
 # The host is the address in use today (blacktoon's number rotates and its pattern below accepts any).
 ROTATING_SITE_NAME = "Blacktoon"
-EXTENSION_ONLY_SITES = ((ROTATING_SITE_NAME, "blacktoon511.com"), ("MangaFire", "mangafire.to"),
+EXTENSION_ONLY_SITES = ((ROTATING_SITE_NAME, "002.blacktoon573.com"), ("MangaFire", "mangafire.to"),
                         ("Syosetu novel18", "novel18.syosetu.com"),
                         ("Syosetu.org", "syosetu.org"), ("Novelpia", "novelpia.com"),
                         ("Naver Novel", "novel.naver.com"), ("SoraRaw", "soraraw.com"))
 # blacktoon rotates its number (510, 511, ...), so any digits match.
 _ROTATING_EXTENSION_ONLY_HOST = re.compile(r"(^|\.)blacktoon\d*\.com$")
-
-
-_ROTATING_HOST_NAME = re.compile(r"(?:^|\.)(blacktoon[0-9]*\.com)$")
 
 
 def remember_rotating_host(url) -> None:
@@ -46,9 +43,9 @@ def remember_rotating_host(url) -> None:
     from sources import store
     try:
         host = (urlsplit(str(url or "")).hostname or "").lower().rstrip(".")
-        m = _ROTATING_HOST_NAME.search(host)
-        if m and store.get_setting("blacktoon_host") != m.group(1):
-            store.set_setting("blacktoon_host", m.group(1))
+        # Kept whole, numbered subdomain included: the site's bare address may not serve the pages.
+        if _ROTATING_EXTENSION_ONLY_HOST.search(host) and store.get_setting("blacktoon_host") != host:
+            store.set_setting("blacktoon_host", host)
     except Exception:
         return
 
