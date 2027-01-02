@@ -17352,6 +17352,73 @@ export interface components {
             /** Streamer */
             streamer: string | null;
         };
+        /** SeriesTidyDone */
+        SeriesTidyDone: {
+            /** Name */
+            name: string;
+            /** Series Id */
+            series_id: number;
+            /** Title */
+            title: string;
+        };
+        /** SeriesTidyItem */
+        SeriesTidyItem: {
+            /** Characters */
+            characters: number;
+            /** Glossary Terms */
+            glossary_terms: number;
+            /** Media Type */
+            media_type: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Outcome
+             * @description remove: nothing saved, the series is deleted and the title kept; keep: its names and characters stay with the title.
+             * @enum {string}
+             */
+            outcome: "remove" | "keep";
+            /** Pre Ticked */
+            pre_ticked: boolean;
+            /** Series Id */
+            series_id: number;
+            /** Title */
+            title: string;
+            /** Title Id */
+            title_id: number;
+        };
+        /** SeriesTidyLeftOut */
+        SeriesTidyLeftOut: {
+            /** Count */
+            count: number;
+            /** Reason */
+            reason: string;
+        };
+        /** SeriesTidyPreview */
+        SeriesTidyPreview: {
+            /** Items */
+            items: components["schemas"]["SeriesTidyItem"][];
+            /** Left Out */
+            left_out: components["schemas"]["SeriesTidyLeftOut"][];
+        };
+        /** SeriesTidyRequest */
+        SeriesTidyRequest: {
+            /** Series Ids */
+            series_ids: number[];
+        };
+        /** SeriesTidyResult */
+        SeriesTidyResult: {
+            /** Kept With Title */
+            kept_with_title: components["schemas"]["SeriesTidyDone"][];
+            /** Removed */
+            removed: components["schemas"]["SeriesTidyDone"][];
+            /**
+             * Saved Copy
+             * @description File name of the library copy saved first.
+             */
+            saved_copy: string | null;
+            /** Skipped */
+            skipped: number[];
+        };
         /** SeriesTitle */
         SeriesTitle: {
             /** Episode Number */
