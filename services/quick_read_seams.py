@@ -31,6 +31,9 @@ _cond = threading.Condition(_lock)
 # (run id, first position) -> entry, for pictures held or finished; a run's entries go when it is forgotten.
 _entries: dict = {}
 _ready: list = []
+# run id -> (first seen, chapter positions of every picture the run has sent so far), so a picture never waits
+# for an upper neighbour that the run has not sent: requests go out in page order, so one not seen by now never comes.
+_expected: dict = {}
 
 
 def positions(image: dict):
@@ -250,6 +253,8 @@ def submit(run_id: str, image: dict, result: dict, emit, token, read_window) -> 
                     get_logger().info("seam p%s|p%s: nothing to join, a side has no text on the cut", held.last, below.first)
                 if below.top:
                     below.waiting.discard("top")    # this picture has nothing on the seam to join
+        if above is None and held.first - 1 not in _expected.get(run_id, (0, set()))[1]:
+            held.waiting.discard("top")     # the run sent nothing above this picture: nothing is coming
         if above is not None:
             if held.top and above.bottom and "bottom" in above.waiting and _cut_pair(above.result, held.result):
                 pairs.append((above, held))
@@ -286,8 +291,22 @@ def submit(run_id: str, image: dict, result: dict, emit, token, read_window) -> 
         _flush()
 
 
+def expect(run_id: str, images: list) -> None:
+    """Records the positions of a request's pictures as soon as it arrives, before any of them is read."""
+    if not run_id:
+        return
+    with _cond:
+        born, seen = _expected.setdefault(run_id, (time.monotonic(), set()))
+        for image in images:
+            span = positions(image)
+            if span is not None:
+                seen.update(range(span[0], span[1] + 1))
+
+
 def _drop_old() -> None:
     cutoff = time.monotonic() - REMEMBER_SECONDS
+    for run in [r for r, (born, _) in _expected.items() if born < cutoff]:
+        del _expected[run]
     for key in [k for k, e in _entries.items() if e.born < cutoff and e.emitted]:
         del _entries[key]
 
@@ -362,5 +381,6 @@ def wait(token, timeout: float = HOLD_SECONDS + 5) -> None:
 
 def forget(run_id: str) -> None:
     with _cond:
+        _expected.pop(run_id, None)
         for key in [k for k in _entries if k[0] == run_id]:
             del _entries[key]
