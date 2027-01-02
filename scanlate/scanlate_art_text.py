@@ -12,7 +12,7 @@ import re
 
 import numpy as np
 
-from scanlate import scanlate_outlined
+from scanlate import scanlate_outlined, scanlate_tuning
 from scanlate.scanlate_inpaint import background_is_dark
 from scanlate.scanlate_watermark import looks_like_site_mark
 
@@ -1035,15 +1035,20 @@ def draw_caption(pil_img, box: dict, text: str, style: dict | None = None, font_
         stroke, stroke_fill = (max(1, size // 14), tuple(style["glow"])) if light else (0, None)
     else:
         fill_luma = sum(style["fill"][:3]) / 3
+        ground = np.asarray(pil_img.crop((int(box["x"]), int(box["y"]), int(box["x"] + box["w"]),
+                                          int(box["y"] + box["h"]))).convert("L"), dtype=float)
         if fill_luma < _DARK_FILL_LUMA:
             # A dark outline round dark lettering only fattened it into a blob.
             stroke, stroke_fill = max(1, size // 24), (245, 245, 250)
+        elif (ground.size and float(ground.std()) < _CAPTION_HALO_MIN_TEXTURE
+              and abs(float(np.median(ground)) - fill_luma) >= scanlate_tuning.PLAIN_GROUND_CONTRAST):
+            # Mid-tone lettering (purple, grey) inside a balloon's own paper was plain in the original and is
+            # readable without help; the heavy outline made a balloon word look like a sound effect.
+            stroke, stroke_fill = 0, None
         else:
             stroke, stroke_fill = max(2, size // 10), (20, 20, 30)
         # A soft halo in the outline's colour lifts the lettering off art whose own brightness it
         # shares; the outline alone was thin and vanished on busy ground.
-        ground = np.asarray(pil_img.crop((int(box["x"]), int(box["y"]), int(box["x"] + box["w"]),
-                                          int(box["y"] + box["h"]))).convert("L"), dtype=float)
         # Only over art that varies: on a plain ground the outline alone reads cleanly and a halo
         # would change a look that already works.
         if ground.size and float(ground.std()) >= _CAPTION_HALO_MIN_TEXTURE:
