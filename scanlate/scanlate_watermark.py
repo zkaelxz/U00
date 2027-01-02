@@ -114,6 +114,12 @@ def _close_to_form(text: str, form: str) -> bool:
     return not (unmisread and kept <= _MAX_WORDLIKE_FRAGMENT)
 
 
+# Hayai OCR reads the stylised Japanese page stamp as three kanji ending in 村 with 画 or 面 before it,
+# a different first kanji from one stamp variant to the next, so the bare name alone would miss most pages.
+# Only a box the detector called a sign counts: the same shape can be a real place name in a balloon.
+_CJK_STAMP_MISREAD = re.compile(r"[\u4e00-\u9fff][画面]村")
+
+
 def _resembles_stamp(line: str) -> bool:
     text = _normal(line)
     if len(text) < _STAMP_MIN_CHARS:
@@ -196,7 +202,8 @@ def flag_site_marks(regions: list, earlier_pages: Sequence[list] = (), width: in
     for region in regions:
         if region.get("skip") or not (region.get("source_text") or "").strip():
             continue
-        mark = looks_like_site_mark(region["source_text"]) or _resembles_stamp(region["source_text"])
+        mark = (looks_like_site_mark(region["source_text"]) or _resembles_stamp(region["source_text"])
+                or (region.get("kind") == "sign" and bool(_CJK_STAMP_MISREAD.fullmatch(_normal(region["source_text"])))))
         lines = region["source_text"].splitlines()
         if not mark and len(lines) > 1 and any(
                 _STAMP_LINE.match(_normal(ln)) or _resembles_stamp(ln) for ln in lines):

@@ -42,6 +42,11 @@ from lib import device_use, proc
 TESSERACT_LANG = {"zh": "chi_sim", "ja": "jpn", "ko": "kor"}
 TESSERACT_LANG_ZH_TRADITIONAL = "chi_tra"
 
+# Korean balloons: Hayai OCR reads the text, RapidOCR keeps judging stamps, Latin lettering and empty boxes
+# (scanlate._ocr_scored). Only Auto picks it; the saved OCR backend "rapidocr" is RapidOCR alone.
+KO_HAYAI_BACKEND = "rapidocr+hayai"
+RAPIDOCR_FAMILY = ("rapidocr", KO_HAYAI_BACKEND)
+
 # Shared with the UI: Settings' own default-backend picker and Scanlate's
 # per-page override both offer the same choices, from this one list.
 OCR_BACKEND_OPTIONS = ["auto", "hayai_ocr", "manga_ocr", "manga_ocr_ar", "paddle", "paddle_vl_manga", "paddle_vl_18", "rapidocr", "tesseract"]
@@ -71,12 +76,13 @@ def default_hardsub_backend(source_language: str) -> str:
     return "auto" if source_language in ("zh", "ko", "ja") else "tesseract"
 
 
-def auto_ocr_backend(source_language: str) -> str:
+def auto_ocr_backend(source_language: str, without_hayai: bool = False) -> str:
     """
     Default OCR backend by source language: hayai_ocr for Japanese when
     installed (SigLIP2 encoder, ja/zh/ko/en, higher accuracy than
-    manga_ocr on JMangaBench), falling back to manga_ocr.  RapidOCR for
-    Chinese and Korean (PP-OCRv6 and its Korean recognizer matched
+    manga_ocr on JMangaBench), falling back to manga_ocr.  Korean balloons:
+    Hayai OCR's read beside RapidOCR's (KO_HAYAI_BACKEND), RapidOCR alone without Hayai.  RapidOCR for
+    Chinese (PP-OCRv6 and its Korean recognizer matched
     PaddleOCR on real pages without PaddleOCR's numpy and OpenCV
     downgrades).
 
@@ -84,10 +90,12 @@ def auto_ocr_backend(source_language: str) -> str:
     scanlate.ocr_box_region()'s own `backend` parameter.
     """
     if source_language == "ja":
-        return "hayai_ocr" if backend_problem("hayai_ocr") is None and not hayai_code_refused() else "manga_ocr"
+        return "manga_ocr" if without_hayai or not hayai_usable() else "hayai_ocr"
     if source_language in ("zh", "ko"):
         # Callers don't pass an installed-check, so a PC without RapidOCR must not be sent to it.
         if backend_problem("rapidocr") is None:
+            if source_language == "ko" and not without_hayai and hayai_usable():
+                return KO_HAYAI_BACKEND
             return "rapidocr"
         return "paddle" if backend_problem("paddle") is None else "tesseract"
     return "tesseract"
@@ -514,6 +522,9 @@ _BACKEND_PACKAGES = {
     "paddle": (("paddleocr", "paddleocr"), ("paddle", "paddlepaddle")),
     "paddle_vl_manga": (("transformers", "transformers"),),
     "paddle_vl_18": (("transformers", "transformers"),),
+    "rapidocr+hayai": (("hayai_ocr", "hayai-ocr"), ("rapidocr", "rapidocr"), ("onnxruntime", "onnxruntime"),
+                       ("shapely", "shapely"), ("pyclipper", "pyclipper"), ("omegaconf", "omegaconf"),
+                       ("colorlog", "colorlog"), ("six", "six"), ("tqdm", "tqdm"), ("yaml", "PyYAML")),
     "rapidocr": (("rapidocr", "rapidocr"), ("onnxruntime", "onnxruntime"), ("shapely", "shapely"),
                  ("pyclipper", "pyclipper"), ("omegaconf", "omegaconf"), ("colorlog", "colorlog"),
                  ("six", "six"), ("tqdm", "tqdm"), ("yaml", "PyYAML")),
@@ -971,9 +982,11 @@ def manga_ocr_ar_on_disk() -> bool:
 
 # -- Hayai OCR (ja/zh/ko/en, SigLIP2 encoder + GQA decoder) -----------------
 
-HAYAI_OCR_REPO = "JustANormalTinkerer/hayai-ocr-v2.7-supernova"
+# The v2.7 code with weights trained further on Korean and Chinese. Its name keeps "v2.7" and "supernova",
+# which is how hayai-ocr picks the v2.7 loading path from a folder.
+HAYAI_OCR_REPO = "perennialtech/hayai-ocr-v2.7-supernova-cjk"
 # Byte sizes at the pinned revision: a cut-off download has the file but not its length.
-HAYAI_OCR_FILES = {"config.json": 540, "configuration_hayai.py": 842, "model.safetensors": 633564960,
+HAYAI_OCR_FILES = {"config.json": 540, "configuration_hayai.py": 842, "model.safetensors": 633564928,
                    "modeling_hayai.py": 149966, "preprocessor_config.json": 312, "processing_hayai.py": 18135,
                    "processor_config.json": 118, "tokenizer.json": 1247253, "tokenizer_config.json": 244}
 # SHA-256 of what decides the code the app runs from this repo (_require_checked_code): hayai-ocr loads
@@ -991,7 +1004,7 @@ HAYAI_OCR_CODE = {
 }
 HAYAI_OCR_CODE_CHANGED = ("The Hayai OCR download on this PC is not the copy Baihe was tested with, "
                           "so it is not used. In Settings, set Japanese comic text reader (and Default "
-                          "backend under OCR, if it names Hayai OCR) to Auto.")
+                          "backend under OCR, if it names Hayai OCR) to Auto; Korean pages then use RapidOCR alone.")
 
 
 def extract_text_hayai_ocr(image_path: str) -> str:
@@ -1045,6 +1058,67 @@ def hayai_ocr_on_disk() -> bool:
         return False
     return _snapshot_complete(
         model_offline.hf_snapshot(HAYAI_OCR_REPO, model_pins.revision(HAYAI_OCR_REPO)), HAYAI_OCR_FILES)
+
+
+def hayai_usable() -> bool:
+    """Whether Auto can send a page to Hayai OCR: the package is here, its code is the checked copy, and the
+    weights are on disk or can be fetched now (not offline, hub not just found unreachable). A PC that
+    updates from the older Hayai weights has none of the new ones until the first run fetches them, so a PC
+    that can't fetch them reads with the other readers instead of failing every box."""
+    from lib import model_offline
+    if backend_problem("hayai_ocr") is not None or hayai_code_refused():
+        return False
+    if hayai_ocr_on_disk():
+        return True
+    return not model_offline.active() and time.monotonic() >= _hub_down_until.get(HAYAI_OCR_REPO, 0.0)
+
+
+def ensure_hayai_weights() -> None:
+    """Fetches Hayai's pinned weights now when they are missing, so a run starts with one visible download
+    instead of the first box read waiting for it. Raises what the download raises."""
+    if hayai_ocr_on_disk():
+        return
+    try:
+        _pinned_snapshot(HAYAI_OCR_REPO, HAYAI_OCR_FILES, ignore_patterns=["*.pt", "*.md"])
+    except Exception:
+        # Any failure, not only an unreachable hub: Auto must stop sending pages to a reader that can't load.
+        _hub_down_until[HAYAI_OCR_REPO] = time.monotonic() + _HUB_RETRY_SECONDS
+        raise
+
+
+_hayai_fetch_lock = threading.Lock()
+_hayai_fetch_thread: threading.Thread | None = None
+
+
+def reader_while_hayai_downloads(source_language: str) -> str | None:
+    """For a request that must not wait on a download (the phone's page reads): the reader to use now when
+    Auto would pick Hayai but its weights are not on disk yet, with one background download started so a
+    later page gets Hayai. None when nothing changes: the weights are here, or Auto would not pick Hayai
+    anyway. A page read with the named reader must not be kept as Hayai's read."""
+    if source_language not in ("ja", "ko") or hayai_ocr_on_disk() or not hayai_usable():
+        return None
+    if source_language == "ko" and backend_problem("rapidocr") is not None:
+        return None   # Auto never picks Hayai for Korean without RapidOCR, so nothing is waiting on a download
+    _start_hayai_fetch()
+    return auto_ocr_backend(source_language, without_hayai=True)
+
+
+def _start_hayai_fetch() -> None:
+    global _hayai_fetch_thread
+    with _hayai_fetch_lock:
+        if _hayai_fetch_thread is not None and _hayai_fetch_thread.is_alive():
+            return
+        _hayai_fetch_thread = threading.Thread(target=_fetch_hayai_quietly, name="hayai-weights", daemon=True)
+        _hayai_fetch_thread.start()
+
+
+def _fetch_hayai_quietly() -> None:
+    import logging
+    from engine_backends.redaction import redact_secrets
+    try:
+        ensure_hayai_weights()
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Hayai OCR's weights could not be downloaded: %s", redact_secrets(str(exc)))
 
 
 _hayai_code_seen: tuple = (None, False)   # (what was hashed, whether it was refused), replaced whole
@@ -1281,6 +1355,8 @@ def extract_text_from_images(image_paths, backend: str = "tesseract",
     bench the vertical pack cut the character error on columns by a third),
     and as before when it is not. RapidOCR orders the columns right to left and
     drops furigana beside them. The other backends read columns as they are."""
+    if backend == KO_HAYAI_BACKEND:
+        backend = "rapidocr"   # the Hayai half is a comic balloon rule (scanlate._ocr_scored)
     if backend == "hayai_ocr":
         fn = extract_text_hayai_ocr
     elif backend == "manga_ocr":
