@@ -318,3 +318,9 @@ def test_luna_asks_for_low_reasoning_only_when_the_run_says_less(posts, model, r
     engine = engine_registry.get_engine("openai", KEY, model)
     engine.translate_batch(["你好"], {"source_language": "zh", "target_language": "en", "reasoning": reasoning})
     assert posts[0]["json"].get("reasoning_effort") == sent
+
+
+def test_the_unpriced_model_ceiling_covers_the_dearest_openai_list_price_seen():
+    # An astra tier listed at 10 in / 50 out was counted under the old 5 / 40 ceiling.
+    ceiling = pricing.OPENAI_EXTRA_MODEL_CEILING
+    assert ceiling["input"] >= 10.0 and ceiling["output"] >= 50.0
