@@ -14,6 +14,9 @@ MIN_PIN, MAX_PIN = 6, 12
 MAX_FAILURES = 5
 LOCKOUT_SECONDS = 60
 BLOCK_KEY = "pc_profile_pin.blocked_until"
+RESUME_KEY = "pc_profile_resume_until"
+# An update the owner starts restarts the service within minutes; a reboot or crash comes up on Guest.
+RESUME_SECONDS = 600
 
 _lock = threading.Lock()
 # In memory on purpose: every server start comes up on Guest, so a PC that
@@ -23,6 +26,8 @@ _failures = 0
 # True/False once read; None until then. guest_active() runs on every list
 # query, so it must not hit the database each time.
 _pin_set = None
+# The restart handoff is read once per start, so guest_active() stays off the database after that.
+_resume_checked = False
 
 
 def _stored():
@@ -38,7 +43,35 @@ def pin_is_set() -> bool:
 
 def guest_active() -> bool:
     """The PC window is on the Guest profile: a PIN exists and the owner has not unlocked."""
+    _resume_after_update()
     return pin_is_set() and not _owner_unlocked
+
+
+def remember_for_restart() -> None:
+    """Called as an update hands over to the service restart while the owner is unlocked: the next start,
+    within RESUME_SECONDS, keeps Owner so an update does not blank the Library under the owner's window.
+    Only update paths call it, so a reboot, crash or manual restart still comes up on Guest."""
+    with _lock:
+        if pin_is_set() and _owner_unlocked:
+            db.set_app_setting(RESUME_KEY, time.time() + RESUME_SECONDS)
+
+
+def forget_restart_handoff() -> None:
+    """The update did not hand over after all: nothing should carry Owner to a later, unrelated start."""
+    db.set_app_setting(RESUME_KEY, None)
+
+
+def _resume_after_update() -> None:
+    global _owner_unlocked, _resume_checked
+    if _resume_checked:
+        return
+    _resume_checked = True
+    until = float(db.get_app_setting(RESUME_KEY, 0) or 0)
+    if not until:
+        return
+    db.set_app_setting(RESUME_KEY, None)    # spent: a second restart must not inherit it
+    if time.time() < until and pin_is_set():
+        _owner_unlocked = True
 
 
 def status() -> dict:
@@ -179,6 +212,6 @@ def forget_cached_pin() -> None:
 
 def reset_state() -> None:
     """Forgets the in-memory state; for a test that swaps the library."""
-    global _owner_unlocked, _pin_set, _failures
+    global _owner_unlocked, _pin_set, _failures, _resume_checked
     with _lock:
-        _owner_unlocked, _pin_set, _failures = False, None, 0
+        _owner_unlocked, _pin_set, _failures, _resume_checked = False, None, 0, False

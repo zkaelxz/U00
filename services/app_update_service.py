@@ -56,7 +56,7 @@ import process_guard
 from installer import app_swap
 from lib import release_signature
 from lib.proc import run_captured
-from services import shutdown_service
+from services import pc_profile_service, shutdown_service
 from services import update_service as us
 from lib.errors import (ConflictError, DependencyUnavailableError, ServiceError,
                                      UnsupportedOperationError)
@@ -752,7 +752,7 @@ def apply(quiet=False, own_backup=False) -> dict:
             _applying = False
         raise ConflictError(us.SETUP_OPEN)
     try:
-        return _apply(quiet)
+        return _apply_keeping_owner(quiet)
     except BackupNeeded:
         # An unattended apply has its own backup step and retries on the next tick; one that
         # just waited for its backup must not start a second.
@@ -765,6 +765,16 @@ def apply(quiet=False, own_backup=False) -> dict:
     finally:
         with _lock:
             _applying = False
+
+
+def _apply_keeping_owner(quiet):
+    """The restart an update causes must not drop an unlocked PC window to Guest; a refusal leaves no handoff behind."""
+    pc_profile_service.remember_for_restart()
+    try:
+        return _apply(quiet)
+    except BaseException:
+        pc_profile_service.forget_restart_handoff()
+        raise
 
 
 def _verified_version():
@@ -969,6 +979,7 @@ def request_package_restart() -> None:
     the action is fixed in the helper, and it refuses when nothing is queued."""
     folder = us.updates_dir()
     request = os.path.join(folder, PACKAGE_RESTART_REQUEST_NAME)
+    pc_profile_service.remember_for_restart()
     try:
         os.makedirs(folder, exist_ok=True)
         with open(request, "w", encoding="ascii") as fh:
@@ -979,6 +990,7 @@ def request_package_restart() -> None:
     if started is None or started.returncode != 0:
         with contextlib.suppress(OSError):
             os.remove(request)
+        pc_profile_service.forget_restart_handoff()
         raise DependencyUnavailableError("Baihe couldn't ask its service to restart. "
                                          "Nothing was changed.")
 
