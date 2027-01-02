@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 pytest.importorskip("PIL")
-from PIL import Image
+from PIL import Image, ImageFont
 
 from scanlate import scanlate_render
 from scanlate import scanlate_text_layout
@@ -253,3 +253,30 @@ def test_a_caption_and_a_sound_effect_note_get_no_empty_box_for_a_mark_the_font_
             scanlate_sfx.draw_gloss(page, box)
         return page.tobytes()
     assert drawn("Bang \u2665") == drawn("Bang") != drawn("")
+
+
+def test_outline_follows_flat_ground_not_the_fill_threshold():
+    """The same purple got a black outline on one balloon and an invisible white one on the next, by which side of
+    the fill threshold it fell; on flat ground the outline is the ground's own shade."""
+    from PIL import Image, ImageDraw
+    from scanlate.scanlate_fonts import TypesetStyle
+
+    def edge_pixels(fill, ground):
+        page = Image.new("RGB", (120, 50), ground)
+        style = TypesetStyle(stroke=True).on_ground(sum(ground) / 3)
+        style.draw_text(ImageDraw.Draw(page), (10, 5), "COCO", ImageFont.load_default(28), fill)
+        return sum(1 for px in page.getdata() if sum(px) < 60)
+
+    assert edge_pixels((118, 107, 170), (253, 253, 253)) == 0       # purple on paper: no dark edge
+    assert edge_pixels((255, 255, 255), (95, 85, 70)) == 0           # white on brown: an edge no darker than half the brown, not black
+    assert TypesetStyle(stroke=True).on_ground(None).ground_luma is None
+
+
+def test_flat_ground_luma_is_none_over_art():
+    import numpy as np
+    from PIL import Image
+    from scanlate import scanlate_render as R
+    box = {"x": 0, "y": 0, "w": 60, "h": 60}
+    assert R._flat_ground_luma(Image.new("RGB", (60, 60), (250, 250, 250)), box) == 250
+    noise = Image.fromarray(np.random.default_rng(3).integers(0, 255, (60, 60, 3), dtype=np.uint8))
+    assert R._flat_ground_luma(noise, box) is None

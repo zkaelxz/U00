@@ -1176,16 +1176,3 @@ def test_light_lettering_with_a_dark_glow_stays_readable_on_pale_art():
                                       {"fill": (255, 255, 255), "glow": (30, 40, 90)}))
     # Over pale ground only the glow's edge colour can show the letters.
     assert (out.sum(axis=2) < 3 * 60).sum() > 1500
-
-
-def test_mid_tone_caption_on_plain_paper_gets_no_outline():
-    """Purple lettering in a balloon's own paper was plain in the original; the dark outline made it look like a sound effect."""
-    from PIL import Image
-    box = {"x": 10, "y": 10, "w": 200, "h": 60}
-    plain = np.asarray(art.draw_caption(Image.new("RGB", (220, 80), (252, 252, 254)), box, "COCO...",
-                                        {"fill": (112, 105, 146), "glow": None}))
-    assert not (plain.sum(axis=2) < 150).any()  # nothing near black: no outline
-    busy = np.random.default_rng(1).integers(120, 255, (80, 220, 3), dtype=np.uint8)
-    drawn = np.asarray(art.draw_caption(Image.fromarray(busy), box, "COCO...", {"fill": (112, 105, 146), "glow": None}))
-    assert (drawn.sum(axis=2) < 150).any()  # over art the outline stays
-
