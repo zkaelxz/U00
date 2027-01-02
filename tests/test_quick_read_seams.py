@@ -142,26 +142,42 @@ def test_a_join_that_gives_a_cut_half_its_english_clears_the_missing_line_warnin
     assert upper["untranslated_lines"] == 0 and upper["notes"] == [["info", "kept"]]
 
 
-def _run_with_a_box_inside_the_joined_region(words):
+def _joined_or_not(extra_page_box=None, extra_window_box=None):
     sent, seen, token = [], [], object()
     upper_image, upper = _picture("p30", region_at_bottom=True)
     lower_image, lower = _picture("p31", region_at_top=True)
-    lower["regions"].append({"x": 60, "y": 20, "w": 120, "h": 40, "source_text": "x", "translated_text": words})
-    seams.submit("run-i", upper_image, upper, sent.append, token, _window_reader(seen))
-    seams.submit("run-i", lower_image, lower, sent.append, token, _window_reader(seen))
+    if extra_page_box:
+        lower["regions"].append(extra_page_box)
+    read = _window_reader(seen)
+
+    def reader(content):
+        answer = read(content)
+        if extra_window_box:
+            answer["regions"].append({**extra_window_box, "y": answer["height"] // 2 - 20})
+        return answer
+    seams.submit("run-i", upper_image, upper, sent.append, token, reader)
+    seams.submit("run-i", lower_image, lower, sent.append, token, reader)
     seams.wait(token)
-    assert any(r.get("seam_joined") for r in lower["regions"])
-    return lower
+    assert len(sent) == 2
+    return any(r.get("seam_joined") for r in lower["regions"] + upper["regions"]), lower
 
 
-def test_a_box_that_only_repeats_words_of_the_joined_read_is_taken_over_by_it():
-    lower = _run_with_a_box_inside_the_joined_region("whole sentence")
-    assert not any(r.get("translated_text") == "whole sentence" for r in lower["regions"])
+def test_a_seam_whose_joined_region_covers_a_balloon_of_the_page_is_left_as_read():
+    box = {"x": 60, "y": 20, "w": 120, "h": 40, "source_text": "熱搜", "translated_text": "Trending"}
+    joined, lower = _joined_or_not(extra_page_box=box)
+    assert not joined and box in lower["regions"]
 
 
-def test_a_neighbouring_balloon_with_words_of_its_own_is_kept():
-    lower = _run_with_a_box_inside_the_joined_region("Trending")
-    assert any(r.get("translated_text") == "Trending" for r in lower["regions"])
+def test_a_seam_whose_joined_region_covers_another_region_of_the_window_is_left_as_read():
+    box = {"x": 80, "y": 10, "w": 100, "h": 30, "source_text": "x", "translated_text": "Stray"}
+    joined, _ = _joined_or_not(extra_window_box=box)
+    assert not joined
+
+
+def test_a_balloon_next_to_the_joined_region_does_not_stop_the_join():
+    box = {"x": 60, "y": 300, "w": 120, "h": 40, "source_text": "x", "translated_text": "Elsewhere"}
+    joined, lower = _joined_or_not(extra_page_box=box)
+    assert joined and box in lower["regions"]
 
 
 def test_the_last_picture_of_a_run_goes_out_once_nothing_else_is_in_flight(monkeypatch):
@@ -190,16 +206,6 @@ def test_a_short_gap_between_two_requests_does_not_free_a_held_picture(monkeypat
     time.sleep(0.4)
     assert sent == []
 
-
-def test_a_box_repeating_the_joined_source_is_taken_over_even_if_worded_differently():
-    sent, seen, token = [], [], object()
-    upper_image, upper = _picture("p30", region_at_bottom=True)
-    lower_image, lower = _picture("p31", region_at_top=True)
-    lower["regions"].append({"x": 60, "y": 20, "w": 120, "h": 40, "source_text": "한글", "translated_text": "Other wording"})
-    seams.submit("run-i", upper_image, upper, sent.append, token, _window_reader(seen))
-    seams.submit("run-i", lower_image, lower, sent.append, token, _window_reader(seen))
-    seams.wait(token)
-    assert not any(r.get("translated_text") == "Other wording" for r in lower["regions"])
 
 
 def _emptied(result, at_top):

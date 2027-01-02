@@ -22,7 +22,7 @@ REMEMBER_SECONDS = 600.0
 PASTE_MARGIN_PX = 6
 MIN_SHARED_WIDTH = 0.3
 WIDTH_TOLERANCE_PX = 3
-# A joined region covering this share of a balloon that the seam does not cut takes that balloon over.
+# A joined region covering this share of another balloon would merge two balloons: the seam is left as read.
 SWALLOWED_SHARE = 0.5
 _KEY = re.compile(r"p(\d+)$")
 
@@ -109,21 +109,11 @@ def _in_window(region: dict, shift: int, rows: int) -> dict:
 
 
 def _swallows(joined: dict, other: dict) -> bool:
-    """Whether the window's joined region covers most of a region that is not cut by the seam."""
+    """Whether the window's joined region covers most of another region."""
     width = min(joined["x"] + joined["w"], other["x"] + other["w"]) - max(joined["x"], other["x"])
     height = min(joined["y"] + joined["h"], other["y"] + other["h"]) - max(joined["y"], other["y"])
     area = other["w"] * other["h"]
-    return area > 0 and width > 0 and height > 0 and width * height >= SWALLOWED_SHARE * area and _said_in(other, joined)
-
-
-def _said_in(other: dict, joined: dict) -> bool:
-    """Whether the joined read already says what `other` says, by its source text or by its English: only a box
-    that repeats it may be dropped, never a neighbouring balloon with words of its own. Both are checked because a
-    box can hold a misread of the heading (different source) or be translated a little differently."""
-    def letters(text):
-        return re.sub(r"[\W_]+", "", text or "").lower()
-    return any(mine and mine in letters(joined.get(field)) for field in ("source_text", "translated_text")
-               for mine in [letters(other.get(field))])
+    return area > 0 and width > 0 and height > 0 and width * height >= SWALLOWED_SHARE * area
 
 
 def _patch(window, scale_from: float, box: tuple, target, scale_to: float, at: tuple) -> None:
@@ -163,25 +153,24 @@ def merge(upper: dict, lower: dict, read_window) -> bool:
     picture, top_pic, low_pic = (_decode(answer or {}), _decode(up), _decode(low))
     if picture is None or top_pic is None or low_pic is None:
         return False
-    others = [(r, _in_window(r, u_height - rows, rows)) for r in up["regions"] if r not in cut_up] + \
-             [(r, _in_window(r, -rows, rows)) for r in low["regions"] if r not in cut_low]
+    others = [_in_window(r, u_height - rows, rows) for r in up["regions"] if r not in cut_up] + \
+             [_in_window(r, -rows, rows) for r in low["regions"] if r not in cut_low]
     crossing = [r for r in answer["regions"] if r["y"] < rows < r["y"] + r["h"] and (r.get("translated_text") or "").strip()
                 and any(_shared(r, c) for c in cut_up) and any(_shared(r, c) for c in cut_low)]
     if not crossing:
+        return False
+    # A joined box that covers another balloon (of either page or of the window) would letter two balloons as one,
+    # and the paste would replace that balloon's own lettering.
+    covered = [o for r in crossing for o in [*others, *(a for a in answer["regions"] if a is not r)] if _swallows(r, o)]
+    if covered:
+        get_logger().info("seam: the joined read covers another balloon, both pictures left as read")
         return False
     s_window = picture.width / answer["width"]
     up_regions, low_regions = list(up["regions"]), list(low["regions"])
     s_up, s_low = top_pic.width / width, low_pic.width / width
     for r in crossing:
-        # A box the page read made out of part of this paragraph (a heading read alone) is redrawn by the window
-        # as part of it; left in place, its lettering would show twice along the cut.
-        inside = [(o, w) for o, w in others if _swallows(r, w)]
-        left, right = min([r["x"]] + [w["x"] for _, w in inside]), max([r["x"] + r["w"]] + [w["x"] + w["w"] for _, w in inside])
-        top, bottom = min([r["y"]] + [w["y"] for _, w in inside]), max([r["y"] + r["h"]] + [w["y"] + w["h"] for _, w in inside])
-        up_regions = [x for x in up_regions if not any(x is o for o, _ in inside)]
-        low_regions = [x for x in low_regions if not any(x is o for o, _ in inside)]
-        x0, x1 = max(0, left - PASTE_MARGIN_PX), min(width, right + PASTE_MARGIN_PX)
-        y0, y1 = max(0, top - PASTE_MARGIN_PX), min(2 * rows, bottom + PASTE_MARGIN_PX)
+        x0, x1 = max(0, r["x"] - PASTE_MARGIN_PX), min(width, r["x"] + r["w"] + PASTE_MARGIN_PX)
+        y0, y1 = max(0, r["y"] - PASTE_MARGIN_PX), min(2 * rows, r["y"] + r["h"] + PASTE_MARGIN_PX)
         _patch(picture, s_window, (x0, y0, x1, min(y1, rows)), top_pic, s_up, (x0, u_height - rows + y0))
         _patch(picture, s_window, (x0, max(y0, rows), x1, y1), low_pic, s_low, (x0, max(y0, rows) - rows))
         up_regions = _replace_regions(up_regions, cut_up, r, u_height - rows, 0, u_height)
