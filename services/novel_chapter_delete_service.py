@@ -188,5 +188,7 @@ def _add_deleted_ids(drama_id: int, deleted_ids: list) -> None:
     """Marks the journal just written as a delete's, so recovery finishes it."""
     path = mv._journal_path(drama_id)
     journal = mv._read_journal(path)
+    if journal is None:
+        raise ConflictError(mv._STUCK)
     journal["deleted_ids"] = list(deleted_ids)
     mv._write_durably(path, json.dumps(journal))
