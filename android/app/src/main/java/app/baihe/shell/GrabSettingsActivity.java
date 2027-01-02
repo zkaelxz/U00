@@ -101,11 +101,15 @@ public class GrabSettingsActivity extends Activity {
         screen.addView(text("A floating EN button over any app. Tap it to translate what is on screen; the English is drawn over it "
                 + "until you tap the screen. It reads only when you tap, and nothing is saved: no screenshot, no gallery, no Library, "
                 + "no translated-page cache. The whole screen, including notifications and other apps, goes to your PC for the read, and from there to your hosted engine if you use one. Android asks to display over other apps and to share your screen each time you start it. "
-                + "Stop it here or from its notification. A page an app hides from screen capture comes out blank.",
+                + "With \"A box I drag\", a tap dims the screen and you drag a box around the text; only that part goes to your PC. Stop it here or from its notification. A page an app hides from screen capture comes out blank.",
                 13, false, palette.muted, 0));
         screen.addView(text("Language on screen", 14, true, palette.text, 12));
         screen.addView(segmented(new String[] {"Korean", "Chinese", "Japanese"}, prefs().getInt(ScreenTranslateService.KEY_LANGUAGE, 0),
                 i -> prefs().edit().putInt(ScreenTranslateService.KEY_LANGUAGE, i).apply()));
+        screen.addView(text("What a tap reads", 14, true, palette.text, 12));
+        screen.addView(segmented(new String[] {"The whole screen", "A box I drag"},
+                prefs().getBoolean(ScreenTranslateService.KEY_AREA_MODE, false) ? 1 : 0,
+                i -> prefs().edit().putBoolean(ScreenTranslateService.KEY_AREA_MODE, i == 1).apply()));
         screen.addView(button("Start screen translate", palette.accent, v -> startActivity(
                 new android.content.Intent(this, ScreenTranslateActivity.class))));
         screen.addView(button("Stop screen translate", palette.accent, v -> ScreenTranslateService.stop(this)));
