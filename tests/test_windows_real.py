@@ -603,6 +603,9 @@ def test_a_file_renamed_out_of_a_mkdtemp_folder_is_repaired(tmp_path):
     import tempfile
     library = tmp_path / "library"
     library.mkdir()
+    # An account the private folder never names, so the gap is certain whatever the runner's Temp grants.
+    subprocess.run([os.path.join(os.environ["SystemRoot"], "System32", "icacls.exe"), str(library),
+                    "/grant", "*S-1-5-32-545:(OI)(CI)R"], check=True, capture_output=True)
     work = tempfile.mkdtemp(dir=tmp_path)
     made = Path(work) / "audio.flac"
     made.write_bytes(b"x")

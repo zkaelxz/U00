@@ -57,3 +57,8 @@ def test_trustees_read_from_sddl_and_inheritable_only():
     sddl = "D:PAI(A;OICI;FA;;;S-1-5-21-1)(A;;FR;;;BA)(A;OICIID;0x1200a9;;;SY)"
     assert inherited_access._trustees(sddl) == {"S-1-5-21-1", "BA", "SY"}
     assert inherited_access._trustees(sddl, inheritable_only=True) == {"S-1-5-21-1", "SY"}
+
+
+def test_creator_owner_and_inherit_only_flags_are_not_counted_as_missing():
+    sddl = "D:(A;OICIIO;FA;;;CO)(A;CIIOID;FA;;;BA)(A;OICI;FA;;;SY)"
+    assert inherited_access._trustees(sddl, inheritable_only=True) == {"SY"}
