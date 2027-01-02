@@ -49,6 +49,23 @@ def make_title_series(drama_id: int, name: str) -> int | None:
     return new
 
 
+def glossary_only_series_ids(series_id: int | None = None) -> set[int]:
+    """Series the app made by itself to hold one title's terms (named for the title, linked as
+    its own glossary, with no other title in it). Lists hide them so an import that saved a
+    term doesn't fill the series list. A series the owner renamed no longer matches the app's
+    naming and stays visible, as does one a second title has joined. `series_id` limits the
+    check to one series."""
+    query = ("SELECT s.id FROM series s JOIN title_glossary_series t ON t.series_id = s.id "
+             "WHERE (s.name = 'Title ' || t.drama_id OR s.name LIKE '% (title ' || t.drama_id || ')') "
+             "AND NOT EXISTS (SELECT 1 FROM dramas d WHERE d.series_id = s.id AND d.id != t.drama_id)")
+    args: tuple = ()
+    if series_id is not None:
+        query += " AND s.id = ?"
+        args = (series_id,)
+    with contextlib.closing(db.get_conn()) as conn:
+        return {r["id"] for r in conn.execute(query, args)}
+
+
 def link_title_glossary(drama_id: int, series_id: int) -> None:
     """Gives a new copy of a title the same own terms as the title it was copied from."""
     with contextlib.closing(db.get_conn()) as conn:

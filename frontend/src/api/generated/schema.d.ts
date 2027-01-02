@@ -6206,6 +6206,12 @@ export interface components {
              * @description Stream / release date, YYYY-MM-DD; empty or null = unknown.
              */
             release_date: string | null;
+            /**
+             * Series Glossary Only
+             * @description The title's series is one the app made to hold this title's own names and terms, so the title shows as being in no series.
+             * @default false
+             */
+            series_glossary_only: boolean;
             /** Series Id */
             series_id: number | null;
             /** Series Instructions */
@@ -6388,6 +6394,12 @@ export interface components {
              * @description Stream / release date, YYYY-MM-DD; empty or null = unknown.
              */
             release_date: string | null;
+            /**
+             * Series Glossary Only
+             * @description The title's series is one the app made to hold this title's own names and terms, so the title shows as being in no series.
+             * @default false
+             */
+            series_glossary_only: boolean;
             /** Series Id */
             series_id: number | null;
             /** Series Instructions */

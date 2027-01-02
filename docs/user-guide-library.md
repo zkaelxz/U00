@@ -438,7 +438,9 @@ Raw and translated text side by side, for proofing and language learning.
   the name moves the series back to No streamer.
 - **Series in Library tools**: Library tools > Organize > Lists > **Series** shows one row per series (small covers, its name, how many titles are translated, shared characters and glossary terms, and the sharing control), series with several titles first. A row opens that series' page; the first five show and **Show all** lists the rest.
 - **Series in the details popup**: a title's details show its series (linked to the series page) or "No series
-  (no shared glossary)". **Add to series…** / **Change…** picks an existing series, creates one ("+ New
+  (no shared glossary)". A series Baihe made only to hold one title's own names and terms (made when you
+  first save a term on a title with no series) is left out of every series list and shows here as "No series"; the
+  names and terms stay in that title's Glossary and come along if you add the title to a real series. **Add to series…** / **Change…** picks an existing series, creates one ("+ New
   series…") or removes the title from its series; it works from away for an admin, and members don't see the
   button. Here, in Edit details and in the title's Glossary, a private title joins a shared series only after you
   press **Add and share**, because everyone can see it there. A title that changes series keeps its speakers'
