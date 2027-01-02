@@ -477,3 +477,15 @@ export function checkOcrImages(names: string[]): string | null {
   const bad = names.find((n) => !OCR_EXTENSIONS.includes(n.slice(n.lastIndexOf('.')).toLowerCase()))
   return bad ? `${bad}: only PNG or JPG images are supported.` : null
 }
+
+/** The title's saved link as the URL field's starting value. A link cut to "/" or "/watch" (its query gone) names no
+ *  page to download, so it gives "". */
+export function startingLink(own: string | null | undefined): string {
+  try {
+    const u = new URL(own ?? '')
+    if (!/^https?:$/.test(u.protocol)) return ''
+    return u.search || !['/', '/watch'].includes(u.pathname) ? u.href : ''
+  } catch {
+    return ''
+  }
+}

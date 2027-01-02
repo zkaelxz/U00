@@ -79,6 +79,15 @@ def test_owner_edit_stores_the_clean_form_and_keeps_the_raw_one(isolated_db):
     assert (d["source_url"], d["source_url_full"]) == ("", "")
 
 
+def test_saving_the_cleaned_link_back_keeps_the_full_one(isolated_db):
+    # The Edit details field shows the cleaned link, so a save that sends it back unchanged must not lose the video id.
+    did = db.create_drama(title_en="N")
+    drama_service.update_drama_metadata(did, source_url=RAW)
+    drama_service.update_drama_metadata(did, source_url=CLEAN)
+    d = db.get_drama(did)
+    assert (d["source_url"], d["source_url_full"]) == (CLEAN, RAW)
+
+
 # ----- the PC-only route -----------------------------------------------------
 
 def test_source_link_route_returns_the_raw_link_on_the_pc(isolated_db):
