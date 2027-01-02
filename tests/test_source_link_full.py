@@ -234,3 +234,34 @@ def test_research_apply_returns_the_detail_shape_without_the_full_link(isolated_
 def test_library_service_never_hands_out_the_full_link(isolated_db):
     did = _pinned_title()
     assert "source_url_full" not in drama_service.library_service.get_library_drama(did)
+
+
+def _kept_on_youtube():
+    did = db.create_drama(title_en="K")
+    drama_service.set_source_url_once(did, "https://www.youtube.com/watch?v=abcdefghijk&t=5")
+    db.update_drama(did, external_video_id="abcdefghijk")
+    return did
+
+
+def test_a_title_kept_on_youtube_shows_and_opens_its_video_link_on_every_device(isolated_db):
+    did = _kept_on_youtube()
+    assert db.get_drama(did)["source_url"] == "https://www.youtube.com/watch"
+    client = loopback_client(_app(auth_mode="off"))
+    assert client.get(f"/api/library/dramas/{did}").json()["source_url"] == "https://www.youtube.com/watch?v=abcdefghijk"
+
+
+def test_a_title_that_lost_its_full_link_falls_back_to_the_kept_video_id(isolated_db):
+    did = _kept_on_youtube()
+    db.update_drama(did, source_url_full="")
+    assert source_link_service.source_link(did) == {"url": "https://www.youtube.com/watch?v=abcdefghijk"}
+    assert source_link_service.best_link(db.get_drama(did)) == "https://www.youtube.com/watch?v=abcdefghijk"
+
+
+def test_the_kept_video_id_is_not_used_for_another_site_or_a_bad_id(isolated_db):
+    did = db.create_drama(title_en="O")
+    drama_service.set_source_url_once(did, "https://video.example.com/watch?v=abcdefghijk")
+    db.update_drama(did, external_video_id="abcdefghijk")
+    assert source_link_service.shown_link(db.get_drama(did)) == "https://video.example.com/watch"
+    bad = _kept_on_youtube()
+    db.update_drama(bad, external_video_id="x y", source_url_full="")
+    assert source_link_service.best_link(db.get_drama(bad)) == "https://www.youtube.com/watch"

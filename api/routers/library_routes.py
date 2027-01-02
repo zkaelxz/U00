@@ -15,14 +15,13 @@ from typing import Any, List, Optional
 
 from fastapi import APIRouter, File, Form, Path, Query, Request, UploadFile
 
-from engine_backends import shared
 from api.auth import local_only, require_permission
 from api.schemas import (
     CaptureNoteList, DramaDetail, DramaListResponse, DramaSummary, LibraryCostResponse,
     LibraryContinueResponse, LibraryDashboard, LibraryRecap, LibraryFilterOptions, LibraryHistoryResponse, LibraryPreset, LibraryPresetsResponse,
     LibraryRecentResponse, LibraryRename, LibraryVoiceDetails, LibraryVoicePrivate, LibrarySearchResponse, LibrarySeriesResponse,
     LibraryVoice, LibraryVoiceBankResponse, error_responses)
-from services import library_service, novel_files_service, recap_service, voice_clone_service
+from services import library_service, novel_files_service, recap_service, source_link_service, voice_clone_service
 
 router = APIRouter(prefix="/api/library", tags=["library"])
 
@@ -59,7 +58,7 @@ def to_detail(drama: dict) -> DramaDetail:
     return DramaDetail(**fields,
                        custom_tags=library_service.split_custom_tags(drama),
                        # Never the query: a pasted download link can carry a token.
-                       source_url=shared.display_url(drama.get("source_url")) or None,
+                       source_url=source_link_service.shown_link(drama) or None,
                        has_audio=bool(drama.get("audio_filename")),
                        has_novel_reference=novel_files_service.has_reference(drama["id"], drama),
                        has_cover_art=bool(drama.get("cover_art_filename")),

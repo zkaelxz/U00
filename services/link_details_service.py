@@ -43,7 +43,7 @@ import db.dramas
 import storage
 from engine_backends import shared as engine_shared
 from jobs import job_launch
-from services import drama_service, library_service, ownership_service, ytdlp_child
+from services import drama_service, library_service, ownership_service, source_link_service, ytdlp_child
 from lib.errors import (ConflictError, DependencyUnavailableError,
                                      InvalidInputError, NotFoundError, ServiceError)
 from services.sources_url_service import (PASTED_MAX_PAGE_BYTES, PASTED_REQUEST_DEADLINE,
@@ -218,7 +218,7 @@ def _video_adapter(url: str) -> bool:
 # --- one title ---------------------------------------------------------------
 
 def _stored_link(drama: dict) -> str:
-    full = (drama.get("source_url_full") or drama.get("source_url") or "").strip()
+    full = source_link_service.best_link(drama)
     if not full.startswith(("http://", "https://")):
         raise InvalidInputError(_NO_LINK)
     return full
