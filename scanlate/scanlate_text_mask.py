@@ -897,8 +897,12 @@ def fill_flat_ground(page: np.ndarray, mask: np.ndarray, blocked: np.ndarray | N
         clear_share, flat_share = _FLAT_CLEAR_SHARE, _FLAT_SHARE
         if not meets.any() and (floating or not (patch & rim[area]).any()):
             clear_share, flat_share = _FREE_CLEAR_SHARE if floating else clear_share, _FREE_FLAT_SHARE
-        if clear.any() and ((off[clear] <= _FLAT_SPREAD).mean() < flat_share or _shaded(page[area], clear)):
+        if clear.any() and _shaded(page[area], clear):
             return ()
+        # Of a line that runs from a plain pane over its frame onto a mottled wall, the letters on the pane are
+        # still looked at on their own. Where no mark meets the line it can be a soft gradient, which that would stripe.
+        if clear.any() and (off[clear] <= _FLAT_SPREAD).mean() < flat_share:
+            return None if floating and places else ()
         if clear.any() and clear.sum() >= clear_share * ring.sum() and places <= most \
                 and (meets & (off > _STROKE_CONTRAST)).sum() <= _FLAT_ART_PX:
             return area, patch & ~rim[area], colour
@@ -1000,6 +1004,10 @@ def erase_region(page: np.ndarray, box: dict, page_mask: np.ndarray, inside=None
     cut = _cut_strokes(roi, found, np.zeros_like(blocked) if floating else blocked, in_box, longest)
     spared, art = _spare_art(page, page_mask, found, ax0, ay0)
     erase = spared | cut
+    beyond = None
+    if balloon is not None:
+        beyond = np.ones(roi.shape[:2], bool)
+        beyond[in_box] = ~balloon
     # After the spare: the glow's own colour reaches far from the letters, which the spare takes for art.
     glow = scanlate_halo.sample_glow_of_lettering(page, box, page_mask)
     extra = scanlate_glow_erase.haze_beyond(roi, found)
@@ -1007,6 +1015,11 @@ def erase_region(page: np.ndarray, box: dict, page_mask: np.ndarray, inside=None
         extra |= scanlate_glow_erase.glow_beyond(roi, found, glow)
     own_roi = np.zeros(roi.shape[:2], bool)
     own_roi[in_box] = own
+    shadow = None
+    if beyond is not None and art is None:
+        shadow = scanlate_glow_erase.shadow_on_paper(roi, found, beyond)
+    if shadow is not None:
+        extra |= shadow
     extra |= (scanlate_glow_erase.dark_halo_beyond if box.get("dark_edge") else scanlate_glow_erase.pale_halo_beyond)(roi, own_roi)
     if extra.any():
         if inside is not None and np.shape(inside) == local.shape:
@@ -1021,10 +1034,8 @@ def erase_region(page: np.ndarray, box: dict, page_mask: np.ndarray, inside=None
         roi, erase = scanlate_flat_tone.fill_two_colours(roi, erase, page_mask[ay0:ay1, ax0:ax1])
     roi_mask = erase.astype(np.uint8) * 255
     roi = roi.copy()
-    beyond = None
-    if balloon is not None:
-        beyond = np.ones(roi.shape[:2], bool)
-        beyond[in_box] = ~balloon
+    if shadow is not None:
+        roi_mask[scanlate_glow_erase.fill_with_paper(roi, erase, blocked)] = 0
     roi_mask = fill_flat_ground(roi, roi_mask, beyond, art, floating)
     erased_px = np.count_nonzero(roi_mask)
     painted = roi if not erased_px else None

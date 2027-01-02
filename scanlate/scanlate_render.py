@@ -1027,7 +1027,7 @@ def _standing_beside(b: dict, mask, regions: list, censored, standing: list | No
 
 def _roomier(page, fit: tuple, others: list, start: int, lines, style: TypesetStyle, draw) -> tuple:
     """`fit`, the (box, mask, size) at which floating text fits in those `lines`, or the same for the blank paper
-    round it or, when it is tiny or a column with chopped words, for its whole box, where that sets it better.
+    round it or, when it is tiny or has chopped words, for its whole box, where that sets it better.
     `draw`: the scratch pass."""
     b, mask, size = fit
     wanted = min(start, style.scaled(scanlate_tuning.FLOATING_ROOM_BELOW_PX))
@@ -1038,7 +1038,7 @@ def _roomier(page, fit: tuple, others: list, start: int, lines, style: TypesetSt
     if untraced and _runs_out(b, lines) and _over_a_drawing(page, b, lines):
         size = 0
     # Two words cut by a hyphen or more read badly at a size that is otherwise large enough.
-    chopped = column and _splits(lines) > 1
+    chopped = (column or untraced) and _splits(lines) > 1
     if size >= wanted and not chopped:
         return fit
     whole_box = np.ones((b["h"], b["w"]), bool)
@@ -1049,10 +1049,10 @@ def _roomier(page, fit: tuple, others: list, start: int, lines, style: TypesetSt
         x0, x1 = max(0, b["x"] - more), min(page.shape[1], b["x"] + b["w"] + more)
         wider = {**b, "x": x0, "w": x1 - x0}
         rooms += [(b, whole_box), (wider, np.ones((b["h"], x1 - x0), bool))]
-    if not untraced and (chopped or size < style.scaled(scanlate_tuning.TYPESET_COMFORT_PX)) and \
+    if (chopped or not untraced and size < style.scaled(scanlate_tuning.TYPESET_COMFORT_PX)) and \
             (whole := scanlate_room.beside(b if mask is not None else scanlate_room.widened(b, page.shape[1]), others)):
         rooms.append((whole, None))  # over any art in the box, as the original's letters were
-    best = (size, -len(lines))
+    best, cut = (size, -len(lines)), _splits(lines)
     for box, room in rooms:
         if (best[0] >= wanted and not chopped) or (box is wider and best[0]):
             break
@@ -1062,12 +1062,14 @@ def _roomier(page, fit: tuple, others: list, start: int, lines, style: TypesetSt
         # Text too long for the box even at the smallest size runs out of it by fewer lines.
         got = (0 if untraced and _runs_out(box, tried.get("lines", ())) else tried.get("size", start),
                -len(tried.get("lines", ())))
-        over_art_pays = (got[0] >= scanlate_tuning.FLOATING_OVER_ART_MIN_GAIN * best[0]
-                         and _splits(tried.get("lines", ())) <= _splits(lines)) \
-            or (chopped and _splits(tried.get("lines", ())) < _splits(lines))
-        if got[0] and got > best and (room is not None or over_art_pays):
+        still_cut = _splits(tried.get("lines", ()))
+        over_art_pays = (got[0] >= scanlate_tuning.FLOATING_OVER_ART_MIN_GAIN * best[0] and still_cut <= cut) \
+            or (chopped and still_cut < cut)
+        # Larger letters are no gain where the room was wanted for whole words.
+        if got[0] and got > best and not (chopped and still_cut > cut) and (room is not None or over_art_pays):
             # Its new room is no balloon's shape, so over art it keeps the glow of floating text.
             fit, best = ({**box, "no_balloon": True} if untraced else box, room, got[0]), got
+            cut = still_cut if chopped else cut
     return fit
 
 

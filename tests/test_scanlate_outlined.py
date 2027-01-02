@@ -164,9 +164,11 @@ def test_english_for_outlined_lettering_gets_its_whole_box():
     assert scanlate_render._lettering_box(page, dict(BOX, own_rim=True)) == dict(BOX, own_rim=True)
 
 
-def _column(monkeypatch, **more):
-    """(size, lines) of a sentence set over a column of letters on the picture."""
+def _column(monkeypatch, drawn_on=False, **more):
+    """(size, lines) of a sentence set over a column of letters on the picture, which is one tone or `drawn_on`."""
     page = np.full((400, 400), 40, np.uint8)
+    if drawn_on:
+        page[:, ::9] = 200
     column = {"x": 160, "y": 40, "w": 79, "h": 304, "kind": "sign", "kind_confidence": 0.45, "id": 1, "font_size": 50,
               "translated_text": "The gardener claimed to be the keeper of the forgotten greenhouse, abandoned a "
                                  "hundred summers ago.", **more}
@@ -194,6 +196,27 @@ def test_a_column_on_the_picture_is_widened_at_a_readable_size_too(monkeypatch, 
     monkeypatch.undo()
     wider_size, wider = _column(monkeypatch, **short)
     assert not any(n.endswith("-") for n in wider) and wider_size >= size
+
+
+def test_speech_with_no_balloon_round_it_is_widened_rather_than_cut_into_half_words(monkeypatch):
+    size, lines = _column(monkeypatch, drawn_on=True, kind="bubble", kind_rule="light", kind_confidence=0.75)
+    assert sum(n.endswith("-") for n in lines) <= 1 and size >= scanlate_tuning.FLOATING_ROOM_BELOW_PX
+
+
+@pytest.mark.parametrize("blank, whole, kept", [((24, 3), (20, 2), 20), ((20, 0), (24, 2), 20), ((20, 0), (22, 0), 20)])
+def test_more_room_for_cut_words_is_never_taken_for_larger_letters_with_more_of_them(monkeypatch, blank, whole, kept):
+    """`blank` and `whole`: the size and the number of cut words in the blank paper round it and across its box."""
+    box = {"x": 100, "y": 100, "w": 100, "h": 100, "kind": "bubble"}
+    monkeypatch.setattr(scanlate_room, "on_blank_paper", lambda *_: [(dict(box, x=90, w=120), np.ones((100, 120), bool))])
+
+    def draw(_box, room, _start, report, balance):
+        size, cut = blank if room is not None else whole
+        report.update(size=size, lines=[{"text": "cut-", "x": 110, "w": 50, "y": 110, "h": 10}] * cut
+                      + [{"text": "whole", "x": 110, "w": 50, "y": 110, "h": 10}] * (3 - cut))
+    lines = [{"text": t, "x": 110, "w": 50, "y": 110, "h": 10} for t in ("one-", "two-", "three", "four")]
+    fit = scanlate_render._roomier(np.full((400, 400), 255, np.uint8), (box, None, 20), [], 24, lines,
+                                   scanlate_render.TypesetStyle(), draw)
+    assert fit[2] == kept
 
 
 def test_tilted_english_for_outlined_lettering_is_outlined_too(monkeypatch):
