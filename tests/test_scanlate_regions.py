@@ -1859,6 +1859,21 @@ def test_the_watermark_re_read_is_korean_only_and_survives_a_failing_second_read
     assert calls == [True, True, False]
 
 
+def test_the_other_recognizer_is_asked_on_a_korean_box_unless_the_caller_turns_it_off(monkeypatch):
+    pytest.importorskip("cv2")
+    asked = []
+    monkeypatch.setattr(scanlate, "ocr_box_region", lambda *a, **k: "..")
+    monkeypatch.setattr(scanlate, "take_read_confidence", lambda: 0.3)
+    monkeypatch.setattr(scanlate, "_read_without_hangul", lambda page, box: asked.append(box) or None)
+    page = np.full((300, 400, 3), 255, np.uint8)
+    box = {"x": 100, "y": 100, "w": 100, "h": 80}
+    scanlate._ocr_scored("", dict(box), "ko", backend="rapidocr", image=page)
+    assert len(asked) == 2  # the padded read and the watermark re-read
+    asked.clear()
+    scanlate._ocr_scored("", dict(box), "ko", backend="rapidocr", image=page, other_script=False)
+    assert asked == []
+
+
 class TestCornerMarks:
     def _r(self, x, y, w, h, **kw):
         return {"x": x, "y": y, "w": w, "h": h, "kind": "caption", "skip": False, **kw}
