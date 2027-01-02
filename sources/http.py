@@ -260,14 +260,14 @@ def _host_key(url: str) -> str:
     return host
 
 
-
 def _declared_interval(declared: dict, host: str) -> float:
-    """The host's own interval, else the first shell-style pattern it matches ("wfwf[0-9][0-9][0-9].com", or "*"
+    """The host's own interval, else the first shell-style pattern it matches ("wfwf[0-9]*.com", or "*"
     for every host): a site that changes its address keeps its floor, and a pattern can leave out the
     site's separate picture server."""
     if host in declared:
         return declared[host]
     return next((v for k, v in declared.items() if any(c in k for c in "*?[") and fnmatch.fnmatchcase(host, k)), 0.0)
+
 
 def _host(host: str, min_interval: float) -> dict:
     """The host's shared pace state. Its minimum interval is the largest
