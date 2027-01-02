@@ -43,7 +43,7 @@ _WINDOWS_FONTS = os.path.join(os.environ.get("WINDIR") or "C:\\Windows", "Fonts"
 # assets/fonts/ by _adopt_older_fonts). Bangers (OFL, assets/fonts/) is the only bundled face.
 _BUNDLED_FONTS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "fonts")
 # Letters and outline closer in brightness than this merge into a blob, so the line keeps its plain outline.
-_MIN_EDGE_LUMA_GAP = 90
+_MIN_EDGE_LUMA_GAP = 130
 _UNBUNDLED_FACES = ("AnimeAce-Regular.ttf", "AnimeAce-Bold.ttf", "CCWildWords-Regular.ttf", "CCWildWords-Bold.ttf")
 
 
