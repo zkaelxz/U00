@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { ApiError } from '../../api/client'
 import {
+  startingLink,
   advancedSummary,
   checkOcrImages,
   isDirectAudioUrl,
@@ -164,5 +165,16 @@ describe('slow upload hint', () => {
     expect(slowUploadHint(100 * 1024 * 1024)).toBeNull()
     expect(uploadMinutes(1024 * 1024 * 1024)).toBe(15)
     expect(slowUploadHint(1024 * 1024 * 1024)).toMatch(/about 15 minutes/)
+  })
+})
+
+describe('startingLink', () => {
+  it('uses a link that names a page, and not one cut to a bare host or /watch', () => {
+    expect(startingLink('https://video.example.com/watch?v=abcdefghijk')).toBe('https://video.example.com/watch?v=abcdefghijk')
+    expect(startingLink('https://video.example.com/clips/42')).toBe('https://video.example.com/clips/42')
+    expect(startingLink('https://video.example.com/watch')).toBe('')
+    expect(startingLink('https://video.example.com/')).toBe('')
+    expect(startingLink(null)).toBe('')
+    expect(startingLink('ftp://x.example.com/a')).toBe('')
   })
 })

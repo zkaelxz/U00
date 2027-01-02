@@ -11,7 +11,7 @@ from typing import Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
-__all__ = ["BackupFrequency", "SnapshotKind", "SnapshotCopy", "AutoBackupSettings", "AutoBackupSettingsUpdate",
+__all__ = ["BackupFrequency", "SnapshotKind", "SnapshotCopy", "AutoBackupSettings", "AutoBackupSettingsUpdate", "KeepPreview", "SnapshotCopyBrief",
            "BackupNowRequest", "BackupJobStarted", "SnapshotInfo", "SnapshotDrama", "SnapshotDramaList",
            "RestoreDramaRequest", "RestoreDramaDone", "DeleteSnapshotRequest", "DeleteSnapshotDone",
            "BackupFileDrama", "BackupFileDramaList", "ImportedDrama", "ImportDramasDone"]
@@ -27,7 +27,7 @@ class SnapshotCopy(BaseModel):
     kind: Optional[SnapshotKind] = None
     drama_count: Optional[int] = None
     readable: bool
-    kept_as: Optional[Literal["daily", "weekly", "sources", "files"]] = Field(
+    kept_as: Optional[Literal["daily", "weekly", "newest", "update", "sources", "files"]] = Field(
         None, description="Why the rotation keeps this copy: its daily or weekly slot; "
                           "\"sources\": later copies left a damaged sources.db out, so it stays "
                           "until the owner deletes it; \"files\": it holds media or novel text "
@@ -41,11 +41,20 @@ class SnapshotCopy(BaseModel):
                                                       "was made, so the copy has none.")
 
 
+class SnapshotCopyBrief(BaseModel):
+    name: str
+    created_at: str
+    size: int
+
+
 class AutoBackupSettings(BaseModel):
     enabled: bool
     frequency: BackupFrequency
     include_media: bool
     folder: str = Field(description='"" = the library\'s own backups folder.')
+    keep_copies: int = Field(0, description="The owner's limit on how many copies are kept "
+                                            "(2 to 30); 0 = the standard rule of 7 daily and "
+                                            "4 weekly.")
     folder_problem: Optional[str] = Field(None, description="Why the chosen folder can't be used "
                                                             "now (it still is the setting); no "
                                                             "copy is made until it is fixed.")
@@ -65,13 +74,13 @@ class AutoBackupSettings(BaseModel):
     running: bool
     same_drive_as_library: bool = Field(description="The copies share a drive with the library, "
                                                     "so one drive failure loses both.")
-    problem: Optional[Literal["folder", "failing", "stale", "files_missing", "same_drive"]] = Field(
+    problem: Optional[Literal["folder", "failing", "stale", "files_missing", "same_drive", "off"]] = Field(
         None, description="Why the owner should look: the chosen folder can't be used "
                           "(folder_problem), the last run failed, no run that counts for a long "
                           "while, the last copies lack many of the library's files "
                           "(media_note, last_note), or (until dismissed, once the library has a "
-                          "few titles) the copies share the library's drive. Never set while "
-                          "backups are off.")
+                          "few titles) the copies share the library's drive, or backups are off "
+                          "and the newest copy is over 7 days old (or there is none).")
     copies: List[SnapshotCopy] = Field(default_factory=list, description="Newest first.")
 
 
@@ -82,6 +91,14 @@ class AutoBackupSettingsUpdate(BaseModel):
     frequency: Optional[BackupFrequency] = None
     include_media: Optional[StrictBool] = None
     folder: Optional[str] = Field(None, max_length=1024)
+    keep_copies: Optional[StrictInt] = Field(None, ge=0, le=30, description="0 = the standard rule.")
+    confirm_delete: StrictBool = Field(False, description="Required when the new limit deletes "
+                                                          "copies at the next backup.")
+
+
+class KeepPreview(BaseModel):
+    keep_copies: int
+    would_delete: List[SnapshotCopyBrief]
 
 
 class BackupNowRequest(BaseModel):
