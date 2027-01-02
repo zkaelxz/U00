@@ -3742,6 +3742,27 @@ export interface components {
              */
             url: string;
         };
+        /** ComicChapterDeleteRequest */
+        ComicChapterDeleteRequest: {
+            /** Chapter Ids */
+            chapter_ids: string[];
+            /**
+             * Confirm
+             * @default false
+             */
+            confirm?: boolean;
+        };
+        /** ComicChapterDeleteResult */
+        ComicChapterDeleteResult: {
+            /** Deleted Chapters */
+            deleted_chapters: number;
+            /** Deleted Pages */
+            deleted_pages: number;
+            /** Snapshot */
+            snapshot: string;
+            /** Warnings */
+            warnings: string[];
+        };
         /** ComicChapterMark */
         ComicChapterMark: {
             /** Bookmarked */
@@ -3767,6 +3788,18 @@ export interface components {
             chapter_ids: string[];
             /** Read */
             read?: boolean | null;
+        };
+        /** ComicChapterOrderRequest */
+        ComicChapterOrderRequest: {
+            /** Order */
+            order: string[];
+        };
+        /** ComicChapterOrderResult */
+        ComicChapterOrderResult: {
+            /** Changed */
+            changed: boolean;
+            /** Chapters */
+            chapters: number;
         };
         /**
          * ComicCoverRequest
@@ -6160,6 +6193,11 @@ export interface components {
             made_by_me: boolean | null;
             /** Media Type */
             media_type: string | null;
+            /**
+             * Names Fixed
+             * @default 0
+             */
+            names_fixed: number;
             /** Narration Language */
             narration_language: string | null;
             /**
@@ -6351,6 +6389,11 @@ export interface components {
             made_by_me: boolean | null;
             /** Media Type */
             media_type: string | null;
+            /**
+             * Names Fixed
+             * @default 0
+             */
+            names_fixed: number;
             /** Narration Language */
             narration_language: string | null;
             /**
@@ -16306,6 +16349,13 @@ export interface components {
             /** Updated */
             updated: boolean;
         };
+        /** RotatingAddressChange */
+        RotatingAddressChange: {
+            /** Host */
+            host: string;
+            /** Previous */
+            previous: string;
+        };
         /** RunningJob */
         RunningJob: {
             /** Description */
@@ -20035,6 +20085,8 @@ export interface components {
         SourcesSettings: {
             /** Auto Queue New Chapters */
             auto_queue_new_chapters: boolean;
+            /** @description The last address change Baihe made by itself from the site's address page, until the owner saves an address; it carries the address before, for Undo. */
+            blacktoon_followed: components["schemas"]["RotatingAddressChange"] | null;
             /**
              * Blacktoon Host
              * @description The address of the rotating extension-only site as the owner last set it; empty means the built-in one.

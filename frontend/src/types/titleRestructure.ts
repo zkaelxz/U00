@@ -12,3 +12,7 @@ export type TitleRestructureRequest = Schemas['TitleRestructureRequest']
 
 export type TitleRestructurePreview = Schemas['TitleRestructurePreview']
 export type TitleRestructureResult = Schemas['TitleRestructureResult']
+
+export type TitleRestructureChapter = Schemas['TitleRestructureChapter']
+export type ComicChapterOrderResult = Schemas['ComicChapterOrderResult']
+export type ComicChapterDeleteResult = Schemas['ComicChapterDeleteResult']

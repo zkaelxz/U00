@@ -235,6 +235,8 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/dramas/duplicates/scan` | admin.library |
 | `POST /api/dramas/same` | library.create |
 | `DELETE /api/dramas/{drama_id}` | local_only() |
+| `POST /api/dramas/{drama_id}/chapters/delete` | local_only() |
+| `POST /api/dramas/{drama_id}/chapters/reorder` | local_only() |
 | `GET /api/dramas/{drama_id}/cover` | library.read |
 | `POST /api/dramas/{drama_id}/cover` | media.upload |
 | `POST /api/dramas/{drama_id}/cover/from-site` | lines.edit |
@@ -809,6 +811,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/sources/settings` | admin.settings |
 | `POST /api/sources/settings` | local_only() |
 | `POST /api/sources/settings/proxy` | local_only() |
+| `POST /api/sources/settings/rotating-site-follow` | local_only() |
 | `GET /api/sources/tracked` | library.read |
 | `POST /api/sources/tracked` | sources.import |
 | `POST /api/sources/tracked/auto-import` | sources.import |

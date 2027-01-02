@@ -314,6 +314,8 @@ class DramaSummary(BaseModel):
 
 class DramaDetail(DramaSummary):
     """Everything a client needs to show one drama, minus internals."""
+    # Only set by a series change: how many misheard names it fixed on the lines (0 otherwise).
+    names_fixed: int = 0
     summary: Optional[str] = None
     genre: Optional[str] = None
     publication_status: Optional[str] = None

@@ -85,6 +85,7 @@ def test_a_long_text_on_a_one_line_band_is_set_smaller_than_a_short_one():
     assert long < short
 
 
+@pytest.mark.comic_face
 def test_a_sentence_on_a_band_is_measured_in_the_capitals_it_is_drawn_in(monkeypatch):
     band = (np.ones((50, 500), bool), 0.0, 30)
     monkeypatch.setattr(scanlate_render, "sign_text_line", lambda page, box: band)

@@ -1,18 +1,34 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
-import { updateSourcesSettings } from '../../api/sources'
+import { followRotatingSite, updateSourcesSettings } from '../../api/sources'
 import { Badge } from '../../components/Badge'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { buttonClass } from '../../components/uiClasses'
 import type { ExtensionSite, SourcesSettings } from '../../types/sources'
 
 /** Sites only the browser extension reads: each address opens the site, and a rotating one can be edited. */
-export function ExtensionOnlySites({ sites, onSettings }: { sites: ExtensionSite[]; onSettings?: (s: SourcesSettings) => void }) {
+export function ExtensionOnlySites({
+  sites,
+  followed,
+  onSettings,
+}: {
+  sites: ExtensionSite[]
+  followed?: SourcesSettings['blacktoon_followed']
+  onSettings?: (s: SourcesSettings) => void
+}) {
   const [editing, setEditing] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const [copied, setCopied] = useState('')
+
+  const hasRotating = sites.some((x) => x.rotating)
+  // The PC looks for a moved address at most once a day; a failed look changes nothing, so it is not shown.
+  useEffect(() => {
+    if (!hasRotating || !onSettings) return
+    followRotatingSite().then((next) => onSettings(next), () => undefined)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasRotating])
 
   if (sites.length === 0) return null
 
@@ -25,11 +41,11 @@ export function ExtensionOnlySites({ sites, onSettings }: { sites: ExtensionSite
     }
   }
 
-  async function save() {
+  async function save(value = draft.trim()) {
     setBusy(true)
     setError(null)
     try {
-      const next = await updateSourcesSettings({ blacktoon_host: draft.trim() })
+      const next = await updateSourcesSettings({ blacktoon_host: value })
       setEditing(null)
       onSettings?.(next)
     } catch (e) {
@@ -46,6 +62,17 @@ export function ExtensionOnlySites({ sites, onSettings }: { sites: ExtensionSite
         Baihe does not fetch these itself. The extension reads them in your own browser, at whatever address the site uses now.
       </p>
       <ErrorBanner error={error} onDismiss={() => setError(null)} describe={{ pcOnly: true, serverText: true }} />
+      {followed && onSettings && (
+        <p className="muted" data-testid="blacktoon-followed">
+          The Blacktoon address changed by itself to <code>{followed.host}</code> (it was <code>{followed.previous}</code>).{' '}
+          <button type="button" className={buttonClass('secondary', 'sm')} disabled={busy} onClick={() => save(followed.host)}>
+            Keep
+          </button>{' '}
+          <button type="button" className={buttonClass('secondary', 'sm')} disabled={busy} onClick={() => save(followed.previous)}>
+            Undo
+          </button>
+        </p>
+      )}
       <ul className="sources-rows">
         {sites.map((x) => (
           <li key={x.host}>
@@ -80,7 +107,7 @@ export function ExtensionOnlySites({ sites, onSettings }: { sites: ExtensionSite
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
                 />
-                <button type="button" className={buttonClass('primary', 'sm')} disabled={busy} onClick={save}>
+                <button type="button" className={buttonClass('primary', 'sm')} disabled={busy} onClick={() => save()}>
                   {busy ? 'Saving…' : 'Save'}
                 </button>
                 <button type="button" className={buttonClass('secondary', 'sm')} disabled={busy} onClick={() => setEditing(null)}>

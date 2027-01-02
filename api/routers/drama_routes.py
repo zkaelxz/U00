@@ -42,12 +42,15 @@ from api.schemas import (CoverArtResult, SiteCoverResult, SourceProgressResult, 
                          DramaSeriesUpdate, NextEpisode, OwnTitleDelete, SameTitleList, SameTitleQuery, TitleSettingSources,
                          DramaSourceLink, DuplicateGroups, JobStarted, TitleRestructureApplyRequest, TitleRestructureInfo,
                          TitleRestructurePreview, TitleRestructureRequest, TitleRestructureResult,
+                         ComicChapterDeleteRequest, ComicChapterDeleteResult, ComicChapterOrderRequest,
+                         ComicChapterOrderResult,
                          error_responses)
 from lib.capped_request import read_capped_form
 from services import extension_bridge_service, extension_title_service, page_server
 from services import cover_backfill_service, media_fingerprint_service, source_progress_service
 from services import (series_defaults_service, cover_art_service, drama_service, link_details_service, source_link_service,
                       next_episode_service, ownership_service, title_copy_service, title_restructure_service)
+from services import comic_chapter_edit_service
 from lib.errors import ForbiddenError, InvalidInputError
 from lib.storage_errors import require_readable
 
@@ -336,6 +339,26 @@ def post_restructure(payload: TitleRestructureApplyRequest, request: Request,
         drama_id, payload.target_id, payload.kind, chapter_ids=payload.chapter_ids,
         move_duplicates=payload.move_duplicates, fingerprint=payload.fingerprint,
         confirm=payload.confirm, principal=request.state.principal)
+
+
+@router.post("/{drama_id}/chapters/reorder", dependencies=[local_only()],
+             response_model=ComicChapterOrderResult,
+             summary="Put a comic title's chapters in a new order (PC only)",
+             responses=error_responses(404, 409, 422))
+def post_chapters_reorder(payload: ComicChapterOrderRequest, request: Request,
+                          drama_id: int = Path(ge=1, le=2**31 - 1)):
+    return comic_chapter_edit_service.reorder(drama_id, payload.order,
+                                              principal=request.state.principal)
+
+
+@router.post("/{drama_id}/chapters/delete", dependencies=[local_only()],
+             response_model=ComicChapterDeleteResult,
+             summary="Delete single chapters of a comic title, keeping a saved copy (PC only)",
+             responses=error_responses(404, 409, 422))
+def post_chapters_delete(payload: ComicChapterDeleteRequest, request: Request,
+                         drama_id: int = Path(ge=1, le=2**31 - 1)):
+    return comic_chapter_edit_service.delete(drama_id, payload.chapter_ids, confirm=payload.confirm,
+                                             principal=request.state.principal)
 
 
 @router.get("/{drama_id}/next", dependencies=[require_permission("library.read")], response_model=NextEpisode,

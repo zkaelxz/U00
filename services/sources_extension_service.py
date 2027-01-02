@@ -27,15 +27,12 @@ BUILT_IN_EXTENSION_ONLY_HOSTS = ("mangafire.to", "syosetu.org", "novelpia.com",
 # Sites shown read-only in Manage sources: they have no adapter, so they are not counted there.
 # The host is the address in use today (blacktoon's number rotates and its pattern below accepts any).
 ROTATING_SITE_NAME = "Blacktoon"
-EXTENSION_ONLY_SITES = ((ROTATING_SITE_NAME, "blacktoon511.com"), ("MangaFire", "mangafire.to"),
+EXTENSION_ONLY_SITES = ((ROTATING_SITE_NAME, "002.blacktoon573.com"), ("MangaFire", "mangafire.to"),
                         ("Syosetu novel18", "novel18.syosetu.com"),
                         ("Syosetu.org", "syosetu.org"), ("Novelpia", "novelpia.com"),
                         ("Naver Novel", "novel.naver.com"), ("SoraRaw", "soraraw.com"))
 # blacktoon rotates its number (510, 511, ...), so any digits match.
 _ROTATING_EXTENSION_ONLY_HOST = re.compile(r"(^|\.)blacktoon\d*\.com$")
-
-
-_ROTATING_HOST_NAME = re.compile(r"(?:^|\.)(blacktoon[0-9]*\.com)$")
 
 
 def remember_rotating_host(url) -> None:
@@ -46,9 +43,78 @@ def remember_rotating_host(url) -> None:
     from sources import store
     try:
         host = (urlsplit(str(url or "")).hostname or "").lower().rstrip(".")
-        m = _ROTATING_HOST_NAME.search(host)
-        if m and store.get_setting("blacktoon_host") != m.group(1):
-            store.set_setting("blacktoon_host", m.group(1))
+        # Kept whole, numbered subdomain included: the site's bare address may not serve the pages.
+        if _ROTATING_EXTENSION_ONLY_HOST.search(host) and store.get_setting("blacktoon_host") != host:
+            store.set_setting("blacktoon_host", host)
+    except Exception:
+        return
+
+
+# The site's own address-guide page lists the current address. It is read at most once a day and
+# only when the person opens Sources, never in the background.
+_GUIDE_URL = "https://blackurls.com/"
+_GUIDE_INTERVAL_SECONDS = 24 * 3600
+_GUIDE_MAX_BYTES = 200_000
+_GUIDE_HREF = re.compile(r'href\s*=\s*["\'](https?:)?//([^/"\'?#\s]+)', re.I)
+_GUIDE_HOST = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)?blacktoon[0-9]*\.com", re.ASCII)
+FOLLOW_RECORD_KEY = "blacktoon_follow"
+_FOLLOW_CHECKED_KEY = "blacktoon_follow_checked"
+_FOLLOW_REJECTED_KEY = "blacktoon_follow_rejected"
+MAX_REJECTED = 5
+
+
+def current_rotating_host() -> str:
+    from sources import store
+    return store.get_setting("blacktoon_host") or dict(EXTENSION_ONLY_SITES)[ROTATING_SITE_NAME]
+
+
+def guide_host(text) -> str:
+    """The one address the guide page links for this site, or "" when it names none, several, or
+    one that is not plain https with a clean name. Every link whose host fits the name counts,
+    whatever its scheme or path, so an injected second link makes the page unreadable rather than
+    letting it win. A page whose cut-off hid more links is the caller's to refuse."""
+    found = set()
+    for scheme, host in _GUIDE_HREF.findall(str(text or "")[:_GUIDE_MAX_BYTES]):
+        host = host.lower().rstrip(".")
+        if _GUIDE_HOST.fullmatch(host):
+            found.add((scheme.lower() == "https:", host))
+    hosts = {h for _, h in found}
+    if len(hosts) != 1 or not all(https for https, _ in found):
+        return ""
+    host = next(iter(hosts))
+    return "" if host.startswith("www.") else host
+
+
+def follow_rotating_host(now: float | None = None) -> None:
+    """Reads the address-guide page (at most once a day) and saves the address it names. Baihe
+    never opens the site itself, so the new home page can't be confirmed the way other sites'
+    are; the guards are an https link, a clean host fitting the name pattern, exactly one such
+    link on the page, and the previous address kept for Undo, with one change waiting at a time.
+    The address only feeds the shown link. Skipped while a proxy is set, because this request goes
+    out directly. Never raises."""
+    import time
+    from lib import http
+    from sources import store
+    try:
+        now = time.time() if now is None else now
+        last = store.get_setting(_FOLLOW_CHECKED_KEY)
+        if isinstance(last, (int, float)) and now - last < _GUIDE_INTERVAL_SECONDS:
+            return
+        store.set_setting(_FOLLOW_CHECKED_KEY, now)
+        if str(store.get_setting("http_proxy_url") or "").strip():
+            return
+        current = current_rotating_host()
+        rec = store.get_setting(FOLLOW_RECORD_KEY)
+        if isinstance(rec, dict) and rec.get("host") == current:
+            # Undo has to be able to put back the address the owner last saw.
+            return
+        resp = http.get(_GUIDE_URL, timeout=(5, 10), max_bytes=_GUIDE_MAX_BYTES, allow_redirects=False,
+                        truncate=True)
+        host = guide_host(resp.text()) if resp.status == 200 and len(resp.body) < _GUIDE_MAX_BYTES else ""
+        if not host or host == current or host in (store.get_setting(_FOLLOW_REJECTED_KEY) or []):
+            return
+        store.set_setting(FOLLOW_RECORD_KEY, {"host": host, "previous": current, "at": now})
+        store.set_setting("blacktoon_host", host)
     except Exception:
         return
 

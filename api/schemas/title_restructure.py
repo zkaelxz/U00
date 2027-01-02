@@ -8,7 +8,8 @@ from pydantic import BaseModel, Field
 
 __all__ = ["TitleRestructureChapter", "TitleRestructureTarget", "TitleRestructureInfo", "TitleRestructureRequest",
            "TitleRestructureApplyRequest", "TitleRestructurePreviewChapter", "TitleRestructurePreview",
-           "TitleRestructureResult"]
+           "TitleRestructureResult", "ComicChapterOrderRequest", "ComicChapterOrderResult",
+           "ComicChapterDeleteRequest", "ComicChapterDeleteResult"]
 
 
 class TitleRestructureChapter(BaseModel):
@@ -83,5 +84,27 @@ class TitleRestructureResult(BaseModel):
     skipped_duplicates: int
     source_empty: bool
     # The safety copy's folder name, under the library's backups/restructure.
+    snapshot: str
+    warnings: List[str]
+
+
+class ComicChapterOrderRequest(BaseModel):
+    # Every chapter id of the title (as GET /restructure lists them), in the order wanted.
+    order: List[str] = Field(min_length=1, max_length=5000)
+
+
+class ComicChapterOrderResult(BaseModel):
+    chapters: int
+    changed: bool
+
+
+class ComicChapterDeleteRequest(BaseModel):
+    chapter_ids: List[str] = Field(min_length=1, max_length=5000)
+    confirm: bool = False
+
+
+class ComicChapterDeleteResult(BaseModel):
+    deleted_chapters: int
+    deleted_pages: int
     snapshot: str
     warnings: List[str]
