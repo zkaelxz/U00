@@ -127,14 +127,19 @@ def _delete_locked(drama_id: int, number: int, expected_title: str) -> dict:
     folder = os.path.dirname(raw)
     order = [n for n in range(1, len(chapters) + 1) if n != number]
     originals = [line_from_row(r) for r in rows]
+    # The notes and emotion tags seen now: one added to a deleted line before the save raises a
+    # conflict (and the rollback below) instead of being deleted unseen.
+    known_notes = {n["id"] for n in db.list_translation_notes(drama_id)}
+    known_emotions = db.line_emotion_ids(drama_id)
     narration = os.path.join(folder, novel_text.NOVEL_SOURCE_FILENAME)
     narration_is_copy = os.path.isfile(narration) and filecmp.cmp(raw, narration, shallow=False)
     title = chapters[number - 1]["title"] or f"Chapter {number}"
 
-    snapshot = _snapshot(drama_id, number, raw, doomed)
     tmp_raw, tmp_man = mv._write_moved(raw, folder, chapters, order, sep)
+    snapshot = None
     raw_swapped = manifest_removed = False
     try:
+        snapshot = _snapshot(drama_id, number, raw, doomed)
         mv._write_journal(drama_id, raw, rows, kept, tmp_raw, tmp_man, narration_is_copy)
         _add_deleted_ids(drama_id, deleted_ids)
         db.save_line_history_snapshot(drama_id, originals, "before deleting a chapter")
@@ -147,20 +152,26 @@ def _delete_locked(drama_id: int, number: int, expected_title: str) -> dict:
         edit._swap_in(tmp_raw, raw)
         raw_swapped = True
         edit._swap_in(tmp_man, manifest.manifest_path(drama_id))
-        db.save_lines(drama_id, kept, expect_unchanged=originals)
-    except BaseException:
+        db.save_lines(drama_id, kept, expect_unchanged=originals, known_note_ids=known_notes,
+                      known_emotion_ids=known_emotions)
+    except BaseException as e:
         for tmp in (tmp_raw, tmp_man):
             if os.path.exists(tmp):
                 os.remove(tmp)
-        try:
+        # A save that committed and then raised leaves the lines already deleted: the text is
+        # then not rolled back (it would lose the chapter's text while its lines are gone).
+        saved = isinstance(e, Exception) and raw_swapped and [
+            r["id"] for r in db.load_lines(drama_id)] == [ln.id for ln in kept]
+        if not saved:
+            # The journal stays when the undo is only partial, so recovery can still finish it.
             mv._roll_back(drama_id, raw, folder, raw_swapped, manifest_removed, False, [], rows)
-        finally:
             mv._remove_journal(drama_id)
-        shutil.rmtree(os.path.join(_root(), snapshot), ignore_errors=True)
-        raise
+            if snapshot:
+                shutil.rmtree(os.path.join(_root(), snapshot), ignore_errors=True)
+            raise
     warnings = []
     try:
-        db.shift_last_lines(drama_id, first, len(doomed))
+        db.shift_last_lines(drama_id, first, len(doomed), len(kept))
     except Exception:
         log.warning("Could not move readers' places after deleting a chapter of title %s", drama_id,
                     exc_info=True)

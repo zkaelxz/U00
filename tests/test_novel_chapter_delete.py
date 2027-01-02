@@ -209,3 +209,26 @@ def test_the_route_is_pc_only_and_needs_confirm(isolated_db, client):
     assert r.status_code == 200 and r.json()["lines_deleted"] == 2
     behind_proxy = client.post(url, json={"confirm": True}, headers={"X-Forwarded-For": "203.0.113.9"})
     assert behind_proxy.status_code in (401, 403)
+
+
+def test_a_reader_inside_the_deleted_last_chapter_is_not_left_past_the_end(isolated_db):
+    did = _book(isolated_db)
+    db.save_progress(did, last_line_idx=7, percent_complete=10)
+    svc.delete_chapter(did, 3, confirm=True)
+    assert db.get_progress(did)["last_line_idx"] == 4
+
+
+def test_a_note_added_to_a_deleted_line_after_reading_is_not_lost_silently(isolated_db, monkeypatch):
+    did = _book(isolated_db)
+    before = (_raw(did), _lines(did))
+    real = svc.db.list_translation_notes
+    monkeypatch.setattr(svc.db, "list_translation_notes", lambda d: [])   # seen before the note existed
+    line = db.load_lines(did)[3]
+    db.save_translation_notes(did, [{"line_id": line["id"], "term": "x", "note_type": "idiom",
+                                     "note": "n"}])
+    assert len(real(did)) == 1
+    monkeypatch.setattr(svc.db, "list_translation_notes", real)
+    monkeypatch.setattr(svc.db, "list_translation_notes", lambda d: [])
+    with pytest.raises(ConflictError):
+        svc.delete_chapter(did, 2, confirm=True)
+    assert (_raw(did), _lines(did)) == before
