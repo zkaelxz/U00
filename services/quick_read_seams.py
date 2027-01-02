@@ -37,13 +37,14 @@ _expected: dict = {}
 
 
 def positions(image: dict):
-    """(first, last) chapter positions of a picture from its keys ("p4", and the keys of joined slices), or None
-    when the keys do not name positions (the browser extension's address hashes)."""
+    """(first, last) chapter positions of a picture from its keys ("p4", and the keys of joined slices), else from
+    the `position` its sender gave it (the browser extension's keys are address hashes), else None."""
     numbers = []
     for key in [image.get("key"), *(image.get("merged_keys") or [])]:
         match = _KEY.match(key) if isinstance(key, str) else None
         if match is None:
-            return None
+            given = image.get("position")
+            return (given, given) if isinstance(given, int) else None
         numbers.append(int(match.group(1)))
     return (min(numbers), max(numbers)) if numbers else None
 
@@ -146,21 +147,28 @@ def merge(upper: dict, lower: dict, read_window) -> bool:
     up, low = upper["result"], lower["result"]
     width, u_height, l_height = up.get("width") or 0, up.get("height") or 0, low.get("height") or 0
     if not width or abs((low.get("width") or 0) - width) > WIDTH_TOLERANCE_PX:
+        get_logger().info("seam: not joined, the pictures differ in width (%s and %s)", width, low.get("width"))
         return False
     rows = min(WINDOW_ROWS, u_height, l_height)
     cut = _cut_pair(up, low)
     if rows < 40 or cut is None:
+        get_logger().info("seam: not joined, no cut text pair (rows %s)", rows)
         return False
     cut_up, cut_low = cut
     answer = read_window(_window(upper["content"], lower["content"], rows))
     picture, top_pic, low_pic = (_decode(answer or {}), _decode(up), _decode(low))
     if picture is None or top_pic is None or low_pic is None:
+        get_logger().info("seam: not joined, a picture to draw on was missing (the window read drew a picture: %s; upper %s, lower %s)",
+                          picture is not None, top_pic is not None, low_pic is not None)
         return False
     others = [_in_window(r, u_height - rows, rows) for r in up["regions"] if r not in cut_up] + \
              [_in_window(r, -rows, rows) for r in low["regions"] if r not in cut_low]
-    crossing = [r for r in answer["regions"] if r["y"] < rows < r["y"] + r["h"] and (r.get("translated_text") or "").strip()
+    # Punctuation alone ("." from a mis-read window) is no English: pasting it would blank both halves of the balloon.
+    crossing = [r for r in answer["regions"] if r["y"] < rows < r["y"] + r["h"]
+                and any(c.isalnum() for c in r.get("translated_text") or "")
                 and any(_shared(r, c) for c in cut_up) and any(_shared(r, c) for c in cut_low)]
     if not crossing:
+        _log_no_crossing(answer, rows, cut_up, cut_low)
         return False
     # A joined box that covers another balloon (of either page or of the window) would letter two balloons as one,
     # and the paste would replace that balloon's own lettering.
@@ -184,6 +192,21 @@ def merge(upper: dict, lower: dict, read_window) -> bool:
     _recount_untranslated(up)
     _recount_untranslated(low)
     return True
+
+
+def _box(r: dict) -> tuple:
+    return (r["x"], r["y"], r["w"], r["h"])
+
+
+def _log_no_crossing(answer: dict, rows: int, cut_up: list, cut_low: list) -> None:
+    """Why a window read joined nothing, as geometry only: which of the tests each window box failed."""
+    regions = answer.get("regions") or []
+    across = [r for r in regions if r["y"] < rows < r["y"] + r["h"]]
+    get_logger().info(
+        "seam: not joined, window cut row %s: %d boxes, %d across the cut, %d of those with English; "
+        "across boxes %s; upper cut boxes %s; lower cut boxes %s",
+        rows, len(regions), len(across), sum(1 for r in across if (r.get("translated_text") or "").strip()),
+        [_box(r) for r in across], [_box(r) for r in cut_up], [_box(r) for r in cut_low])
 
 
 _UNTRANSLATED_NOTE = re.compile(r"\d+ lines? still had no translation")

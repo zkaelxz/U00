@@ -105,6 +105,31 @@ def test_keys_that_name_no_position_are_sent_at_once():
     assert sent == [result]
 
 
+def test_address_hash_keys_join_by_the_position_the_extension_sends():
+    sent, seen, token = [], [], object()
+    upper_image, upper = _picture("3f9a1c", region_at_bottom=True)
+    lower_image, lower = _picture("b71e02", region_at_top=True)
+    upper_image["position"], lower_image["position"] = 4, 5
+    seams.submit("run-x", upper_image, upper, sent.append, token, _window_reader(seen))
+    assert sent == []      # held for its neighbour, as the phone's pictures are
+    seams.submit("run-x", lower_image, lower, sent.append, token, _window_reader(seen))
+    seams.wait(token)
+    assert len(seen) == 1 and len(sent) == 2
+    assert upper["regions"][0]["translated_text"] == "The whole sentence"
+
+
+def test_hash_keyed_pictures_that_are_not_neighbours_are_not_joined():
+    sent, seen, token = [], [], object()
+    upper_image, upper = _picture("3f9a1c", region_at_bottom=True)
+    lower_image, lower = _picture("b71e02", region_at_top=True)
+    upper_image["position"], lower_image["position"] = 4, 7
+    seams.submit("run-y", upper_image, upper, sent.append, token, _window_reader(seen))
+    seams.submit("run-y", lower_image, lower, sent.append, token, _window_reader(seen))
+    seams.wait(token)
+    assert seen == [] and len(sent) == 2
+    assert upper["regions"][0]["translated_text"] == "Half one"
+
+
 def test_a_failed_window_leaves_both_pictures_as_read():
     sent, token = [], object()
     upper_image, upper = _picture("p6", region_at_bottom=True)
@@ -162,6 +187,43 @@ def _joined_or_not(extra_page_box=None, extra_window_box=None):
     seams.wait(token)
     assert len(sent) == 2
     return any(r.get("seam_joined") for r in lower["regions"] + upper["regions"]), lower
+
+
+def test_a_window_read_that_joins_nothing_says_which_test_its_boxes_failed(monkeypatch):
+    lines = []
+
+    class _Log:
+        def info(self, message, *args):
+            lines.append(message % args)
+    monkeypatch.setattr(seams, "get_logger", lambda: _Log())
+    sent, seen, token = [], [], object()
+    upper_image, upper = _picture("p30", region_at_bottom=True)
+    lower_image, lower = _picture("p31", region_at_top=True)
+    read = _window_reader(seen)
+
+    def empty_window(content):
+        return {**read(content), "regions": []}
+    seams.submit("run-j", upper_image, upper, sent.append, token, empty_window)
+    seams.submit("run-j", lower_image, lower, sent.append, token, empty_window)
+    seams.wait(token)
+    assert any("not joined, window cut row" in line and "0 across the cut" in line for line in lines)
+
+
+def test_a_window_read_that_only_found_punctuation_leaves_both_halves_as_read():
+    sent, seen, token = [], [], object()
+    upper_image, upper = _picture("p30", region_at_bottom=True)
+    lower_image, lower = _picture("p31", region_at_top=True)
+    read = _window_reader(seen)
+
+    def junk(content):
+        answer = read(content)
+        answer["regions"][0]["translated_text"] = "."
+        return answer
+    seams.submit("run-k", upper_image, upper, sent.append, token, junk)
+    seams.submit("run-k", lower_image, lower, sent.append, token, junk)
+    seams.wait(token)
+    assert not any(r.get("seam_joined") for r in upper["regions"] + lower["regions"])
+    assert [r["translated_text"] for r in upper["regions"] + lower["regions"]] == ["Half one", "Half two"]
 
 
 def test_a_seam_whose_joined_region_covers_a_balloon_of_the_page_is_left_as_read():
@@ -269,3 +331,34 @@ def test_a_picture_waits_for_an_upper_neighbour_its_run_has_sent():
     seams.expect("run-q", [above_image, image])
     seams.submit("run-q", image, result, sent.append, token, _window_reader([]))
     assert sent == []
+
+
+def test_a_picture_keeps_the_position_its_sender_gave_and_ignores_a_bad_one():
+    from services import extension_bridge_service as bridge
+    data = base64.b64encode(_png((255, 255, 255), (30, 30))).decode()
+    got = bridge._decode_images([
+        {"key": "a", "data": data, "content_type": "image/png", "position": 3},
+        {"key": "b", "data": data, "content_type": "image/png", "position": "3"},
+        {"key": "c", "data": data, "content_type": "image/png", "position": True},
+        {"key": "d", "data": data, "content_type": "image/png", "position": -1},
+    ])
+    assert [i.get("position") for i in got] == [3, None, None, None]
+
+
+def test_two_hash_keyed_pictures_of_one_run_are_joined_through_the_bridge(monkeypatch):
+    from services import extension_bridge_service as bridge
+    upper_image, upper = _picture("3f9a1c", region_at_bottom=True)
+    lower_image, lower = _picture("b71e02", region_at_top=True)
+    for image, position in ((upper_image, 1), (lower_image, 2)):
+        image.update(position=position, url="u", content_type="image/png")
+    answers = {"3f9a1c": upper, "b71e02": lower}
+    monkeypatch.setattr(bridge, "_translate_one", lambda image, job, turn: ("page", {**answers[image["key"]], "key": image["key"], "url": "u"}))
+    monkeypatch.setattr(bridge, "_read_seam_window", lambda job: _window_reader([]))
+    monkeypatch.setattr(bridge.quick_read_runs, "page_finished", lambda *a, **k: None)
+    monkeypatch.setattr(bridge, "_run_cancelled", lambda run_id: False)
+    job = {"store": False, "run_id": "capture-run-1", "redo": False, "source_url": "", "drama_id": None,
+           "source_language": "ko", "reader": None, "typeset": False}
+    sent = []
+    bridge._translate_all([upper_image, lower_image], job, sent.append)
+    assert sorted(p["key"] for p in sent) == ["3f9a1c", "b71e02"]
+    assert all(p["regions"][0]["translated_text"] == "The whole sentence" for p in sent)

@@ -1406,7 +1406,8 @@ async function batching(scenarioJson) {
       }
       if (pathname === "/cancel") return { ok: true, status: 200, json: async () => ({ cancelled: true }) };
       const body = JSON.parse(init.body);
-      requests.push({ path: pathname, keys: body.images.map((i) => i.key), stream: body.stream === true });
+      requests.push({ path: pathname, keys: body.images.map((i) => i.key), stream: body.stream === true,
+                     run: body.run_id, positions: body.images.map((i) => i.position) });
       const reply = scenario.reply(requests.length, body);
       if (reply.lines) return streamedReply(reply.lines, reply);
       if (reply.abort) {
@@ -1425,9 +1426,10 @@ async function batching(scenarioJson) {
   vm.runInContext(read("background.js"), sandbox);
   scenario.reply = eval(scenario.replySrc);
   const images = Array.from({ length: scenario.count }, (_, i) =>
-    ({ key: "k" + i, data: "x".repeat(scenario.size || 4), content_type: "image/png", url: "u" + i }));
+    ({ key: "k" + i, data: "x".repeat(scenario.size || 4), content_type: "image/png", url: "u" + i,
+       ...(scenario.positions ? { position: i + 1 } : {}) }));
   return new Promise((resolve) => {
-    listener({ type: "send", images, dramaId: 1, store: true, sourceUrl: "https://s/c", filterPages: true },
+    listener({ type: "send", images, dramaId: 1, store: true, ...(scenario.runId ? { runId: scenario.runId } : {}), sourceUrl: "https://s/c", filterPages: true },
               scenario.fromTab ? { tab: { id: 7 }, frameId: 3 } : {},
               (result) => resolve({ result, requests, forwarded }));
   });

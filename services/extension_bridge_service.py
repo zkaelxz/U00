@@ -664,6 +664,13 @@ def _run_cancelled(run_id: str) -> bool:
         return bool(run_id) and run_id in _cancelled_runs
 
 
+def _position_of(image: dict) -> dict:
+    """The picture's place in the reading order of its run, when the sender says it: the browser extension's keys
+    are address hashes, so the seam join has no other way to tell which picture lies below which."""
+    value = image.get("position")
+    return {"position": value} if isinstance(value, int) and not isinstance(value, bool) and 0 <= value < 100_000 else {}
+
+
 def _decode_images(images, allow_fetch: bool = False) -> list:
     import base64
     decoded = []
@@ -683,7 +690,8 @@ def _decode_images(images, allow_fetch: bool = False) -> list:
             # The phone sent the address instead of the picture: the PC downloads it (see _prefetch).
             decoded.append({"key": str(image.get("key") or ""),
                             "url": page_capture_checks.short_url(image.get("url") or fetch_url),
-                            "content_type": "", "content": None, "fetch_url": str(fetch_url)})
+                            "content_type": "", "content": None, "fetch_url": str(fetch_url),
+                            **_position_of(image)})
             continue
         if isinstance(data, (str, bytes)) and len(data) * 3 // 4 > page_server.MAX_IMAGE_BYTES:
             raise page_server.EndpointError(413, f"image is larger than {page_server.MAX_IMAGE_BYTES // (1024 * 1024)}MB")
@@ -702,6 +710,7 @@ def _decode_images(images, allow_fetch: bool = False) -> list:
             "content_type": str(image.get("content_type") or ""),
             "content": content,
             "photographed": image.get("photographed") is True,
+            **_position_of(image),
         })
     return decoded
 
