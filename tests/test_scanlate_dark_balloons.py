@@ -181,6 +181,19 @@ def test_a_fading_balloon_keeps_its_fade_where_the_lettering_was(tmp_path):
     assert int(word.max()) < 140
 
 
+def test_the_pale_end_of_a_fade_is_not_taken_for_lettering(tmp_path):
+    page = _gradient_balloon()
+    for row in range(80, 300):
+        mask = np.zeros(page.shape[:2], np.uint8)
+        cv2.ellipse(mask, (200, 190), (118, 108), 0, 0, 360, 255, -1)
+        page[row][mask[row] > 0] = int(8 + (row - 80) * 0.8)
+    cv2.putText(page, "WHAT", (150, 180), cv2.FONT_HERSHEY_SIMPLEX, 1.0, (255, 255, 255), 3)
+    out = _erased(page, GRADIENT_BOX, tmp_path)
+    below = (slice(230, 270), slice(150, 250))
+    assert np.abs(out[below].astype(int) - page[below].astype(int)).max() <= 3
+    assert int(out[150:190, 150:250].max()) < 120
+
+
 def _off_white_burst(paper):
     page = np.full((400, 400), 255, np.uint8)
     points = []
