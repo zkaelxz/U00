@@ -2,6 +2,7 @@
 
 import base64
 import io
+import os
 import re
 import threading
 import time
@@ -147,21 +148,28 @@ def merge(upper: dict, lower: dict, read_window) -> bool:
     up, low = upper["result"], lower["result"]
     width, u_height, l_height = up.get("width") or 0, up.get("height") or 0, low.get("height") or 0
     if not width or abs((low.get("width") or 0) - width) > WIDTH_TOLERANCE_PX:
+        get_logger().info("seam: not joined, the pictures differ in width (%s and %s)", width, low.get("width"))
         return False
     rows = min(WINDOW_ROWS, u_height, l_height)
     cut = _cut_pair(up, low)
     if rows < 40 or cut is None:
+        get_logger().info("seam: not joined, no cut text pair (rows %s)", rows)
         return False
     cut_up, cut_low = cut
-    answer = read_window(_window(upper["content"], lower["content"], rows))
+    window_png = _window(upper["content"], lower["content"], rows)
+    answer = read_window(window_png)
     picture, top_pic, low_pic = (_decode(answer or {}), _decode(up), _decode(low))
     if picture is None or top_pic is None or low_pic is None:
+        get_logger().info("seam: not joined, a picture to draw on was missing (window %s, upper %s, lower %s)",
+                          picture is not None, top_pic is not None, low_pic is not None)
         return False
+    _dump_window(upper, lower, rows, window_png, picture, answer, cut_up, cut_low)
     others = [_in_window(r, u_height - rows, rows) for r in up["regions"] if r not in cut_up] + \
              [_in_window(r, -rows, rows) for r in low["regions"] if r not in cut_low]
     crossing = [r for r in answer["regions"] if r["y"] < rows < r["y"] + r["h"] and (r.get("translated_text") or "").strip()
                 and any(_shared(r, c) for c in cut_up) and any(_shared(r, c) for c in cut_low)]
     if not crossing:
+        _log_no_crossing(answer, rows, cut_up, cut_low)
         return False
     # A joined box that covers another balloon (of either page or of the window) would letter two balloons as one,
     # and the paste would replace that balloon's own lettering.
@@ -185,6 +193,42 @@ def merge(upper: dict, lower: dict, read_window) -> bool:
     _recount_untranslated(up)
     _recount_untranslated(low)
     return True
+
+
+def _box(r: dict) -> tuple:
+    return (r["x"], r["y"], r["w"], r["h"])
+
+
+def _log_no_crossing(answer: dict, rows: int, cut_up: list, cut_low: list) -> None:
+    """Why a window read joined nothing, as geometry only: which of the tests each window box failed."""
+    regions = answer.get("regions") or []
+    across = [r for r in regions if r["y"] < rows < r["y"] + r["h"]]
+    get_logger().info(
+        "seam: not joined, window cut row %s: %d boxes, %d across the cut, %d of those with English; "
+        "across boxes %s; upper cut boxes %s; lower cut boxes %s",
+        rows, len(regions), len(across), sum(1 for r in across if (r.get("translated_text") or "").strip()),
+        [_box(r) for r in across], [_box(r) for r in cut_up], [_box(r) for r in cut_low])
+
+
+def _dump_window(upper: dict, lower: dict, rows: int, window_png: bytes, picture, answer: dict,
+                 cut_up: list, cut_low: list) -> None:
+    """Writes what a window read saw and answered into the folder named by BAIHE_SEAM_DUMP, for a test run
+    on the test copy; unset, it does nothing."""
+    folder = os.environ.get("BAIHE_SEAM_DUMP")
+    if not folder:
+        return
+    import json
+    os.makedirs(folder, exist_ok=True)
+    stamp = f"{upper['result'].get('key') or 'x'}-{lower['result'].get('key') or 'x'}-{int(time.time() * 1000)}"
+    with open(os.path.join(folder, f"window-{stamp}-input.png"), "wb") as f:
+        f.write(window_png)
+    picture.save(os.path.join(folder, f"window-{stamp}-answer.png"))
+    keep = ("x", "y", "w", "h", "kind", "source_text", "translated_text", "skip", "untranslated")
+    with open(os.path.join(folder, f"window-{stamp}.json"), "w", encoding="utf-8") as f:
+        json.dump({"rows": rows, "answer_regions": [{k: r.get(k) for k in keep} for r in answer.get("regions") or []],
+                   "upper_regions": [{k: r.get(k) for k in keep} for r in upper["result"].get("regions") or []],
+                   "lower_regions": [{k: r.get(k) for k in keep} for r in lower["result"].get("regions") or []],
+                   "upper_cut": [_box(r) for r in cut_up], "lower_cut": [_box(r) for r in cut_low]}, f, ensure_ascii=False)
 
 
 _UNTRANSLATED_NOTE = re.compile(r"\d+ lines? still had no translation")

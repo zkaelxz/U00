@@ -189,6 +189,26 @@ def _joined_or_not(extra_page_box=None, extra_window_box=None):
     return any(r.get("seam_joined") for r in lower["regions"] + upper["regions"]), lower
 
 
+def test_a_window_read_that_joins_nothing_says_which_test_its_boxes_failed(monkeypatch):
+    lines = []
+
+    class _Log:
+        def info(self, message, *args):
+            lines.append(message % args)
+    monkeypatch.setattr(seams, "get_logger", lambda: _Log())
+    sent, seen, token = [], [], object()
+    upper_image, upper = _picture("p30", region_at_bottom=True)
+    lower_image, lower = _picture("p31", region_at_top=True)
+    read = _window_reader(seen)
+
+    def empty_window(content):
+        return {**read(content), "regions": []}
+    seams.submit("run-j", upper_image, upper, sent.append, token, empty_window)
+    seams.submit("run-j", lower_image, lower, sent.append, token, empty_window)
+    seams.wait(token)
+    assert any("not joined, window cut row" in line and "0 across the cut" in line for line in lines)
+
+
 def test_a_seam_whose_joined_region_covers_a_balloon_of_the_page_is_left_as_read():
     box = {"x": 60, "y": 20, "w": 120, "h": 40, "source_text": "熱搜", "translated_text": "Trending"}
     joined, lower = _joined_or_not(extra_page_box=box)
