@@ -624,6 +624,12 @@ export interface components {
             frequency: "daily" | "weekly" | "monthly";
             /** Include Media */
             include_media: boolean;
+            /**
+             * Keep Copies
+             * @description The owner's limit on how many copies are kept (2 to 30); 0 = the standard rule of 7 daily and 4 weekly.
+             * @default 0
+             */
+            keep_copies: number;
             /** Last Attempt At */
             last_attempt_at: string | null;
             /** Last Error */
@@ -649,9 +655,9 @@ export interface components {
             next_run_at: string | null;
             /**
              * Problem
-             * @description Why the owner should look: the chosen folder can't be used (folder_problem), the last run failed, no run that counts for a long while, the last copies lack many of the library's files (media_note, last_note), or (until dismissed, once the library has a few titles) the copies share the library's drive. Never set while backups are off.
+             * @description Why the owner should look: the chosen folder can't be used (folder_problem), the last run failed, no run that counts for a long while, the last copies lack many of the library's files (media_note, last_note), or (until dismissed, once the library has a few titles) the copies share the library's drive, or backups are off and the newest copy is over 7 days old (or there is none).
              */
-            problem: ("folder" | "failing" | "stale" | "files_missing" | "same_drive") | null;
+            problem: ("folder" | "failing" | "stale" | "files_missing" | "same_drive" | "off") | null;
             /** Running */
             running: boolean;
             /**
@@ -665,6 +671,12 @@ export interface components {
          * @description Fields left out are unchanged. folder "" = the default folder.
          */
         AutoBackupSettingsUpdate: {
+            /**
+             * Confirm Delete
+             * @description Required when the new limit deletes copies at the next backup.
+             * @default false
+             */
+            confirm_delete?: boolean;
             /** Enabled */
             enabled?: boolean | null;
             /** Folder */
@@ -673,6 +685,11 @@ export interface components {
             frequency?: ("daily" | "weekly" | "monthly") | null;
             /** Include Media */
             include_media?: boolean | null;
+            /**
+             * Keep Copies
+             * @description 0 = the standard rule.
+             */
+            keep_copies?: number | null;
         };
         /**
          * AutoQcFlagResult
@@ -6450,6 +6467,12 @@ export interface components {
         DramaListResponse: {
             /** Count */
             count: number;
+            /**
+             * Hidden Count
+             * @description Titles in series hidden from the Library that this account may see (only counted when a `view` is asked for).
+             * @default 0
+             */
+            hidden_count: number;
             /** Items */
             items: components["schemas"]["DramaSummary"][];
         };
@@ -8811,6 +8834,13 @@ export interface components {
             /** Total Bytes */
             total_bytes: number | null;
         };
+        /** KeepPreview */
+        KeepPreview: {
+            /** Keep Copies */
+            keep_copies: number;
+            /** Would Delete */
+            would_delete: components["schemas"]["SnapshotCopyBrief"][];
+        };
         /** KnownPlatforms */
         KnownPlatforms: {
             /** Platforms */
@@ -9403,6 +9433,11 @@ export interface components {
             dramas: components["schemas"]["LibraryDramaRef"][];
             /** Glossary Term Count */
             glossary_term_count: number;
+            /**
+             * Hidden From Library
+             * @default false
+             */
+            hidden_from_library: boolean;
             /** Id */
             id: number;
             /** Is Private */
@@ -17017,6 +17052,18 @@ export interface components {
             /** Titles Kept */
             titles_kept: number;
         };
+        /** SeriesHiddenRequest */
+        SeriesHiddenRequest: {
+            /** Hidden */
+            hidden: boolean;
+        };
+        /** SeriesHiddenResult */
+        SeriesHiddenResult: {
+            /** Hidden */
+            hidden: boolean;
+            /** Series Id */
+            series_id: number;
+        };
         /** SeriesListItem */
         SeriesListItem: {
             /**
@@ -17026,6 +17073,11 @@ export interface components {
             cover_title_id: number | null;
             /** Glossary Term Count */
             glossary_term_count: number;
+            /**
+             * Hidden From Library
+             * @default false
+             */
+            hidden_from_library: boolean;
             /** Id */
             id: number;
             /** Is Private */
@@ -17063,6 +17115,11 @@ export interface components {
             glossary_term_count: number;
             /** Has Instructions */
             has_instructions: boolean;
+            /**
+             * Hidden From Library
+             * @default false
+             */
+            hidden_from_library: boolean;
             /** Id */
             id: number;
             /** Is Private */
@@ -18385,7 +18442,7 @@ export interface components {
              * Kept As
              * @description Why the rotation keeps this copy: its daily or weekly slot; "sources": later copies left a damaged sources.db out, so it stays until the owner deletes it; "files": it holds media or novel text that newer copies lack.
              */
-            kept_as: ("daily" | "weekly" | "sources" | "files") | null;
+            kept_as: ("daily" | "weekly" | "newest" | "update" | "sources" | "files") | null;
             /** Kind */
             kind: ("db-only" | "full") | null;
             /**
@@ -18411,6 +18468,15 @@ export interface components {
              * @default false
              */
             sources_left_out: boolean;
+        };
+        /** SnapshotCopyBrief */
+        SnapshotCopyBrief: {
+            /** Created At */
+            created_at: string;
+            /** Name */
+            name: string;
+            /** Size */
+            size: number;
         };
         /** SnapshotDrama */
         SnapshotDrama: {
@@ -20116,6 +20182,16 @@ export interface components {
              * @default false
              */
             raw_available: boolean;
+            /**
+             * Sparse Lines
+             * @default []
+             */
+            sparse_lines: components["schemas"]["SpeechCoverageSparseLine"][];
+            /**
+             * Sparse Lines Total
+             * @default 0
+             */
+            sparse_lines_total: number;
             /** Speech Seconds */
             speech_seconds: number | null;
             /** Vad Threshold */
@@ -20133,6 +20209,28 @@ export interface components {
         SpeechCoverageRunResult: {
             /** Job Id */
             job_id: string;
+        };
+        /**
+         * SpeechCoverageSparseLine
+         * @description A line of 6 s or more with under 1.5 characters per second over detected speech:
+         *     probably one line stretched over speech that was missed, which the gaps do not list.
+         */
+        SpeechCoverageSparseLine: {
+            /** Chars */
+            chars: number;
+            /** End */
+            end: number;
+            /** Line Id */
+            line_id: number | null;
+            /** Seconds */
+            seconds: number;
+            /** Start */
+            start: number;
+            /**
+             * Text
+             * @default
+             */
+            text: string;
         };
         /**
          * SpeechCoverageStatus

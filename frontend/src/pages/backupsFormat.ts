@@ -33,6 +33,7 @@ export const BACKUP_PROBLEM_TEXT: Record<NonNullable<AutoBackupSettings['problem
   failing: 'The last automatic backup failed, so the newest copy is older than it should be.',
   stale: 'No automatic backup of the kind you chose has succeeded for a while.',
   files_missing: "The last automatic backup lacks many of your library's files. Backups says what is missing.",
+  off: 'Automatic backup is off and the newest copy is over a week old. Turn it on in Backups.',
   same_drive: 'Your automatic backups are on the same drive as your library, so if that drive fails you lose both. Choose a folder on another drive in Backups.',
 }
 export const DEFAULT_FOLDER_TEXT = 'Default: backups\\auto in your library'
@@ -72,7 +73,12 @@ export function describeSnapshot(s: SnapshotInfo | null, opts: DateOpts = {}): s
   return `${when ? `${when} · ` : ''}${snapshotFacts(s)}`
 }
 
-const KEPT_FOR: Partial<Record<string, string>> = { sources: 'kept for its sources.db', files: 'kept for its files' }
+const KEPT_FOR: Partial<Record<string, string>> = {
+  sources: 'kept for its sources.db',
+  files: 'kept for its files',
+  newest: 'kept (newest)',
+  update: 'made before an update, kept until the next one',
+}
 
 /**
  * One copy in the copies list: "30 Sept 2026, 08:00 · Database only · 12.3 MB · daily".
@@ -139,6 +145,19 @@ export function nextRunText(s: AutoBackupSettings, now: Date = new Date(), opts:
   return `Next backup: ${formatWhen(s.next_run_at, opts)}.`
 }
 
+/** Options for the "Copies to keep" setting: value 0 is the standard rule. */
+export const KEEP_OPTIONS: readonly [number, string][] = [[0, 'Standard'], [3, 'Newest 3'], [2, 'Newest 2']]
+
+export const OFF_TEXT = 'Automatic backup is OFF. No copy is made until you turn it on.'
+
+/** A warning when a backup that should have run a day or more ago has not. */
+export function overdueText(s: AutoBackupSettings, now: Date = new Date(), opts: DateOpts = {}): string | null {
+  if (!s.enabled || !s.next_run_at || s.running) return null
+  const at = new Date(s.next_run_at)
+  if (Number.isNaN(at.getTime()) || now.getTime() - at.getTime() < 24 * 3600_000) return null
+  return `A backup was due ${formatWhen(s.next_run_at, opts)} and has not run. Baihe must be running for it to start; "Back up now" works at any time.`
+}
+
 /** When media was last backed up, and what the newest copy with media lacks. */
 export function mediaBackupLines(s: AutoBackupSettings, opts: DateOpts = {}): string[] {
   const when = formatWhen(s.last_media_run_at, opts)
@@ -171,6 +190,7 @@ export function changedSettings(saved: AutoBackupSettings, next: AutoBackupSetti
   if (next.frequency !== undefined && next.frequency !== saved.frequency) out.frequency = next.frequency
   if (next.include_media !== undefined && next.include_media !== saved.include_media) out.include_media = next.include_media
   if (next.folder !== undefined && next.folder !== saved.folder) out.folder = next.folder
+  if (next.keep_copies !== undefined && next.keep_copies !== saved.keep_copies) out.keep_copies = next.keep_copies
   return out
 }
 

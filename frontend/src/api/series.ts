@@ -13,6 +13,7 @@ export interface SeriesListItem {
   glossary_term_count: number
   // The streamer the Library files it under; null: none.
   streamer?: string | null
+  hidden_from_library?: boolean
   // A visible title with cover art: /api/dramas/{id}/cover is the folder picture.
   cover_title_id?: number | null
 }
@@ -42,6 +43,7 @@ export interface SeriesPageData {
   character_count: number
   speaker_mode: SpeakerMode
   streamer?: string | null
+  hidden_from_library?: boolean
   titles: SeriesTitle[]
 }
 
@@ -99,6 +101,10 @@ export const setSeriesSpeakerMode = (id: number, mode: SpeakerMode, f?: Fetch) =
 // An empty name clears it; a name matching one already in use (ignoring case) comes back in that spelling.
 export const setSeriesStreamer = (id: number, streamer: string, f?: Fetch) =>
   postJson<{ series_id: number; streamer: string | null }>(`/api/series/${id}/streamer`, { streamer }, f)
+
+// A display filter only: who may see or change the titles stays as it was.
+export const setSeriesHidden = (id: number, hidden: boolean, f?: Fetch) =>
+  postJson<{ series_id: number; hidden: boolean }>(`/api/series/${id}/hidden`, { hidden }, f)
 
 export const getSeriesDeletePreview = (id: number, f?: Fetch) =>
   getJson<SeriesDeletePreview>(`/api/series/${id}/delete-preview`, f)

@@ -15,7 +15,10 @@ export const RESTORE_SNAPSHOT_WORD = 'RESTORE'
 export const DELETE_SNAPSHOT_WORD = 'DELETE'
 
 export type AutoBackupSettings = Schemas['AutoBackupSettings']
-export type AutoBackupSettingsUpdate = Partial<Pick<AutoBackupSettings, 'enabled' | 'frequency' | 'include_media' | 'folder'>>
+export type AutoBackupSettingsUpdate = Partial<Pick<AutoBackupSettings, 'enabled' | 'frequency' | 'include_media' | 'folder' | 'keep_copies'>> & {
+  confirm_delete?: boolean
+}
+export type KeepPreview = Schemas['KeepPreview']
 export type BackupJobStarted = Schemas['BackupJobStarted']
 
 // One of the rotating copies automatic backups keep (7 daily + 4 weekly).

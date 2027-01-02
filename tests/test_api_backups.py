@@ -40,7 +40,8 @@ REMOTE = "https://baihe.example.com"
 
 ROUTES = {
     ("GET", "/api/backups/settings"), ("POST", "/api/backups/settings"),
-    ("POST", "/api/backups/now"), ("GET", "/api/backups/snapshot"),
+    ("POST", "/api/backups/now"), ("GET", "/api/backups/settings/keep-preview"),
+    ("GET", "/api/backups/snapshot"),
     ("GET", "/api/backups/snapshot/dramas"), ("POST", "/api/backups/snapshot/restore-drama"),
     ("POST", "/api/backups/snapshot/delete"), ("POST", "/api/backups/import/list"),
     ("POST", "/api/backups/import"), ("POST", "/api/backups/same-drive-note/dismiss"),
