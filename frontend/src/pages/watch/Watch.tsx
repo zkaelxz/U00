@@ -81,23 +81,27 @@ const RESTORE_GONE = 'An unsaved edit could not be brought back: its line no lon
 // The player stays as it is while the fix box is typed in; every prop it gets here is stable.
 const StillPlayer = memo(Player)
 
-/** Whether YouTube refused to play this title's picture; asked again for every title. */
+/** Why this title's kept picture is off: the site's player refused it, or the person chose the sound; asked again for every title. */
+type YoutubeOff = 'refused' | 'chosen' | null
+
 function useYoutubeFailed(id: number) {
-  const [failed, setFailed] = useState(false)
-  useEffect(() => setFailed(false), [id])
-  return [failed, setFailed] as const
+  const [off, setOff] = useState<YoutubeOff>(null)
+  useEffect(() => setOff(null), [id])
+  return [off, setOff] as const
 }
 
 /** The title's picture: YouTube's player when the video stays there, else the page's own sound or video player. */
-function WatchPicture({ id, youtubeId, unplayable, original, player, youtubeClock, caption, onUnplayable, onRetry, still }: {
+function WatchPicture({ id, youtubeId, off, original, player, youtubeClock, caption, onUnplayable, onUseSound, onRetry, still }: {
   id: number
   youtubeId: string | null
-  unplayable: boolean
+  /** Why a title with a kept picture is playing its sound instead; null when it isn't. */
+  off: YoutubeOff
   original: 'video' | 'audio' | null
   player: RefObject<PlayerHandle | null>
   youtubeClock: RefObject<HTMLMediaElement | null>
   caption: string
   onUnplayable: () => void
+  onUseSound: () => void
   onRetry: () => void
   still: { lines: ReviewLine[]; captionVersion: number; englishAbsent: boolean; sourceStage: string | undefined; lineAt: ComponentProps<typeof Player>['loopLineAt'] }
 }) {
@@ -105,17 +109,23 @@ function WatchPicture({ id, youtubeId, unplayable, original, player, youtubeCloc
     <>
       {youtubeId ? (
         <YouTubeWatchPlayer key={youtubeId} ref={player} videoId={youtubeId} clockRef={youtubeClock} caption={caption} onUnplayable={onUnplayable}
-          onUseSound={original ? onUnplayable : undefined} />
+          onUseSound={original ? onUseSound : undefined} />
       ) : (
         <StillPlayer
           ref={player} dramaId={id} kind={original ?? 'audio'} lines={still.lines} captionVersion={still.captionVersion}
           englishAbsent={still.englishAbsent} sourceStage={still.sourceStage} alwaysOpen lineShownByPage loopLineAt={still.lineAt}
         />
       )}
-      {unplayable && (
+      {off === 'refused' && (
         <p className="muted" role="status" data-testid="yt-unplayable">
           The picture from YouTube isn't playing here (it may be removed, private, behind a sign-in check, or set not to play outside YouTube). The sound and the lines still work.{' '}
           <button type="button" onClick={onRetry}>Try the YouTube picture again</button>
+        </p>
+      )}
+      {off === 'chosen' && (
+        <p className="muted" role="status" data-testid="yt-sound-chosen">
+          Playing the downloaded sound instead of the picture.{' '}
+          <button type="button" onClick={onRetry}>Back to the picture</button>
         </p>
       )}
     </>
@@ -398,9 +408,9 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
             {media === undefined || mediaError ? null : original || youtubeId ? (
               <div className="card watch-player" ref={playerBoxRef} {...seekedByHand}>
                 <WatchPicture
-                  id={id} youtubeId={youtubeId} unplayable={Boolean(media?.external_video) && youtubeFailed} original={original}
+                  id={id} youtubeId={youtubeId} off={media?.external_video ? youtubeFailed : null} original={original}
                   player={player} youtubeClock={youtubeClock} caption={current && captionOn ? (current.en.trim() || current.zh) : ''}
-                  onUnplayable={() => setYoutubeFailed(true)} onRetry={() => setYoutubeFailed(false)} still={{ lines: ordered, captionVersion, englishAbsent, sourceStage, lineAt }}
+                  onUnplayable={() => setYoutubeFailed('refused')} onUseSound={() => setYoutubeFailed('chosen')} onRetry={() => setYoutubeFailed(null)} still={{ lines: ordered, captionVersion, englishAbsent, sourceStage, lineAt }}
                 />
                 {notes.text && <div className="watch-note-overlay" data-testid="watch-note-overlay">{notes.text}</div>}
                 {swipeNote && <div className="watch-swipe-note" role="status">{swipeNote}</div>}
@@ -474,7 +484,7 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
             )}
             {/* Below the line card, so on a phone the line being spoken stays on the first screen. */}
             {original && <BookmarkButton bookmarks={bookmarks} canEdit={canEdit} />}
-            {original && <SleepTimerCard key={id} boxRef={playerBoxRef} />}
+            {original && <SleepTimerCard key={id} boxRef={playerBoxRef} youtubeClock={youtubeClock} />}
           </div>
           <div className="watch-side">
             {original && <TopicChapterList dramaId={id} at={current?.start ?? null} onPick={playFrom} />}
