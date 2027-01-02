@@ -660,6 +660,20 @@ def test_only_the_letters_beside_a_drawing_are_left_to_the_model():
     assert (rest[40:80, 230:260] == 255).all()
 
 
+def test_letters_that_run_from_a_plain_pane_onto_a_mottled_wall_are_filled_on_the_pane():
+    """The wall is no flat colour, so the whole line went to the model, which put specks on the pane."""
+    page = np.full((300, 120, 3), 253, np.uint8)
+    page[120:] = 213
+    page[120::3, ::2] = 225
+    page[118:122, 20:100] = 20                          # the window's frame
+    mask = np.zeros((300, 120), np.uint8)
+    mask[40:280, 40:80] = 255
+    page[mask > 0] = 0
+    rest = tm.fill_flat_ground(page, mask, floating=True)
+    assert (page[40:100, 40:80] == 253).all() and not rest[40:100].any()
+    assert (rest[118:280, 40:80] == 255).all()
+
+
 def test_faint_print_that_begins_beside_the_lettering_does_not_stop_the_flat_fill():
     page = np.full((120, 300, 3), 255, np.uint8)
     page[80:82, 140:156:2] = 200
