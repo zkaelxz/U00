@@ -307,6 +307,7 @@ def _ocr_scored(image_path: str, box: dict, source_language: str, **kwargs) -> s
     name_memory = kwargs.pop("name_memory", None)
     # Only the small-sound-word pass turns it off: it keeps a read only when it is pure Hangul, which
     # the other recognizer's text never is, and each second read of a drawing costs about a second.
+    # The one exception, a read it would keep, is handled below.
     other_script = kwargs.pop("other_script", True)
     if source_language == "ko" and (kwargs.get("backend") or auto_ocr_backend(source_language)) == KO_HAYAI_BACKEND:
         return _korean_balloon_read(image_path, box, kwargs, name_memory, other_script)
@@ -316,7 +317,11 @@ def _ocr_scored(image_path: str, box: dict, source_language: str, **kwargs) -> s
     other = _hangul_fallback_read(text, box, source_language, kwargs, other_script)
     if other is not None:
         text, box["ocr_confidence"] = other
-    return _keep_watermark_reading(image_path, box, source_language, text, kwargs, other_script)
+    # A padded read that would be kept as a sound word (short pure Hangul, sure enough) still gets the
+    # inset re-read's other-script check: a stamp or an empty inset read is what drops it.
+    keeps = (scanlate_small_sfx._is_short_hangul(text)
+             and (box.get("ocr_confidence") or 0) >= scanlate_small_sfx.MIN_READ_CONFIDENCE)
+    return _keep_watermark_reading(image_path, box, source_language, text, kwargs, other_script or keeps)
 
 
 def _korean_balloon_read(image_path: str, box: dict, kwargs: dict, name_memory: KoreanNameMemory | None = None,
