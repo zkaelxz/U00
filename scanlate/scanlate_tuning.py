@@ -451,6 +451,9 @@ TYPESET_LAST_RESORT_FACTORS = (0.92, 0.85, 0.75)
 # Halo behind lettering over art: how textured the cleaned area must be, the median luma
 # below which the lettering is light, and how strong the glow is.
 HALO_MIN_TEXTURE = 8.0
+# A box is flat ground for the lettering outline when this share of it is within this many grey levels of its median.
+FLAT_GROUND_SPREAD = 40
+FLAT_GROUND_SHARE = 0.85
 # Lettering is over art only if the strip this wide round its box is textured as well; smooth fill all
 # round it means a balloon the outline finder missed.
 HALO_RING_PX = 12
