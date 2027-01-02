@@ -180,7 +180,7 @@ def fill_with_paper(roi_bgr: np.ndarray, erase: np.ndarray, outside: np.ndarray)
     import cv2
     grown = {px: np.ones((2 * px + 1,) * 2, np.uint8) for px in (_SHADOW_ART_GAP_PX, _SHADOW_RING_PX)}
     labels, stats = cv2.connectedComponentsWithStats((~erase).astype(np.uint8), connectivity=4)[1:3]
-    erase = erase | (stats[:, cv2.CC_STAT_AREA] <= _SHADOW_HOLE_PX)[labels]
+    erase = erase | (stats[:, cv2.CC_STAT_AREA] <= _SHADOW_HOLE_PX)[np.asarray(labels, np.int32)]
     near = cv2.dilate(erase.astype(np.uint8), grown[_SHADOW_RING_PX]) > 0
     ring = near & ~erase & ~outside
     if not ring.any():
