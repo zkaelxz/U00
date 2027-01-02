@@ -107,6 +107,14 @@ def weights_cached() -> bool:
     return isinstance(found, str) and os.path.exists(found)
 
 
+def missing_packages() -> list:
+    """The packages FuseAlign imports that this PC lacks, by the names people know them by."""
+    import importlib.util
+    return [name for module, name in (("torch", "PyTorch"), ("transformers", "transformers"),
+                                      ("safetensors", "safetensors"))
+            if importlib.util.find_spec(module) is None]
+
+
 def load_aligner(use_gpu: bool = False, on_device=None, on_gpu_fallback=None):
     """Loads (and caches) FuseAlign at the pinned revision. Raises ModelDownloadError on a
     network failure, like the other aligners; a GPU load error falls back to the processor
@@ -173,6 +181,11 @@ def run(segments, audio_path, *, use_gpu, cancel_check, stage, progress, on_devi
     except ImportError:
         return segments, "the audio decoder is not installed", None
     problem_prefix = "Line starts were not re-timed with FuseAlign"
+    missing = missing_packages()
+    if missing:
+        # Checked before the 1.3 GB download, which would be wasted on a PC that cannot run the model.
+        return segments, (f"{problem_prefix}: it needs {', '.join(missing)}. Install them in "
+                          "Diagnostics > Packages > Install by task > Transcribe speech (Whisper)."), None
     if release:
         release()
     ticker = None

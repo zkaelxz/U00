@@ -71,9 +71,10 @@ def _dir() -> str:
 # "25" (DRAW_VERSION only): a text whose start is already at the normal size step is not put on the small step by a page of big balloons.
 # "26" (DRAW_VERSION only): a pale glow of one hue round light lettering on art that is not flat is erased, hair beside it kept.
 # "28" (DRAW_VERSION only): a caption or sign on the art larger than the big size step starts at it, not at the balloons' step; a sign blended into the art is lettered across its whole box.
+# "29" (DRAW_VERSION only): a column of letters on the art whose English has chopped words gets more room at any size.
 # "12" (READ_VERSION only): Korean balloons are read by Hayai OCR beside RapidOCR, and Japanese ones by weights tuned on Korean and Chinese too, so cached reads are wrong to serve.
 READ_VERSION = "12"
-DRAW_VERSION = "28"
+DRAW_VERSION = "29"
 # Path prefixes of that code; tools/check_change.py reads this tuple (by AST) to hint at a bump.
 # One tuple: scanlate/ holds both the read and the draw code, so splitting it would only mislead.
 PIPELINE_PATHS = ("image_ocr/", "comic/page_turns.py", "scanlate/", "engine_backends/", "translate/translation_guide.py")

@@ -668,7 +668,8 @@ and Reset library are left out away from the main PC.
   is still refused until the model is downloaded this way or by a run on the PC. **Test my models** runs one
   transcription, OCR read and Ollama translation with the models you have. **Models in memory** shows what
   Ollama, the app and the GPU hold right now, with Refresh and a confirmed "Free app models" (PC only,
-  disabled while a GPU job runs). **Memory by process** (PC only) lists the Python, Ollama and llama.cpp
+  disabled while a GPU job runs; it leaves a loaded Whisper model in place, because freeing that one while Baihe
+  runs can crash the app, so restart Baihe to get its memory back). **Memory by process** (PC only) lists the Python, Ollama and llama.cpp
   processes on the PC with their RAM (what each holds in memory now, plus how much it has claimed when Windows
   has pushed most of it out to disk), their graphics memory ("None" when Windows lists its graphics counters
   and the process isn't in them, "Windows doesn't say" when it can't be read), and whether this server started
