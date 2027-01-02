@@ -6,7 +6,7 @@ import type { LibraryRestoreCheck, LibraryRestoreDone } from '../types/libraryAd
 import {
   BACKUP_PROBLEM_TEXT, CHOOSE_COPY_TEXT, FOLDER_RULES, changedSettings, chooseCopyCandidates, describeBackupFile, describeCopy,
   describeLibraryBeside, describeLibraryRestore, describeRestore, describeSnapshot, filterSnapshotDramas, folderChange,
-  folderProblemText, formatWhen, initialRestoreCopy, isManaged, isoDay, libraryRestoreNotes, mediaBackupLines, nextRunText,
+  overdueText, folderProblemText, formatWhen, initialRestoreCopy, isManaged, isoDay, libraryRestoreNotes, mediaBackupLines, nextRunText,
   serverSentence,
   snapshotFacts, snapshotKindLabel, splitCopies, restoreNotes,
 } from './backupsFormat'
@@ -19,7 +19,7 @@ const snap = (o: Partial<SnapshotInfo>): SnapshotInfo => ({
 })
 
 const SETTINGS: AutoBackupSettings = {
-  copies: [], last_note: null, enabled: false, frequency: 'weekly', include_media: false, folder: '', frequencies: ['daily', 'weekly', 'monthly'], same_drive_as_library: true, problem: null,
+  copies: [], last_note: null, enabled: false, frequency: 'weekly', include_media: false, folder: '', keep_copies: 0, frequencies: ['daily', 'weekly', 'monthly'], same_drive_as_library: true, problem: null,
   last_run_at: null, last_attempt_at: null, last_error: null, next_run_at: null, running: false,
   folder_problem: null, last_media_run_at: null, media_note: null,
 }
@@ -275,9 +275,22 @@ describe('restoring the whole library', () => {
   })
 })
 
+describe('overdue warning', () => {
+  const on = { ...SETTINGS, enabled: true, next_run_at: '2026-10-01T09:30:00+00:00' }
+  it('says nothing until a backup is a day late', () => {
+    expect(overdueText(on, new Date('2026-10-01T20:00:00+00:00'), UTC)).toBeNull()
+    expect(overdueText(on, new Date('2026-10-03T09:30:00+00:00'), UTC)).toContain('has not run')
+  })
+  it('says nothing when backups are off (the page says so itself) or one is running', () => {
+    const late = new Date('2026-11-01T00:00:00+00:00')
+    expect(overdueText({ ...on, enabled: false }, late, UTC)).toBeNull()
+    expect(overdueText({ ...on, running: true }, late, UTC)).toBeNull()
+  })
+})
+
 describe('backup problem text', () => {
   it('has a sentence for every problem the server can report', () => {
-    expect(Object.keys(BACKUP_PROBLEM_TEXT).sort()).toEqual(['failing', 'files_missing', 'folder', 'same_drive', 'stale'])
+    expect(Object.keys(BACKUP_PROBLEM_TEXT).sort()).toEqual(['failing', 'files_missing', 'folder', 'off', 'same_drive', 'stale'])
   })
 })
 

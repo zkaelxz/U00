@@ -92,7 +92,7 @@ class TestLibraryEndpoints:
         assert [d["title_en"] for d in resp.json()["items"]] == ["Keep"]
 
     def test_list_empty_library(self, local_client):
-        assert local_client.get("/api/library/dramas").json() == {"items": [], "count": 0}
+        assert local_client.get("/api/library/dramas").json() == {"items": [], "count": 0, "hidden_count": 0}
 
     def test_detail_reduces_filenames_to_flags(self, local_client, isolated_db):
         did = isolated_db.create_drama(title_en="X", audio_filename="source.mp3",

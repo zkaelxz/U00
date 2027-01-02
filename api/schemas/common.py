@@ -299,6 +299,9 @@ class DramaSummary(BaseModel):
         default=None, description="The signed-in viewer made it and still owns it, so they may "
                                   "delete it from any device. Only set in the Library list.")
     has_cover_art: bool = Field(default=False, description="An uploaded cover exists. Only set in the Library list.")
+    original_media: Optional[Literal["video", "audio"]] = Field(
+        default=None, description="What the title has to play: video (a video file, or a picture kept on YouTube) or audio; "
+                                  "null when it has neither. Only set in the Library list and a title's detail.")
     line_count: int = Field(default=0, description="Lines the title has. Only counted in the Library list.")
     translated_count: int = Field(default=0, description="Lines with English text. Only counted in the Library list.")
     page_count: int = Field(default=0, description="Pages a comic has. Only counted in the Library list.")
@@ -334,6 +337,9 @@ class DramaDetail(DramaSummary):
     keep_original: bool = Field(
         default=False, description="\"Keep original files\": storage cleanup never removes "
                                    "this title's originals and an export always includes them.")
+    series_glossary_only: bool = Field(
+        default=False, description="The title's series is one the app made to hold this title's own names and terms, "
+                                   "so the title shows as being in no series.")
 
 
 class AssStyleOverrides(BaseModel):
