@@ -4,6 +4,7 @@ import { api } from '../../api/client'
 import { restartAndInstall } from '../../api/pendingInstall'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { useInterval } from '../../hooks/useInterval'
+import { installState, rereadAfterRefusal } from './installPlan'
 
 import { Badge } from '../../components/Badge'
 import { buttonClass } from '../../components/uiClasses'
@@ -110,6 +111,7 @@ export function RestartAndInstall({ status, onBack }: { status: PendingInstallSt
       setWaiting({ since: Date.now(), sawDown: false })
     } catch (e) {
       setError(e)
+      rereadAfterRefusal(e, onBack)
     } finally {
       setBusy(false)
     }
@@ -178,7 +180,7 @@ function checkLine(c: NonNullable<PendingInstallStatus['last_check']>): string {
   return `${versions}. ${c.text}`
 }
 
-/** The queued install (with Cancel) and the last start-up outcome (with Dismiss). */
+/** The install state in one place: queued (with Cancel), installing, or how the newest install ended (with Dismiss). */
 export function PendingInstallBanner({ status, onCancel, onDismiss, onRestarted, onRepair }: {
   status: PendingInstallStatus
   onCancel: () => void
@@ -186,10 +188,14 @@ export function PendingInstallBanner({ status, onCancel, onDismiss, onRestarted,
   onRestarted: () => void
   onRepair?: (packages: string[]) => void
 }) {
+  const state = installState(status)
   const result = status.result
+  const showRestart = state.kind === 'failed' || state.kind === 'done' ? state.latest === 'restart' : false
+  const showCheck = state.kind === 'failed' || state.kind === 'done' ? state.latest === 'check' : false
+  const showResult = state.kind === 'installing' || ((state.kind === 'failed' || state.kind === 'done') && state.latest === 'result')
   return (
     <>
-      {status.packages.length > 0 && (
+      {state.kind === 'queued' && (
         <div className="diag-stack" role="status" data-testid="pending-install">
           <p>
             <Badge tone="warn">pending install (restart)</Badge>{' '}
@@ -207,18 +213,31 @@ export function PendingInstallBanner({ status, onCancel, onDismiss, onRestarted,
           <RestartAndInstall status={status} onBack={onRestarted} />
         </div>
       )}
-      {status.last_restart && (
-        <p className={status.last_restart.outcome === 'ok' ? undefined : 'error'} role="status" data-testid="pending-install-last-restart">
-          {restartLine(status.last_restart)}
-        </p>
+      {showRestart && status.last_restart && (
+        <div className="diag-stack" data-testid="pending-install-last-restart-block">
+          <p className={status.last_restart.outcome === 'ok' ? undefined : 'error'} role="status" data-testid="pending-install-last-restart">
+            {restartLine(status.last_restart)}
+          </p>
+          <div className="actions">
+            <button type="button" className={buttonClass('secondary', 'sm')} onClick={onDismiss}>Dismiss</button>
+          </div>
+        </div>
       )}
-      {status.last_check && (
-        <p className={status.last_check.ok ? undefined : 'error'} role="status" data-testid="pending-install-check">
-          Check install: {checkLine(status.last_check)}
-        </p>
+      {showCheck && status.last_check && (
+        <div className="diag-stack" data-testid="pending-install-check-block">
+          <p className={status.last_check.ok ? undefined : 'error'} role="status" data-testid="pending-install-check">
+            Check install: {checkLine(status.last_check)}
+          </p>
+          <div className="actions">
+            <button type="button" className={buttonClass('secondary', 'sm')} onClick={onDismiss}>Dismiss</button>
+          </div>
+        </div>
+      )}
+      {state.kind === 'installing' && !result && (
+        <p role="status" data-testid="pending-install-running">An install is running. Baihe may go down for a few minutes while it finishes.</p>
       )}
       {status.problem && <p className="error" role="alert" data-testid="pending-install-problem">{status.problem}</p>}
-      {result && (
+      {showResult && result && (
         <div className="diag-stack" data-testid="pending-install-result" role={result.status === 'ok' ? 'status' : 'alert'}>
           <p className={result.status === 'ok' || result.status === 'running' ? undefined : 'error'}>{result.message}</p>
           {result.tail.length > 0 && result.status !== 'ok' && <pre className="diag-pre">{result.tail.join('\n')}</pre>}
