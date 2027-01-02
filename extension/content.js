@@ -702,7 +702,7 @@
       .baihe-box[data-kind="narration"] { border-radius: 2px; }
       .baihe-box { background: #fff; }
       .baihe-box.baihe-hit { background: transparent; cursor: help; }
-      .baihe-box.baihe-hit.baihe-showing-original { background: rgba(255,244,214,0.96); color: #111; }
+      .baihe-box.baihe-hit.baihe-showing-original { background: rgb(255,244,214); color: #111; }
       .baihe-bridge { position: absolute; border-radius: 50%; background: #fff; z-index: -1;
                       pointer-events: none; }
       .baihe-typeset { position: absolute; top: 0; left: 0; width: 100%; height: 100%;
