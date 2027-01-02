@@ -914,7 +914,7 @@ def _no_follow_avatar_fetch():
 
 
 @pytest.fixture(autouse=True)
-def _pinned_comic_lettering_face(request, monkeypatch):
+def _pinned_comic_lettering_face(request):
     """The comic faces the layout tests were tuned on are not in the repo (no licence to share them).
     Tests marked `comic_face` need the real Anime Ace files from the PC's own fonts folder and are
     skipped without them, as on GitHub; BAIHE_REQUIRE_COMIC_FACE=1 fails them instead, which the release
@@ -922,6 +922,9 @@ def _pinned_comic_lettering_face(request, monkeypatch):
     DejaVu Sans where it exists, so sizes do not depend on what else is installed."""
     if not request.node.module.__name__.rsplit(".", 1)[-1].startswith("test_scanlate"):
         return
+    # Asked for here, not in the signature: an autouse fixture that takes monkeypatch reorders every
+    # test's teardown, and tests that patch os functions then fail while their temp folders are removed.
+    monkeypatch = request.getfixturevalue("monkeypatch")
     from scanlate import scanlate_fonts
     if request.node.get_closest_marker("comic_face"):
         # conftest points BAIHE_DATA_DIR at a temp folder, so the real fonts folder is beside the real library.
