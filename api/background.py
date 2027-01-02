@@ -313,8 +313,7 @@ def stop_keep_awake(timeout: float = 5.0) -> None:
 def _repair_library_access(folder, repair) -> None:
     try:
         fixed = repair(folder)
-        if fixed:
-            log_warning("gave %d library files and folders their inherited access back", fixed)
+        log_warning("library access check done: %d files and folders got their inherited access back", fixed)
     except Exception as exc:
         log_warning("library file access was not repaired: %s", redact_secrets(str(exc)))
 
