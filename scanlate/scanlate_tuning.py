@@ -533,6 +533,12 @@ FLOATING_ROOM_SPECK_SHARE = 0.004
 # clear of the outline on both sides; with the outline margin alone, one long line ran from edge to
 # edge of a round lobe. Ovals get none: there it only shrank text that already fitted.
 TYPESET_SIDE_PAD_EM = 0.25
+# Text whose line ends come within RIM_CLEAR_EM letter heights of the outline is set again with these wider
+# paddings (lobed balloons, round ones) when that keeps its size: a line running to the rim reads as cramped
+# (owner, 2027-01-02), but padding every balloon made most of them wrap to more lines for no gain.
+TYPESET_RIM_CLEAR_EM = 0.5
+TYPESET_WIDE_SIDE_PAD_EM = 0.6
+TYPESET_OVAL_SIDE_PAD_EM = 0.75
 # Lettering is followed when the angle at which its ink lines up into the sharpest rows is
 # between MIN and MAX degrees and lines it up at least MIN_GAIN times better than level
 # does; a flatter slant is scan noise and a steeper one is a vertical column. A mark

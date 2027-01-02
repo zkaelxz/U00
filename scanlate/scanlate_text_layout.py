@@ -158,6 +158,23 @@ def _layout_round(draw, text: str, mask, font_size: int, load_font, style=_PLAIN
     [(line, left, right, top)]) or None if nothing fits even at the minimum
     size, in which case the caller falls back to the plain rectangle layout. With `balance`,
     the lines of the size that fits are balanced (_balanced)."""
+    kept = _layout_round_padded(draw, text, mask, font_size, load_font, style, balance, middle, roomy=False)
+    if kept is None or _rim_clearance(draw, kept) >= scanlate_tuning.TYPESET_RIM_CLEAR_EM:
+        return kept
+    # The text runs close to the rim: set it again with the wider padding, which may wrap to more lines.
+    wider = _layout_round_padded(draw, text, mask, font_size, load_font, style, balance, middle, roomy=True)
+    return wider if wider is not None and wider[0].size >= kept[0].size else kept
+
+
+def _rim_clearance(draw, laid_out) -> float:
+    """The least room, in letter heights, between a line's ends and the balloon's outline."""
+    font, lines = laid_out
+    return min(((right - left) - _ink_width(draw, line, font)) / 2 for line, left, right, _ in lines) / font.size
+
+
+def _layout_round_padded(draw, text: str, mask, font_size: int, load_font, style, balance, middle, roomy: bool):
+    """_layout_round() with the side padding of a balloon with a notch, lobe or tail, and with `roomy` the wider one
+    that also covers round balloons."""
     words = text.split()
     if not words:
         return None
@@ -169,7 +186,11 @@ def _layout_round(draw, text: str, mask, font_size: int, load_font, style=_PLAIN
     # that is allowed only as a last resort.
     # The side padding holds only down to the comfortable size: in a balloon too narrow for it
     # there, text reaching the outline reads better than text shrunk below that size.
-    pad_em = scanlate_tuning.TYPESET_SIDE_PAD_EM if _has_notch(mask) else 0.0
+    # A plain rectangle has no rim to keep clear of.
+    notch = _has_notch(mask)
+    pad_em = (scanlate_tuning.TYPESET_WIDE_SIDE_PAD_EM if notch else 0.0 if mask.all()
+              else scanlate_tuning.TYPESET_OVAL_SIDE_PAD_EM) if roomy else (
+        scanlate_tuning.TYPESET_SIDE_PAD_EM if notch else 0.0)
     passes = ((False, comfort, True, pad_em), (True, comfort, False, pad_em))
     if pad_em:
         passes += ((False, comfort, True, 0.0), (True, comfort, False, 0.0))
