@@ -289,12 +289,12 @@ def _read_without_hangul(page, box: dict):
     return other, sum(conf for _t, conf, _b in lines) / len(lines)
 
 
-def _hangul_fallback_read(text: str, box: dict, source_language: str, kwargs: dict):
+def _hangul_fallback_read(text: str, box: dict, source_language: str, kwargs: dict, other_script: bool = True):
     """(text, confidence) from the other recognizer when the Korean one read no Hangul, else None.
     The same fallback runs on the inset re-read, since that is where a faint site address
     ("NEWTOKI468") turns up that the Korean recognizer cannot read."""
     page = kwargs.get("image")
-    if (source_language == "ko" and page is not None and not _HANGUL.search(text)
+    if (other_script and source_language == "ko" and page is not None and not _HANGUL.search(text)
             and not _reads_as_latin(text)
             and (kwargs.get("backend") or auto_ocr_backend(source_language)) in RAPIDOCR_FAMILY):
         return _read_without_hangul(page, box)
@@ -305,18 +305,27 @@ def _ocr_scored(image_path: str, box: dict, source_language: str, **kwargs) -> s
     """ocr_box_region() that also records the read's confidence on the box, None when the
     backend gives none, so a later step can tell which text deserves a second look."""
     name_memory = kwargs.pop("name_memory", None)
+    # Only the small-sound-word pass turns it off: it keeps a read only when it is pure Hangul, which
+    # the other recognizer's text never is, and each second read of a drawing costs about a second.
+    # The one exception, a read it would keep, is handled below.
+    other_script = kwargs.pop("other_script", True)
     if source_language == "ko" and (kwargs.get("backend") or auto_ocr_backend(source_language)) == KO_HAYAI_BACKEND:
-        return _korean_balloon_read(image_path, box, kwargs, name_memory)
+        return _korean_balloon_read(image_path, box, kwargs, name_memory, other_script)
     take_read_confidence()
     text = ocr_box_region(image_path, box, source_language, **kwargs)
     box["ocr_confidence"] = take_read_confidence()
-    other = _hangul_fallback_read(text, box, source_language, kwargs)
+    other = _hangul_fallback_read(text, box, source_language, kwargs, other_script)
     if other is not None:
         text, box["ocr_confidence"] = other
-    return _keep_watermark_reading(image_path, box, source_language, text, kwargs)
+    # A padded read that would be kept as a sound word (short pure Hangul, sure enough) still gets the
+    # inset re-read's other-script check: a stamp or an empty inset read is what drops it.
+    keeps = (scanlate_small_sfx._is_short_hangul(text)
+             and (box.get("ocr_confidence") or 0) >= scanlate_small_sfx.MIN_READ_CONFIDENCE)
+    return _keep_watermark_reading(image_path, box, source_language, text, kwargs, other_script or keeps)
 
 
-def _korean_balloon_read(image_path: str, box: dict, kwargs: dict, name_memory: KoreanNameMemory | None = None) -> str:
+def _korean_balloon_read(image_path: str, box: dict, kwargs: dict, name_memory: KoreanNameMemory | None = None,
+                         other_script: bool = True) -> str:
     """Hayai OCR's wording for an ordinary Korean box; RapidOCR's read, confidence and stamp rules stay for
     everything else. On 145 real boxes Hayai got 118 right and RapidOCR 112, keeping word spaces RapidOCR
     drops, but it writes a stray kana or dot on a box with no text and garbles watermarks, and it reports no
@@ -324,7 +333,7 @@ def _korean_balloon_read(image_path: str, box: dict, kwargs: dict, name_memory: 
     read a stamp, Latin lettering or another script; a box RapidOCR finds empty takes Hayai's read only when that
     has Hangul, which also drops the stray marks. Hayai spells an invented name as a common word (a name read as a similar-looking word),
     so `name_memory` puts RapidOCR's syllable back where an earlier box of the run backs it."""
-    rapid = _ocr_scored(image_path, box, "ko", **{**kwargs, "backend": "rapidocr"})
+    rapid = _ocr_scored(image_path, box, "ko", **{**kwargs, "backend": "rapidocr", "other_script": other_script})
     try:
         hayai = ocr_box_region(image_path, box, "ko", **{**kwargs, "backend": "hayai_ocr"}).strip()
     except HeadroomError:
@@ -336,7 +345,8 @@ def _korean_balloon_read(image_path: str, box: dict, kwargs: dict, name_memory: 
     return name_memory.correct(hayai, rapid) if name_memory is not None else hayai
 
 
-def _keep_watermark_reading(image_path: str, box: dict, source_language: str, text: str, kwargs: dict) -> str:
+def _keep_watermark_reading(image_path: str, box: dict, source_language: str, text: str, kwargs: dict,
+                            other_script: bool = True) -> str:
     """The padded read of `box`, unless the old inset read says it is a site watermark. The pad
     garbled faint watermarks (the site-mark rule then missed them) and made a grey stamp read
     something where the inset read nothing (the grey-stamp rule then missed it). Only a low
@@ -357,7 +367,7 @@ def _keep_watermark_reading(image_path: str, box: dict, source_language: str, te
         box["ocr_confidence"] = conf
         return text  # the padded read is already good enough to keep if the check can't run
     inset_conf = take_read_confidence()
-    other = _hangul_fallback_read(inset_text, box, source_language, kwargs)
+    other = _hangul_fallback_read(inset_text, box, source_language, kwargs, other_script)
     if other is not None:
         inset_text, inset_conf = other
     t = scanlate_tuning
@@ -871,7 +881,7 @@ def _with_small_sound_words(image_path: str, page, bubbles: list, boxes: list, o
     words = scanlate_small_sfx.small_sound_word_regions(
         page, found, bubbles + boxes,
         lambda box: _ocr_scored(image_path, box, "ko", backend=ocr_backend,
-                                tesseract_cmd=tesseract_cmd, image=page))
+                                tesseract_cmd=tesseract_cmd, image=page, other_script=False))
     if not words:
         return bubbles
     return with_captions(bubbles, [_sound_word_caption(w, len(bubbles) + i) for i, w in enumerate(words)])

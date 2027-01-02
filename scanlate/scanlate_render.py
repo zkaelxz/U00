@@ -915,6 +915,7 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
     if censored is not None:
         masks = [censored.room(b, m) for b, m in zip(to_render, masks)]
     fonts: dict = {}
+    grounds: dict = {}
 
     def draw(target, b, shape_mask, size, ink, report=None, balance=True, forced=None, outlined=False):
         # Only a mask that centring would rebuild needs the dark pixels, so other balloons are
@@ -922,7 +923,7 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
         extra: dict[str, Any] = ({"dark": _dark_under(gray, b, shape_mask.shape)}
                                  if shape_mask is not None and gray is not None and _symmetrised(shape_mask) is not None
                                  else {})
-        box_style = style.for_box(b)
+        box_style = style.for_box(b).on_ground(_ground_once(grounds, pil_img, b) if style.stroke else None)
         render_text_in_box(target, _lettering_box(gray, b) if shape_mask is None else b, b["translated_text"],
                            font_size=size, font_path=font_path,
                            font_category=b.get("font_category") or "regular",
@@ -988,6 +989,28 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
             faded = pil_img.crop(region)
             _fade_lettering(before, faded, *fade)
             pil_img.paste(faded, region[:2])
+
+
+def _ground_once(seen: dict, page, b: dict) -> float | None:
+    """_flat_ground_luma read once per box, before a halo or rim glow is painted on the page: the glow would make
+    art look flat."""
+    key = tuple(b[k] for k in "xywh")
+    if key not in seen:
+        seen[key] = _flat_ground_luma(page, b)
+    return seen[key]
+
+
+def _flat_ground_luma(page, b: dict) -> float | None:
+    """The grey level of the paper under `b`'s lettering, or None when the box holds art: most of it lies
+    within FLAT_GROUND_SPREAD of its median (the lettering and the balloon's rim are the rest)."""
+    x0, y0 = max(0, int(b["x"])), max(0, int(b["y"]))
+    x1, y1 = min(page.width, int(b["x"] + b["w"])), min(page.height, int(b["y"] + b["h"]))
+    if x1 - x0 < 4 or y1 - y0 < 4:
+        return None
+    ground = np.asarray(page.crop((x0, y0, x1, y1)).convert("L"), float)
+    median = float(np.median(ground))
+    near = float((abs(ground - median) <= scanlate_tuning.FLAT_GROUND_SPREAD).mean())
+    return median if near >= scanlate_tuning.FLAT_GROUND_SHARE else None
 
 
 def _keeps_its_edge(b: dict, fill) -> bool:
@@ -1437,7 +1460,10 @@ def _flat_erase_dark_balloon(page, gray, b: dict) -> bool:
     tone = float(np.median(area[dark]))
     if tone > t.CLASSIFY_OUTLINE_MAX_TONE and b.get("kind_rule") == "detector" and one_tone(area[dark]):
         return _erase_from_tinted(page[y0:y0 + inside.shape[0], x0:x0 + inside.shape[1]], area, kept, tone)
-    lettering = (area > tone + t.DARK_BALLOON_LETTERING_ABOVE) & kept
+    # A near-black balloon keeps the one-tone test that has always cleaned it; the row-wise test and the halo sweep
+    # below are for a balloon that is lighter than that, which may fade from dark to pale.
+    see_through = tone > t.CLASSIFY_OUTLINE_MAX_TONE
+    lettering = (area > (_row_ground(area, kept) if see_through else tone) + t.DARK_BALLOON_LETTERING_ABOVE) & kept
     glow = cv2.dilate(lettering.astype(np.uint8), np.ones((2 * t.DARK_BALLOON_GLOW_PX + 1,) * 2, np.uint8)) > 0
     erase = glow & kept
     ground = page[y0:y0 + inside.shape[0], x0:x0 + inside.shape[1]]
@@ -1451,10 +1477,33 @@ def _flat_erase_dark_balloon(page, gray, b: dict) -> bool:
         return False
     clean_rows = np.flatnonzero(clean.any(axis=1))
     row_tone = np.array([np.median(ground[r][clean[r]], axis=0) for r in clean_rows])
+    tones = row_tone[np.abs(np.arange(ground.shape[0])[:, None] - clean_rows[None]).argmin(axis=1)]
+    if see_through:
+        # A coloured halo round the lettering fades out over more pixels than the glow margin, and a fade that the
+        # row tone follows leaves nothing but the halo off it.
+        reach = cv2.dilate(lettering.astype(np.uint8), np.ones((2 * t.TINTED_BALLOON_GLOW_PX + 1,) * 2, np.uint8)) > 0
+        deviation = np.abs(ground.astype(np.int16) - tones[:, None, :]).max(axis=2)
+        # A balloon with art or texture behind it varies this much off its row tone anyway; only a halo stands out.
+        typical = float(np.median(deviation[clean]))
+        erase |= reach & kept & (deviation > max(t.DARK_BALLOON_HALO_OFF_TONE, t.DARK_BALLOON_HALO_NOISE_TIMES * typical))
     for r in np.flatnonzero(erase.any(axis=1)):
-        nearest = clean_rows[np.abs(clean_rows - r).argmin()]
-        ground[r][erase[r]] = row_tone[np.searchsorted(clean_rows, nearest)].astype(page.dtype)
+        ground[r][erase[r]] = tones[r].astype(page.dtype)
     return True
+
+
+def _row_ground(area, kept):
+    """Per row of `area`, the tone of the balloon's own ground there: the lower quartile of its `kept` pixels, so the
+    lettering (light, and at most about half a row) doesn't lift it. One tone for the whole balloon took the light
+    end of a fade, a see-through balloon that is dark at the top and pale at the bottom, for lettering and painted
+    it over."""
+    ground = np.zeros(area.shape, np.float32)
+    for r in range(area.shape[0]):
+        if kept[r].any():
+            ground[r] = np.percentile(area[r][kept[r]], 25)
+    rows = np.flatnonzero(kept.any(axis=1))
+    for r in np.flatnonzero(~kept.any(axis=1)):
+        ground[r] = ground[rows[np.abs(rows - r).argmin()]]
+    return ground[:, :1]
 
 
 def _erase_from_tinted(ground, area, kept, tone: float) -> bool:

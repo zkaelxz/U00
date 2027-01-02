@@ -295,6 +295,10 @@ CLASSIFY_OUTLINE_GRADIENT_ROW_SPREAD = 8
 DARK_BALLOON_ERASE_INSET = 0.06
 DARK_BALLOON_LETTERING_ABOVE = 45
 DARK_BALLOON_GLOW_PX = 6
+# How far from the row's tone a pixel near the lettering lies to count as its halo.
+DARK_BALLOON_HALO_OFF_TONE = 7
+# ... and at least this many times the balloon's own typical deviation from its row tone.
+DARK_BALLOON_HALO_NOISE_TIMES = 4
 # The erase's retry on a near-black balloon the strict check rejects treats light marks that lie wholly inside the
 # box shrunk by this share of each side as lettering; the rim and outline touch that edge.
 DARK_BALLOON_RETRY_INSET = 0.12
@@ -447,6 +451,9 @@ TYPESET_LAST_RESORT_FACTORS = (0.92, 0.85, 0.75)
 # Halo behind lettering over art: how textured the cleaned area must be, the median luma
 # below which the lettering is light, and how strong the glow is.
 HALO_MIN_TEXTURE = 8.0
+# A box is flat ground for the lettering outline when this share of it is within this many grey levels of its median.
+FLAT_GROUND_SPREAD = 40
+FLAT_GROUND_SHARE = 0.85
 # Lettering is over art only if the strip this wide round its box is textured as well; smooth fill all
 # round it means a balloon the outline finder missed.
 HALO_RING_PX = 12

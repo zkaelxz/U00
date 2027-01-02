@@ -842,6 +842,8 @@ from db.comic_pages import (  # noqa: F401
     page_filenames_by_drama,
     get_page,
     move_pages,
+    reorder_pages,
+    delete_pages,
     BUBBLE_EDIT_FIELDS,
     update_bubble_fields,
     update_bubbles_together,
@@ -878,7 +880,7 @@ from db.glossary import (  # noqa: E402,F401
 from db.misheard import add_misheard_keep, clear_misheard_keeps, list_misheard_keeps  # noqa: E402,F401
 
 from db.title_glossary import (  # noqa: E402,F401
-    get_title_glossary_series, glossary_only_series_ids, link_existing_private_series, link_title_glossary, list_run_glossary_terms,
+    adopt_as_title_glossary, get_title_glossary_series, glossary_only_series_ids, link_existing_private_series, link_title_glossary, list_run_glossary_terms,
     make_title_series, title_only_terms)
 
 from db.shared_glossary import (  # noqa: E402,F401
@@ -909,7 +911,7 @@ from db.reading import (  # noqa: E402,F401
     clear_reading_history, get_chapter_marks, get_personal_notes,
     get_progress, list_continue_reading, list_reading_history, month_recap,
     get_view_prefs, reading_marks_by_drama, save_personal_notes, save_progress, save_view_prefs,
-    remap_last_pages, set_chapter_marks, list_watch_bookmarks, add_watch_bookmark, set_watch_bookmark_note, delete_watch_bookmark)
+    remap_last_pages, shift_last_lines, set_chapter_marks, list_watch_bookmarks, add_watch_bookmark, set_watch_bookmark_note, delete_watch_bookmark)
 
 
 # ---------------------------------------------------------------------------

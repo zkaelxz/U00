@@ -221,6 +221,8 @@ export async function mockSources(page: Page, over: Partial<MockState> = {}): Pr
     record(route)
     return route.request().method() === 'GET' ? json(route, SETTINGS) : guard(route)
   })
+  // The Network tab looks for a moved address once when it opens; it changes nothing here, so it is not recorded.
+  await page.route(/\/api\/sources\/settings\/rotating-site-follow$/, (route) => json(route, SETTINGS))
   await page.route(/\/api\/sources\/profiles$/, (route) => {
     record(route)
     return json(route, [])

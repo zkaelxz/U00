@@ -27,6 +27,7 @@ What it guarantees, structurally rather than by convention:
     and a 304 raises NotModified so the caller can skip the parse.
 """
 
+import fnmatch
 import random
 import threading
 import time
@@ -259,6 +260,15 @@ def _host_key(url: str) -> str:
     return host
 
 
+def _declared_interval(declared: dict, host: str) -> float:
+    """The host's own interval, else the first shell-style pattern it matches ("wfwf[0-9]*.com", or "*"
+    for every host): a site that changes its address keeps its floor, and a pattern can leave out the
+    site's separate picture server."""
+    if host in declared:
+        return declared[host]
+    return next((v for k, v in declared.items() if any(c in k for c in "*?[") and fnmatch.fnmatchcase(host, k)), 0.0)
+
+
 def _host(host: str, min_interval: float) -> dict:
     """The host's shared pace state. Its minimum interval is the largest
     any client has declared for it, so a client that declares none (the
@@ -393,8 +403,7 @@ class SourceClient:
             if image_pace is None:
                 self._maybe_take_a_break(st, pacing.slow_key(self.source, host))
         declared = {str(k).lower(): v for k, v in self.policy.host_min_interval.items()}
-        # "*" is the floor for every host of the source, for a site that changes address.
-        hs = _host(host, float(declared.get(host, declared.get("*", 0.0))))
+        hs = _host(host, float(_declared_interval(declared, host)))
         key = pacing.slow_key(self.source, host)
         with cancellable_lock.hold(hs["lock"], self._check_cancel):
             self._check_cancel()
