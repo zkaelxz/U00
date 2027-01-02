@@ -27,6 +27,12 @@ export function canChangeUsers(s: SessionState): boolean {
   return holds(s, 'admin.users')
 }
 
+/** The PC's own window has sign-in off by design while a household address runs: people sign in there, not here.
+ * So "off" is only worth a warning when remote access is off too (the remote-health state is "off"). */
+export function showSignInOffNotice(signInOffHere: boolean, remoteState: string | null): boolean {
+  return signInOffHere && remoteState === 'off'
+}
+
 export const CHANGES_AT_PC = 'Account changes are made on the main PC.'
 
 export function activeAdminCount(users: AdminUser[]): number {

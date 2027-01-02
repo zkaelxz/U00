@@ -801,6 +801,20 @@ def test_a_solid_coloured_tag_in_the_title_box_is_found_and_the_english_stays_cl
     assert room["x"] == 10 and room["x"] + room["w"] <= 500 - 8
 
 
+def test_boxes_cut_round_decoration_and_rules_hold_plain_ints():
+    """Pillow 13.1 refuses numpy integers in a crop box, and these edges come from OpenCV's
+    numpy stats: every caption and sign on such a page failed to letter."""
+    box = {"x": 10, "y": 30, "w": 570, "h": 200}
+    clear = art.clear_of_decoration(_page_with_black_title_and_red_tag(), box)
+    assert clear != box
+    ruled = np.full((300, 300, 3), 20, np.uint8)
+    cv2.line(ruled, (20, 40), (280, 40), (30, 30, 220), 3)
+    cv2.line(ruled, (20, 220), (280, 220), (30, 30, 220), 3)
+    cut = art.between_rules(ruled, {"x": 0, "y": 0, "w": 300, "h": 300})
+    assert cut["y"] > 0
+    assert all(type(v) is int for v in (clear["x"], clear["w"], cut["y"], cut["h"]))
+
+
 def test_the_tag_is_not_painted_out_with_the_title():
     page = _page_with_black_title_and_red_tag()
     mask = art.caption_mask(page, {"x": 10, "y": 30, "w": 570, "h": 200})

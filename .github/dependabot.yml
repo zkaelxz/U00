@@ -3,6 +3,8 @@ version: 2
 # Dependabot only opens PRs; nothing here merges. Each ecosystem is grouped
 # into one weekly PR so a week of bumps is one CI run to review, and the low
 # open-PR limit keeps an unattended repo from piling up stale branches.
+# Every directory below must hold its manifest: one missing path makes GitHub
+# reject the whole file and open no PRs at all.
 updates:
   # The tiered requirements files live at the repo root; constraints.txt is
   # read alongside them, so both are scanned from the same directory.

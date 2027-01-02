@@ -17,7 +17,7 @@ import { SettingSources } from './SettingSources'
 import { CompareVersions } from './stages/review/ReviewChecks'
 import { useTitleSpeakers } from './stages/review/useTitleSpeakers'
 import { StepRow, type TitleProgressInput } from './TitleTop'
-import { costText, madeText, stripItems, versionsText } from './titleOverviewModel'
+import { costText, episodeWindow, madeText, stripItems, versionsText } from './titleOverviewModel'
 import { sortedEpisodes } from './titleView'
 
 export function OverviewPanel({ id, progress, facts, series, refreshKey, onActivity }: {
@@ -102,17 +102,26 @@ function EpisodesStrip({ id, series }: { id: number; series: SeriesPageData }) {
       ...(running ? { making: jobPercent(running.progress) } : {}),
     }
   }))
+  const [all, setAll] = useState(false)
+  const { shown, hidden } = all ? { shown: items, hidden: 0 } : episodeWindow(items, id)
   return (
-    <ol className="title-episodes" aria-label="Episodes">
-      {items.map((e) => (
-        <li key={e.id}>
-          <a href={routeHref({ name: 'drama', id: e.id, stage: null })} aria-current={e.id === id ? 'page' : undefined}>
-            {e.name}
-            {e.state && <span className="muted"> {e.state}</span>}
-          </a>
-        </li>
-      ))}
-    </ol>
+    <div className="title-episodes-wrap">
+      <ol className="title-episodes" aria-label="Episodes">
+        {shown.map((e) => (
+          <li key={e.id}>
+            <a href={routeHref({ name: 'drama', id: e.id, stage: null })} aria-current={e.id === id ? 'page' : undefined}>
+              {e.name}
+              {e.state && <span className="muted"> {e.state}</span>}
+            </a>
+          </li>
+        ))}
+      </ol>
+      {hidden > 0 && (
+        <button type="button" className={buttonClass('secondary', 'sm')} onClick={() => setAll(true)}>
+          Show all {items.length} episodes
+        </button>
+      )}
+    </div>
   )
 }
 
