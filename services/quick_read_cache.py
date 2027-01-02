@@ -73,7 +73,8 @@ READ_VERSION = "11"
 # "26" (DRAW_VERSION only): a pale glow of one hue round light lettering on art that is not flat is erased, hair beside it kept.
 # "28" (DRAW_VERSION only): a caption or sign on the art larger than the big size step starts at it, not at the balloons' step; a sign blended into the art is lettered across its whole box.
 # "29" (DRAW_VERSION only): a column of letters on the art whose English has chopped words gets more room at any size.
-DRAW_VERSION = "29"
+# "30" (DRAW_VERSION only): loose speech with chopped words gets more room, and lettering across two flat grounds leaves no specks.
+DRAW_VERSION = "30"
 # Path prefixes of that code; tools/check_change.py reads this tuple (by AST) to hint at a bump.
 # One tuple: scanlate/ holds both the read and the draw code, so splitting it would only mislead.
 PIPELINE_PATHS = ("image_ocr/", "comic/page_turns.py", "scanlate/", "engine_backends/", "translate/translation_guide.py")
