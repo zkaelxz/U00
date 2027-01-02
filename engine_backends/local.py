@@ -375,6 +375,60 @@ abort_check_var: contextvars.ContextVar[Callable[[], bool] | None] = contextvars
     "ollama_abort_check", default=None)
 
 
+# A Live session's translate worker sets this (seconds): a cloud request still unanswered after it
+# is dropped and sent once more. Live cloud requests answer in 2.4 s (95% under 3.1 s) but a few
+# stall for 17 to 39 s, and nothing else can hurry them because the read timeout is 300 s.
+soft_request_limit_var: contextvars.ContextVar[float | None] = contextvars.ContextVar(
+    "ollama_soft_request_limit", default=None)
+# After this many unanswered first tries in a row the service is slow for everyone: a re-send
+# would only add load, so requests run unlimited for the pause below.
+SOFT_LIMIT_GIVE_UP_AFTER = 3
+SOFT_LIMIT_PAUSE_SECONDS = 120.0
+_soft_limit_state = {"slow_in_a_row": 0, "paused_until": 0.0}
+_soft_limit_lock = threading.Lock()
+
+
+def _chat_with_soft_limit(base_url: str, payload: dict, check, key, limit: float) -> dict:
+    """One cloud request that is sent a second time, once, when the first is unanswered
+    after `limit` seconds. The first reply is never read, so a line is never captioned twice
+    and the worker still hands chunks on in order."""
+    import time
+    with _soft_limit_lock:
+        if time.monotonic() < _soft_limit_state["paused_until"]:
+            return _ollama_chat_abortable(base_url, payload, check, cloud_key=key)
+    started = time.monotonic()
+    timed_out = []
+
+    def limited() -> bool:
+        if check():
+            return True
+        if time.monotonic() - started > limit:
+            timed_out.append(True)
+            return True
+        return False
+    try:
+        reply = _ollama_chat_abortable(base_url, payload, limited, cloud_key=key)
+    except TranslationCancelled:
+        if not timed_out or check():
+            raise
+    else:
+        with _soft_limit_lock:
+            _soft_limit_state["slow_in_a_row"] = 0
+        return reply
+    with _soft_limit_lock:
+        _soft_limit_state["slow_in_a_row"] += 1
+        if _soft_limit_state["slow_in_a_row"] >= SOFT_LIMIT_GIVE_UP_AFTER:
+            _soft_limit_state["slow_in_a_row"] = 0
+            _soft_limit_state["paused_until"] = time.monotonic() + SOFT_LIMIT_PAUSE_SECONDS
+    resent = time.monotonic()
+    reply = _ollama_chat_abortable(base_url, payload, check, cloud_key=key)
+    import applog
+    applog.get_logger().info(
+        f"Live: a cloud translate request gave no answer in {limit:.0f} s and was sent again; "
+        f"the second answered in {time.monotonic() - resent:.1f} s")
+    return reply
+
+
 def _ollama_chat(base_url: str, payload: dict) -> dict:
     """POST /api/chat with the slow-local-model timeout; returns the JSON
     reply, read with the provider byte cap. A refused/unresolvable/unreachable
@@ -387,8 +441,11 @@ def _ollama_chat(base_url: str, payload: dict) -> dict:
     import requests
     key = _cloud_key_for(payload.get("model"))
     check = abort_check_var.get()
+    limit = soft_request_limit_var.get()
     if check is None:
         reply = _ollama_chat_request(requests.post, base_url, payload, cloud_key=key)
+    elif limit and is_ollama_cloud_model(payload.get("model")):
+        reply = _chat_with_soft_limit(base_url, payload, check, key, limit)
     else:
         reply = _ollama_chat_abortable(base_url, payload, check, cloud_key=key)
     return reply
