@@ -17,6 +17,7 @@ import tempfile
 import threading
 import time
 
+from lib import inherited_access
 from lib.atomic_write import replace_file
 
 # transcribe_pipeline writes the separated vocals under this name beside the
@@ -291,7 +292,7 @@ def _owner_token(job_id) -> str:
 def new_workdir(job_id=None) -> str:
     """A fresh folder in the temp root named after the job that owns it
     ("<job id>~<random>"), so the sweep never removes a live job's folder."""
-    return tempfile.mkdtemp(prefix=_owner_token(job_id) + _OWNER_SEP, dir=temp_root())
+    return inherited_access.make_dir(_owner_token(job_id) + _OWNER_SEP, temp_root())
 
 
 def new_partial_file(prefix: str, suffix: str = ".part") -> str:

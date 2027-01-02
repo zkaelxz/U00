@@ -343,3 +343,72 @@ def test_a_lavender_glow_round_white_letters_on_speckled_ground_is_erased_but_no
     assert erased[(away > 0) & (away <= 10) & (np.arange(300) < 230)[None, :]].mean() > 0.8
     assert not erased[:, 236:].any()
     assert not erased[away > 30].any()
+
+
+def _balloon_with_a_shadowed_word(shadow: int, screen: bool = False):
+    """(page, letters, the balloon): a word with a soft shadow down to its right, in a white balloon on a dark panel.
+    The end of a stroke runs into the outline."""
+    page = np.full((220, 340, 3), (60, 20, 20), np.uint8)
+    balloon = np.zeros(page.shape[:2], np.uint8)
+    cv2.ellipse(balloon, (170, 110), (150, 90), 0, 0, 360, 1, -1)
+    letters = cv2.putText(np.zeros(page.shape[:2], np.uint8), "AB", (100, 135), cv2.FONT_HERSHEY_SIMPLEX, 2.2, 255, 11)
+    cv2.line(letters, (200, 130), (185, 201), 255, 11)
+    cast = cv2.GaussianBlur(np.roll(letters, (5, 7), (0, 1)), (0, 0), 4) / 255.0
+    paper = 255 - shadow * cast
+    if screen:
+        paper[::4, ::4] -= 30
+    page[balloon > 0] = np.repeat(paper[balloon > 0][:, None], 3, axis=1).astype(np.uint8)
+    cv2.ellipse(page, (170, 110), (150, 90), 0, 0, 360, (20, 20, 20), 3)
+    page[letters > 0] = (130, 70, 40)
+    return page, letters > 0, balloon > 0
+
+
+@pytest.fixture
+def copying_model(monkeypatch):
+    """A model that leaves a grey blot wherever it is asked to fill."""
+    from scanlate import scanlate_lama
+    monkeypatch.setattr(scanlate_lama, "lama_ml_weights_cached", lambda: True)
+    monkeypatch.setattr(scanlate_lama, "_run_ml_inpaint",
+                        lambda roi, mask, **_kwargs: np.where((mask > 0)[..., None], np.uint8(190), roi))
+
+
+@pytest.mark.parametrize("rule", ["light", "detector"])
+def test_a_word_with_a_soft_shadow_leaves_clean_paper_in_its_balloon(copying_model, rule):
+    page, letters, balloon = _balloon_with_a_shadowed_word(60)
+    box = {"x": 20, "y": 20, "w": 300, "h": 180, "kind": "bubble", "kind_rule": rule}
+    cut = np.s_[20:200, 20:320]
+    # The trace of the balloon stops at a letter that touches the outline.
+    traced = cv2.morphologyEx((balloon & (page.min(axis=2) > 150)).astype(np.uint8), cv2.MORPH_CLOSE,
+                              np.ones((3, 3), np.uint8)) > 0
+    if rule == "detector":
+        traced = cv2.erode(balloon.astype(np.uint8), np.ones((7, 7), np.uint8)) > 0
+    before = page.copy()
+    assert tm.erase_region(page, box, letters, traced[cut])
+    off_the_outline = cv2.erode(balloon.astype(np.uint8), np.ones((19, 19), np.uint8)) > 0
+    assert page[off_the_outline].min() >= 245
+    assert (page[~balloon] == before[~balloon]).all()
+
+
+@pytest.mark.parametrize("tone", [222, 40])
+def test_a_line_drawn_under_shadowed_letters_is_left_to_the_model(tone):
+    page, letters, balloon = _balloon_with_a_shadowed_word(60)
+    grown = cv2.dilate(letters.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
+    assert scanlate_glow_erase.shadow_on_paper(page, grown, ~balloon) is not None
+    line = np.zeros(page.shape[:2], bool)
+    line[110:113] = True
+    page[line & balloon & ~letters] = tone
+    assert scanlate_glow_erase.shadow_on_paper(page, grown, ~balloon) is None
+
+
+def test_a_pale_halo_on_grey_tone_is_no_shadow():
+    page, letters, balloon = _balloon_with_a_shadowed_word(0)
+    grown = cv2.dilate(letters.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
+    halo = cv2.dilate(letters.astype(np.uint8), np.ones((17, 17), np.uint8)) > 0
+    page[balloon & ~halo] = 225
+    assert scanlate_glow_erase.shadow_on_paper(page, grown, ~balloon) is None
+
+
+def test_plain_letters_and_paper_with_a_screen_have_no_shadow():
+    for page, letters, balloon in (_balloon_with_a_shadowed_word(0), _balloon_with_a_shadowed_word(60, screen=True)):
+        grown = cv2.dilate(letters.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0
+        assert scanlate_glow_erase.shadow_on_paper(page, grown, ~balloon) is None
