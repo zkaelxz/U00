@@ -126,3 +126,20 @@ def test_only_the_last_copies_are_kept(isolated_db):
         tidy.apply(None, [sid])
     folder = os.path.join(db.LIBRARY_DIR, *tidy.COPY_SUBDIR)
     assert len(os.listdir(folder)) == tidy.COPIES_KEPT
+
+
+def test_removing_an_empty_private_series_keeps_its_title_private_and_tidying_never_shows_more(isolated_db):
+    from services import ownership_service
+    member = {"user_id": 7, "is_local_owner": False}
+    private = db.create_series("Private Work", owner_user_id=None, is_private=True)
+    d = db.create_drama(title_en="Private Work", series_id=private)
+    kept = db.create_series("Private Kept", owner_user_id=None, is_private=True)
+    kept_title = db.create_drama(title_en="Private Kept", series_id=kept)
+    db.upsert_glossary_term(kept, "小明", "Xiaoming")
+    assert not ownership_service.can_see_drama(member, d) and not ownership_service.can_see_drama(member, kept_title)
+    tidy.apply(None, [private, kept])
+    assert db.get_drama(d)["series_id"] is None and db.get_drama(d)["is_private"]
+    assert not ownership_service.can_see_drama(member, d)
+    assert not ownership_service.can_see_drama(member, kept_title)
+    assert db.get_series_id_by_name("Private Kept (title %d)" % kept_title) == kept
+    assert kept not in {s["id"] for s in db.list_series(visible_to=7)}
