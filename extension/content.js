@@ -702,7 +702,7 @@
       .baihe-box[data-kind="narration"] { border-radius: 2px; }
       .baihe-box { background: #fff; }
       .baihe-box.baihe-hit { background: transparent; cursor: help; }
-      .baihe-box.baihe-hit.baihe-showing-original { background: rgb(255,244,214); color: #111; }
+      .baihe-box.baihe-hit.baihe-showing-original { color: #111; }
       .baihe-bridge { position: absolute; border-radius: 50%; background: #fff; z-index: -1;
                       pointer-events: none; }
       .baihe-typeset { position: absolute; top: 0; left: 0; width: 100%; height: 100%;
@@ -711,7 +711,7 @@
       .baihe-box.baihe-caps { text-transform: uppercase; }
       .baihe-box.baihe-showing-original { text-transform: none; }
       .baihe-box.baihe-bold { font-weight: 700; }
-      .baihe-box.baihe-showing-original { background: rgb(255,244,214) !important;
+      .baihe-box.baihe-showing-original { background-color: rgb(255,244,214) !important;
                                           font-style: italic; }
       .baihe-hidden { display: none !important; }
       .baihe-capture-chip { display: flex; align-items: center; gap: 10px; }
@@ -808,6 +808,19 @@
         event.preventDefault();
         event.stopPropagation();
         const showingOriginal = box.classList.toggle("baihe-showing-original");
+        // On a typeset page "the original" is the page's own picture under it, shown in place; a
+        // picture the browser cannot reuse (a canvas) falls back to the text that was read.
+        if (typeset && el.tagName === "IMG" && (el.currentSrc || el.src)) {
+          box.textContent = "";
+          if (showingOriginal) {
+            box.dataset.pic = el.currentSrc || el.src;
+            applyPicture(box, el);
+          } else {
+            delete box.dataset.pic;
+            box.style.backgroundImage = "";
+          }
+          return;
+        }
         box.textContent = showingOriginal
           ? (box.dataset.original || "(nothing was read here)")
           : (typeset ? "" : (box.dataset.translated || box.dataset.original || ""));
@@ -817,6 +830,19 @@
       entry.boxes.push(box);
     }
     positionOverlay(el);
+  }
+
+  // Shows the part of the page's own picture that lies under the box, at the picture's scale.
+  function applyPicture(box, el) {
+    const rect = el.getBoundingClientRect();
+    const natural = elementSize(el);
+    if (!natural.width || !natural.height) return;
+    const left = parseFloat(box.style.left) || 0;
+    const top = parseFloat(box.style.top) || 0;
+    box.style.backgroundImage = `url("${String(box.dataset.pic).replace(/["\\]/g, "")}")`;
+    box.style.backgroundSize = `${rect.width}px ${rect.height}px`;
+    box.style.backgroundPosition = `${-left}px ${-top}px`;
+    box.style.backgroundRepeat = "no-repeat";
   }
 
   // Image coordinates -> screen coordinates, by the element's own
@@ -844,6 +870,7 @@
     for (let i = 0; i < boxes.length && i < visible.length; i += 1) {
       placeBox(boxes[i], visible[i], scaleX, scaleY, rect.width, rect.height);
     }
+    for (const box of boxes) if (box.dataset && box.dataset.pic) applyPicture(box, el);
     if (!entry.regions.typesetImage) bridgeCovers(entry, layer, visible, scaleX, scaleY);
   }
 
@@ -897,6 +924,8 @@
 
   // The detector's box is the whole balloon, outline included; the cover takes only the middle of it so
   // the drawn outline stays, and is opaque so the original lettering cannot show through.
+  const HIT_GROW_X = 0.8;
+  const HIT_GROW_Y = 0.45;
   const COVER_SHARE = { round: 0.84, flat: 0.94 };
 
   // A box the page is cropped around (the edge of the image) would clip its text, so it is
@@ -906,10 +935,13 @@
     // An invisible click area takes the whole balloon: there is no cover to keep inside the outline.
     const hit = box.dataset.hit === "1";
     const share = hit ? 1 : round ? COVER_SHARE.round : COVER_SHARE.flat;
-    const fullW = region.w * scaleX;
-    const fullH = region.h * scaleY;
-    const left = Math.max(0, region.x * scaleX + fullW * (1 - share) / 2);
-    const top = Math.max(0, region.y * scaleY + fullH * (1 - share) / 2);
+    // The typeset English can run wider than the lettering it replaced, so a click area reaches past
+    // the detected box; what it shows on a click is the original picture, so the extra is harmless.
+    const grow = hit ? { x: HIT_GROW_X, y: HIT_GROW_Y } : { x: 0, y: 0 };
+    const fullW = region.w * scaleX * (1 + 2 * grow.x);
+    const fullH = region.h * scaleY * (1 + 2 * grow.y);
+    const left = Math.max(0, (region.x - region.w * grow.x) * scaleX + fullW * (1 - share) / 2);
+    const top = Math.max(0, (region.y - region.h * grow.y) * scaleY + fullH * (1 - share) / 2);
     const width = Math.max(1, Math.min(fullW * share, maxW - left));
     const height = Math.max(1, Math.min(fullH * share, maxH - top));
     box.style.left = `${left}px`;
@@ -917,7 +949,7 @@
     box.style.width = `${width}px`;
     box.style.height = `${height}px`;
     // An ellipse only has about 70% of its bounding box to write in; narration stays a rounded box.
-    box.style.borderRadius = round ? "50%" : "";
+    box.style.borderRadius = round && !hit ? "50%" : "";
     const inset = round ? 0.1 : 0;
     box.style.padding = `${Math.max(2, height * inset)}px ${Math.max(2, width * inset)}px`;
     // Scrolling repositions every box; measuring text on each scroll would stall the page, so
