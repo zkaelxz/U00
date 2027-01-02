@@ -51,6 +51,7 @@ import '../workspace/stages/review/review.css'
 import { titleKind } from '../workspace/titleKind'
 import { NowCard } from './NowCard'
 import { YouTubeWatchPlayer } from './YouTubeWatchPlayer'
+import { AreaCard } from './AreaCard'
 import { WatchParty } from './WatchParty'
 import { BookmarkButton, Bookmarks } from './Bookmarks'
 import { useBookmarks } from './useBookmarks'
@@ -436,6 +437,7 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
               </section>
             )}
             {original === 'video' && <CastCard key={id} id={id} canMake={holds(session, 'jobs.start')} canCast={holds(session, 'media.stream')} />}
+            {(original === 'video' || youtubeId !== null) && <AreaCard key={id} id={id} boxRef={playerBoxRef} canRead={holds(session, 'media.stream') && holds(session, 'jobs.start')} youtube={youtubeId !== null} />}
             {original === 'video' && <NotesCard key={id} dramaId={id} line={current} notes={notes} canEdit={canEdit} />}
             {original && <NextCard key={id} id={id} boxRef={playerBoxRef} canStart={holds(session, 'jobs.start')} />}
             {original && canEdit && riskIds !== null && riskIds.size > 0 && (
