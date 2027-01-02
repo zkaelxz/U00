@@ -38,7 +38,7 @@ def _all_titles():
     return db.list_dramas()
 
 
-def test_creates_a_title_with_names_link_language_and_series(token):
+def test_creates_a_title_with_names_link_and_language_but_no_series(token):
     h = _resolve(token)
     assert h.status == 200, h.payload
     assert h.payload["created"] is True and h.payload["matched"] is False
@@ -47,8 +47,8 @@ def test_creates_a_title_with_names_link_language_and_series(token):
     assert drama["title_en"] == "One Punch Man"
     assert drama["source_language"] == "zh" and drama["media_type"] == "manhua"
     assert drama["source_url"] == "https://www.twmanga.com/comic/chapter/abc/0_12.html"
-    assert drama["series_id"] == h.payload["series_id"]
-    assert db.get_series_id_by_name("One Punch Man") == h.payload["series_id"]
+    assert drama["series_id"] is None and h.payload["series_id"] is None
+    assert db.list_series() == []
 
 
 def test_a_title_made_here_is_extension_unless_the_phone_says_grab(token):
@@ -81,13 +81,13 @@ def test_japanese_and_korean_pages_pick_their_language_and_media_type(token):
     assert db.get_drama(ko.payload["drama_id"])["media_type"] == "manhwa"
 
 
-def test_another_chapter_of_the_same_series_reuses_the_title_and_series(token):
+def test_another_chapter_of_the_same_work_reuses_the_title_and_makes_no_series(token):
     first = _resolve(token).payload
     again = _resolve(token, url="https://www.twmanga.com/comic/chapter/abc/0_13.html",
                      titles=["一人之下 第13话 - 腾讯漫画"]).payload
     assert again["matched"] is True and again["created"] is False
     assert again["drama_id"] == first["drama_id"] and again["series_id"] == first["series_id"]
-    assert len(_all_titles()) == 1 and len(db.list_series()) == 1
+    assert len(_all_titles()) == 1 and db.list_series() == []
 
 
 def test_a_title_with_the_same_source_link_is_reused_whatever_the_name(token):
@@ -152,9 +152,11 @@ def test_a_matched_title_already_in_a_series_stays_there(token):
     assert db.get_series_id_by_name("One Punch Man") is None
 
 
-def test_a_matched_title_with_no_series_joins_one_when_grouping_is_on(token):
+def test_a_matched_title_with_no_series_joins_an_existing_one_when_grouping_is_on(token):
     drama_id = db.create_drama(title_zh="一人之下", source_language="zh", media_type="manhua",
                                source_url="https://www.twmanga.com/comic/abc")
+    own = db.get_item_ownership("drama", drama_id)
+    db.create_series("One Punch Man", owner_user_id=own["owner_user_id"], is_private=own["is_private"])
     off = _resolve(token, url="https://www.twmanga.com/comic/abc", series=False).payload
     assert off["series_id"] is None and db.get_drama(drama_id)["series_id"] is None
     on = _resolve(token, url="https://www.twmanga.com/comic/abc").payload
@@ -271,7 +273,7 @@ def test_another_users_private_title_is_not_matched_filled_or_joined(token):
     h = _resolve(token, url="https://www.twmanga.com/comic/abc").payload
     assert h["created"] is True and h["drama_id"] != theirs
     assert _state(theirs) == before
-    assert db.get_series_id_by_name("One Punch Man") != db.get_drama(theirs)["series_id"]
+    assert db.get_drama(h["drama_id"])["series_id"] is None
 
 
 def test_a_title_in_another_users_private_series_is_not_matched(token):
@@ -344,7 +346,7 @@ def test_invisible_characters_do_not_split_one_series(token):
     again = _resolve(token, url="https://www.twmanga.com/comic/chapter/abc/0_13.html",
                      titles=["一​人之﻿下 第13话 - 腾讯漫画"]).payload
     assert again["matched"] is True and again["drama_id"] == first["drama_id"]
-    assert len(db.list_series()) == 1
+    assert db.list_series() == []
 
 
 @pytest.mark.parametrize("raw, expected", [
