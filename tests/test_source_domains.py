@@ -629,3 +629,13 @@ class TestAutoMoveHardening:
         a, _ = _wfwf({f"{WF}/list?toon=101": html(WF_NOTICE), f"{WF_NEW}/": CHALLENGE})
         with pytest.raises(ChallengeDetected):
             a._page("/list?toon=101", "x")
+
+
+class TestSiteLinkFollowsAddress:
+    def test_the_listed_homepage_follows_the_saved_address(self, world):
+        from services import sources_registry_service as reg
+        from sources.adapters.wfwf import WfwfSource
+        assert WfwfSource.homepage == "https://wfwf571.com"
+        store.set_domain_list("wfwf", ["https://wfwf599.com", "https://wfwf571.com"])
+        row = next(s for s in reg.list_sources() if s["name"] == "wfwf")
+        assert row["homepage"] == "https://wfwf599.com"

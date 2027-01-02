@@ -31,6 +31,7 @@ from lib.errors import (ConflictError, InvalidInputError, NotFoundError,
 from services import private_sites_service
 from services.sources_extension_service import (
     _ROTATING_EXTENSION_ONLY_HOST, EXTENSION_ONLY_SITES, ROTATING_SITE_NAME, require_not_extension_only)
+from sources import domains
 from sources import auth_browser, cache as src_cache, extension_marker, health, ladder, pacing, registry, store
 from sources import http as src_http
 from sources import http_transport
@@ -163,7 +164,7 @@ def _summary(name: str, cls) -> dict:
     return {
         "name": name,
         "display_name": cls.display_name or name,
-        "homepage": cls.homepage,
+        "homepage": domains.current_homepage(cls),
         "content_types": list(cls.content_types),
         "languages": list(cls.languages),
         "supports": {m: bool(adapter.supports(m)) for m in
