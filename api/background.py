@@ -442,7 +442,8 @@ def _sync_extension_folder(features_off):
 def log_warning(fmt, *args):
     try:
         from applog import get_logger
-        get_logger().warning(fmt, *(redact_secrets(str(a)) for a in args))
+        # Only text is redacted: turning a number into text made "%d" fail, which lost the whole line.
+        get_logger().warning(fmt, *(redact_secrets(a) if isinstance(a, str) else a for a in args))
     except Exception:
         pass
 

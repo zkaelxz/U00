@@ -31,7 +31,7 @@ import {
 } from '../../sources/urlImportFormat'
 import {
   DEFAULT_VIDEO_HEIGHT, KEEP_LINES_NOTE, SAME_LINK_REPLACE_NOTE, SWITCHES_FROM_BURNED_IN, URL_DRAFT_SHAPE, URL_DRAFT_STAGE,
-  URL_SETS_VIDEO_ASIDE, isDirectAudioUrl, isDirectMediaUrl, videoQualityLabel,
+  URL_SETS_VIDEO_ASIDE, isDirectAudioUrl, isDirectMediaUrl, startingLink, videoQualityLabel,
 } from '../sourceForm'
 import './urlDownload.css'
 import { buttonClass } from '../../../components/uiClasses'
@@ -43,6 +43,8 @@ type Props = {
   readsBurnedInSubtitles?: boolean
   // A fixed link (the Sources preview); without it a link field is shown.
   url?: string
+  // The title's own saved link, put in the link field when nothing was typed for this title yet.
+  ownLink?: string | null
   busy?: boolean
   onStarted: (jobId: string) => void
 }
@@ -50,12 +52,12 @@ type Props = {
 const needsConfirm = (e: unknown) =>
   hasStatus(e, 422) && (e.details as { reason?: unknown } | null)?.reason === 'confirm_replace_audio'
 
-export function UrlDownload({ dramaId, hasAudio, hasSourceVideo, readsBurnedInSubtitles, url: fixedUrl, busy, onStarted }: Props) {
+export function UrlDownload({ dramaId, hasAudio, hasSourceVideo, readsBurnedInSubtitles, url: fixedUrl, ownLink, busy, onStarted }: Props) {
   const simple = useSimple()
   const { readiness } = useReadiness()
   // The link and Audio only as last left for this title; Replace is never kept.
   const { draft, save: saveDraft } = useStageDraft(dramaId, URL_DRAFT_STAGE, URL_DRAFT_SHAPE)
-  const [typed, setTyped] = useState(draft.url ?? '')
+  const [typed, setTyped] = useState(draft.url || startingLink(ownLink))
   const [audioOnly, setAudioOnly] = useState(() => draft.audioOnly ?? isDirectAudioUrl(fixedUrl ?? draft.url ?? ''))
   const [maxHeight, setMaxHeight] = useState<number>(() => {
     const kept = draft.videoHeight
