@@ -371,6 +371,14 @@ def set_series_streamer(series_id: int, streamer: str | None) -> bool:
         return cur.rowcount > 0
 
 
+def set_series_hidden(series_id: int, hidden: bool) -> bool:
+    """Keeps a series' titles out of (or back in) the main Library lists. False for an unknown series."""
+    with contextlib.closing(db.get_conn()) as conn:
+        cur = conn.execute("UPDATE series SET hidden_from_library = ? WHERE id = ?", (int(hidden), series_id))
+        conn.commit()
+        return cur.rowcount > 0
+
+
 def get_series_speaker_mode(series_id: int) -> str:
     """The series' stored speaker mode, "auto" when unset or unknown."""
     with contextlib.closing(db.get_conn()) as conn:

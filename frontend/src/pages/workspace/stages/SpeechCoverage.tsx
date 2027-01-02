@@ -22,6 +22,7 @@ import {
   gapRange,
   PLAY_LEAD_SECONDS,
   rawStatusText,
+  SPARSE_LINES_HELP,
 } from './speechCoverageText'
 import { useRunStatus } from './useRunStatus'
 import { NeedsInstall } from '../../readiness/NeedsInstall'
@@ -85,7 +86,7 @@ export function SpeechCoverage({ hasAudio, busy }: Props) {
     })
   }
 
-  const play = (g: SpeechCoverageGap) => {
+  const play = (g: { start: number; end: number }) => {
     const el = audioRef.current
     if (!el) return
     el.currentTime = Math.max(0, g.start - PLAY_LEAD_SECONDS)
@@ -183,6 +184,28 @@ export function SpeechCoverage({ hasAudio, busy }: Props) {
             )}
             {report.gaps_total > report.gaps.length && (
               <p className="muted">Showing the first {report.gaps.length} of {report.gaps_total} gaps.</p>
+            )}
+            {report.sparse_lines.length > 0 && (
+              <div data-testid="coverage-sparse">
+                <p>
+                  <strong>Long lines with little text</strong>{' '}
+                  <span className="muted">
+                    {SPARSE_LINES_HELP}
+                  </span>
+                </p>
+                <ul>
+                  {report.sparse_lines.map((l) => (
+                    <li key={`${l.start}-${l.end}`}>
+                      <strong>{gapRange(l.start, l.end)}</strong>{' '}
+                      <span className="muted">{l.seconds.toFixed(1)} s, {l.chars} character{l.chars === 1 ? '' : 's'} · “{l.text}”</span>{' '}
+                      <button type="button" onClick={() => play(l)} aria-label={`Play ${gapRange(l.start, l.end)}`}>Play</button>
+                    </li>
+                  ))}
+                </ul>
+                {report.sparse_lines_total > report.sparse_lines.length && (
+                  <p className="muted">Showing the first {report.sparse_lines.length} of {report.sparse_lines_total}.</p>
+                )}
+              </div>
             )}
             {!report.raw_available && report.gaps.length > 0 && (
               <p className="muted">This title has no saved raw transcript, so lost text can't be told from missed speech.</p>

@@ -74,7 +74,9 @@ def openai_model_or_default(model):
 # Completions models. Newer releases can also cost more than gpt-6.1-sol,
 # so an unpriced one is costed at OPENAI_EXTRA_MODEL_CEILING instead.
 PROVIDER_CHECK_CACHE_KEY = "model_registry_provider_check"
-OPENAI_EXTRA_MODEL_CEILING = {"input": 5.0, "output": 40.0}
+# Above the dearest OpenAI list price seen (an astra tier: 10 in, 50 out) so a newer model the
+# provider lists cannot be counted under the monthly cap.
+OPENAI_EXTRA_MODEL_CEILING = {"input": 12.0, "output": 60.0}
 _OPENAI_EXTRA_RE = re.compile(r"gpt-(?:[6-9]|[1-9][0-9])[a-z0-9._-]{0,60}")
 _OPENAI_EXCLUDED_WORDS = re.compile(
     r"(?:^|[-.])(?:pro|codex|realtime|search|research|instruct|audio|image|tts|"

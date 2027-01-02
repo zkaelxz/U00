@@ -51,7 +51,7 @@ def test_lists_each_model_with_whether_it_is_on_disk(client, models):
     state["sensevoice"] = True
     body = client.get("/api/diagnostics/model-downloads").json()
     assert {m["id"]: m["downloaded"] for m in body["models"]} == {
-        "qwen3_asr": False, "sensevoice": True, "manga_ocr": False, "paddle_vl_18": False, "manga_ocr_ar": False, "bge_m3": False, "lama_manga": False, "comic_bubble_detector": False, "hisam_text_mask": False, "koharu_highres": False, "koharu_layout_addon": False, "vocal_separation_fv4": False, "nemotron_diarization": False, "pyannote_diarization": False,
+        "qwen3_asr": False, "sensevoice": True, "manga_ocr": False, "paddle_vl_18": False, "manga_ocr_ar": False, "bge_m3": False, "lama_manga": False, "comic_bubble_detector": False, "hisam_text_mask": False, "koharu_highres": False, "koharu_layout_addon": False, "hayai_ocr": False, "fusealign": False, "vocal_separation_fv4": False, "nemotron_diarization": False, "pyannote_diarization": False,
         "whisper_large_v3": False, "whisper_large_v3_turbo": False, "whisper_ja_1_5b": False,
         "whisper_medium": False, "whisper_anime": False,
         "whisper_breeze_asr_25": False, "whisper_thonburian": False}
@@ -567,3 +567,16 @@ def test_the_comic_detector_downloads_its_pinned_repo_and_is_ready_by_the_cache_
     assert fetched == [[scanlate_detect._BUBBLE_ML_REPO]]
     monkeypatch.setattr(scanlate_detect, "bubble_ml_weights_cached", lambda: True)
     assert svc.CATALOG["comic_bubble_detector"]["ready"]() is True
+
+
+def test_the_hayai_download_counts_its_weights_even_before_the_package_is_installed(tmp_path, monkeypatch):
+    from image_ocr import ocr
+    from lib import model_offline
+    for name, size in ocr.HAYAI_OCR_FILES.items():
+        (tmp_path / name).write_bytes(b"\0" * size if size < 2000 else b"")
+    monkeypatch.setattr(model_offline, "hf_snapshot", lambda repo, revision: str(tmp_path))
+    monkeypatch.setattr(ocr, "backend_problem", lambda name: "hayai-ocr is not installed")
+    assert ocr.hayai_weights_on_disk() is False      # the big files are not there yet
+    monkeypatch.setattr(ocr, "_snapshot_complete", lambda folder, required: True)
+    assert ocr.hayai_weights_on_disk() is True
+    assert ocr.hayai_ocr_on_disk() is False           # the reader itself still needs its package

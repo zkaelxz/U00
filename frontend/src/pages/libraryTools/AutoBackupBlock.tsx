@@ -10,7 +10,7 @@
  */
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 
-import { backUpNow, getBackupSettings, getSnapshot, updateBackupSettings } from '../../api/backups'
+import { backUpNow, getBackupSettings, getKeepPreview, getSnapshot, updateBackupSettings } from '../../api/backups'
 import { getPcMode, loadPcMode } from '../../api/pcOnly'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { Field } from '../../components/Field'
@@ -21,12 +21,12 @@ import { useJob, useJobRun } from '../../hooks/useJob'
 import { useLatestWrite } from '../../hooks/useLatestWrite'
 import {
   AUTO_BACKUP_JOB_ID, type AutoBackupSettings, type AutoBackupSettingsUpdate, type BackupFrequency,
-  type SnapshotInfo,
+  type KeepPreview, type SnapshotInfo,
 } from '../../types/backups'
 import { jobFailed, jobSucceeded } from '../../types/jobs'
 import {
-  DEFAULT_FOLDER_TEXT, FOLDER_RULES, FREQUENCY_OPTIONS, ROTATION_NOTE, SAME_DRIVE_NOTE, UNMANAGED_LABEL, UNMANAGED_NOTE, changedSettings,
-  describeCopy, describeSnapshot, folderChange, folderProblemText, formatWhen, mediaBackupLines, nextRunText, serverSentence, splitCopies,
+  DEFAULT_FOLDER_TEXT, FOLDER_RULES, FREQUENCY_OPTIONS, KEEP_OPTIONS, OFF_TEXT, ROTATION_NOTE, SAME_DRIVE_NOTE, UNMANAGED_LABEL, UNMANAGED_NOTE, changedSettings,
+  describeCopy, describeSnapshot, folderChange, folderProblemText, formatWhen, mediaBackupLines, nextRunText, overdueText, serverSentence, splitCopies,
 } from '../backupsFormat'
 import { adminPercent } from '../libraryAdmin/libraryAdmin'
 import '../backups.css'
@@ -46,6 +46,8 @@ export function AutoBackupBlock({ onBackupFinished }: { onBackupFinished?: () =>
   const [finished, setFinished] = useState<string | null>(null)
   const [runId, setRun, runKey] = useJobRun()
   const freqLabel = useId()
+  const keepLabel = useId()
+  const [keepAsk, setKeepAsk] = useState<{ keep: number; doomed: KeepPreview['would_delete'] } | null>(null)
 
   const loadSnapshot = useCallback(
     () => getSnapshot().then((s) => { setSnapshot(s); return s }, () => { setSnapshot(null); return null }),
@@ -102,6 +104,29 @@ export function AutoBackupBlock({ onBackupFinished }: { onBackupFinished?: () =>
     store.write(changes, () => updateBackupSettings(changes)).catch(setError)
   }
 
+  // A lower limit deletes old copies at the next backup, so the list is shown and confirmed first.
+  const chooseKeep = (keep: number) => {
+    if (!settings || keep === settings.keep_copies) return
+    setError(null)
+    getKeepPreview(keep).then(
+      (p) => {
+        if (p.would_delete.length) setKeepAsk({ keep, doomed: p.would_delete })
+        else {
+          setKeepAsk(null)
+          save({ keep_copies: keep })
+        }
+      },
+      setError,
+    )
+  }
+
+  const confirmKeep = () => {
+    if (!keepAsk) return
+    const { keep } = keepAsk
+    setKeepAsk(null)
+    store.write({}, () => updateBackupSettings({ keep_copies: keep, confirm_delete: true })).catch(setError)
+  }
+
   const saveFolder = () => {
     if (!settings || savingFolder.current) return
     const next = folderChange(folderDraft, settings.folder)
@@ -144,12 +169,17 @@ export function AutoBackupBlock({ onBackupFinished }: { onBackupFinished?: () =>
   const lastRun = settings && formatWhen(settings.last_run_at)
   const lastAttempt = settings && formatWhen(settings.last_attempt_at)
   const next = settings && nextRunText(settings)
+  const overdue = settings && overdueText(settings)
   const j = job
   const { managed, unmanaged } = splitCopies(snapshot?.copies ?? [])
 
   return (
     <div className="auto-backup">
-      <p className="settings-note">{ROTATION_NOTE}</p>
+      <p className="settings-note">
+        {settings?.keep_copies
+          ? `Keeps the newest ${settings.keep_copies} copies this library made, plus any kept for their files and the one made before the last update. Older ones are deleted after each backup.`
+          : ROTATION_NOTE}
+      </p>
       {settings?.same_drive_as_library && (
         <p className="settings-note" role="status" data-testid="auto-backup-same-drive">
           {SAME_DRIVE_NOTE}
@@ -185,6 +215,49 @@ export function AutoBackupBlock({ onBackupFinished }: { onBackupFinished?: () =>
                 </div>
               </div>
             </div>
+            <div className="field-item backup-keep">
+              <div className="field-label-row">
+                <span id={keepLabel}>Copies to keep</span>
+              </div>
+              <div className="field-control">
+                <div className="segmented" role="radiogroup" aria-labelledby={keepLabel}>
+                  {KEEP_OPTIONS.map(([value, label]) => (
+                    <label key={value}>
+                      <input
+                        type="radio"
+                        name={`${keepLabel}-keep`}
+                        value={value}
+                        checked={settings.keep_copies === value}
+                        onChange={() => chooseKeep(value)}
+                      />
+                      <span>{label}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            </div>
+            {keepAsk && (
+              <div className="settings-note" role="alert" data-testid="auto-backup-keep-confirm">
+                <p>
+                  Keeping {keepAsk.keep || 'the standard number of'} copies deletes {keepAsk.doomed.length} older{' '}
+                  {keepAsk.doomed.length === 1 ? 'copy' : 'copies'} after the next backup. This cannot be undone:
+                </p>
+                <ul className="backup-copies">
+                  {keepAsk.doomed.map((c) => (
+                    <li key={c.name}>{formatWhen(c.created_at) ?? c.name}</li>
+                  ))}
+                </ul>
+                <p className="muted">Copies you made by hand, other libraries' copies and the one made before the last update stay.</p>
+                <div className="settings-actions">
+                  <button type="button" className={buttonClass('primary')} onClick={confirmKeep}>
+                    Delete them and keep {keepAsk.keep}
+                  </button>
+                  <button type="button" className={buttonClass('secondary')} onClick={() => setKeepAsk(null)}>
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
             <Field
               label="Include media (audio, video, pages)"
               help="Off: text (with each novel's own text), translations and settings only (small, fast). On: also all audio, video and page images (can be large)."
@@ -233,6 +306,12 @@ export function AutoBackupBlock({ onBackupFinished }: { onBackupFinished?: () =>
           )}
 
           <div className="backup-status" data-testid="auto-backup-status">
+            {!settings.enabled && (
+              <p className="error" role="status" data-testid="auto-backup-off">
+                {OFF_TEXT}
+              </p>
+            )}
+            {overdue && <p className="error" role="status" data-testid="auto-backup-overdue">{overdue}</p>}
             <p>
               {lastRun ? `Last backup: ${lastRun}.` : 'No backup has run yet.'}
               {lastRun && settings.last_note ? ` ${settings.last_note}` : ''}

@@ -187,10 +187,11 @@ _CAPS_LANGUAGES = ("ko", "zh")
 _CAPS_KINDS = (*SHAPE_FITTED_KINDS, "narration")
 
 
-def balloon_text(b: dict) -> str:
-    """The English a balloon is set (and measured) in: capitals for Korean and Chinese sources."""
+def balloon_text(b: dict, all_caps: bool = False) -> str:
+    """The English a balloon is set (and measured) in: capitals for Korean and Chinese sources, and for every
+    source when the chosen face is an all-capitals comic face."""
     text = b.get("translated_text") or ""
-    return text.upper() if b.get("language") in _CAPS_LANGUAGES else text
+    return text.upper() if all_caps or b.get("language") in _CAPS_LANGUAGES else text
 
 
 def sets_in_capitals(b: dict) -> bool:
@@ -198,10 +199,10 @@ def sets_in_capitals(b: dict) -> bool:
     return b.get("language") in _CAPS_LANGUAGES and (b.get("kind") or "bubble") in _CAPS_KINDS
 
 
-def _in_balloon_capitals(regions: list) -> list:
+def _in_balloon_capitals(regions: list, all_caps: bool = False) -> list:
     """Copies, so the stored text keeps the case the person sees in Review."""
     # A sentence read as a sign (wordy_sfx) is speech or narration the detector took for lettering on the art.
-    return [{**b, "translated_text": balloon_text(b), **_speech_face(b)}
+    return [{**b, "translated_text": balloon_text(b, all_caps), **_speech_face(b)}
             if (b.get("kind") or "bubble") in _CAPS_KINDS or b.get("kind_rule") == "wordy_sfx" else b
             for b in regions]
 
@@ -360,7 +361,7 @@ def _sized_from_the_mask(b: dict, gray, text_mask) -> dict:
 
 
 def _read_lettering(image_path: str, page, bubbles: list, match_color: bool, erase_marks: list | None,
-                    text_mask=None) -> _Lettering:
+                    text_mask=None, all_caps: bool = False) -> _Lettering:
     censored = scanlate_censor.Protected(page, bubbles, erase_marks)
     to_render = [with_kind_rule(b) for b in _placed_text(bubbles)[0] if not censored.covers(b)]
     if text_mask is not None:
@@ -378,7 +379,7 @@ def _read_lettering(image_path: str, page, bubbles: list, match_color: bool, era
     # style (scanlate_art_text); bubbles keep the balloon path below.
     captions = [b for b in to_render if b.get("kind") == "caption"]
     balloons, art_signs = _split_art_signs(
-        page, _in_balloon_capitals([b for b in to_render if b.get("kind") != "caption"]), text_mask)
+        page, _in_balloon_capitals([b for b in to_render if b.get("kind") != "caption"], all_caps), text_mask)
     if text_mask is not None:
         # Read before the erase: a sign whose light lettering has a dark edge is erased by the mask and keeps an edge.
         balloons = [dict(b, dark_edge=True) if b.get("kind") == "sign" and scanlate_halo.dark_edge(page, b, text_mask) else b
@@ -420,7 +421,7 @@ def layout_preview(image_path: str, bubbles: list, custom_fonts: dict | None = N
     page = decode_page(image_path)
     # Without the Hi-SAM lettering mask: a preview runs in a request, which waits for no GPU slot, so loading the
     # model here could crowd out a running job. A few lines can therefore sit elsewhere on the finished page.
-    found = _read_lettering(image_path, page, bubbles, match_color, erase_marks)
+    found = _read_lettering(image_path, page, bubbles, match_color, erase_marks, all_caps=look.font == "wild_words")
     placed: list = []
     _letter_page(Image.fromarray(np.ascontiguousarray(page[:, :, ::-1])), image_path, found, look.font_file(),
                  custom_fonts, rect_layout, look, placed=placed, plan_only=True)
@@ -481,7 +482,8 @@ def process_page(image_path: str, bubbles: list, out_path: str, font_path: str |
         page = decode_page(image_path)
         untouched = scanlate_hand_erase.copy_for_restore(page, erase_marks)
         masked = _timed_page_mask(page, notes)
-        found = _read_lettering(image_path, page, bubbles, match_color, erase_marks, masked[0])
+        found = _read_lettering(image_path, page, bubbles, match_color, erase_marks, masked[0],
+                                 all_caps=look.font == "wild_words")
         captions = found.captions
         _erase_site_stamps(page, bubbles)
         if notes is not None and found.balloons and not lama_ml_weights_cached():

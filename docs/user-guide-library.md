@@ -295,6 +295,10 @@ Raw and translated text side by side, for proofing and language learning.
   titles says so: **Sorted: Title (A-Z) · Grouped: Series**. **Covers** shows a shelf of big covers, two across
   on a phone, with the title, type and a progress bar under each, plus Read and Details buttons. **Show covers**
   turns the cover pictures off in Cards and Covers.
+- **Hide test titles**: a series' Settings tab has **Keep out of the main Library**. Its titles then leave All
+  titles, the counts, Continue and recent, and the series shows **Hidden from Library**. Search still finds them,
+  and a **Hidden (n)** chip beside the quick filters (shown only when something is hidden) lists them. Switching it
+  off puts them back. Jobs, files and who can open the titles don't change.
 - **Sort by** (under **View**; a series page has **Sort titles by**) offers Date added newest first (the default)
   or oldest first, Stream / release date oldest or newest first, and Title A-Z.
 - **Cards** show a line-progress bar ("12 left" or "40 translated") and a Translate or Review button for the
@@ -531,7 +535,11 @@ Raw and translated text side by side, for proofing and language learning.
   that reaches back months). A few copies are kept on top of those: the newest one with media, however many
   database-only copies follow it, and, while that one lacks files of some titles (they could not be read, or the
   `dramas` folder is a link to a drive that isn't connected), the newest older one that has them. A banner says
-  so while many are missing. With "Include media" on, a database-only copy (Baihe makes one before an update)
+  so while many are missing. "Copies to keep" can instead keep only the newest 3 or 2: picking it lists the older
+  copies that will be deleted after the next backup and asks you to confirm; copies you made by hand, another
+  library's copies and the copy made before the last update are never deleted by it. When automatic backup is
+  off, the Backup page says so at the top, and a notice appears once the newest copy is over a week old; the page
+  also warns when a backup is a day or more overdue. With "Include media" on, a database-only copy (Baihe makes one before an update)
   doesn't count as that period's backup. They are set up on Library tools > Backup (the schedule, folder, "Back up now"
   and the copies sit there next to Restore); a search for "backup" in Settings links there. Before each
   automatic backup Baihe checks the backup drive: with less free space than 1.2 times the expected copy (the

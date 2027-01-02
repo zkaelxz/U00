@@ -32,7 +32,7 @@ async function mock(page: Page, permissions: string[]) {
   await json('**/api/meta', { app: 'Baihe Studio', api_version: '0.1', environment: 'production', local: false })
   await json('**/api/auth/me', me(permissions))
   await json('**/api/jobs', { items: [JOB, OWN_JOB], count: 2 })
-  await json('**/api/library/dramas', { items: [], count: 0 })
+  await json('**/api/library/dramas?*', { items: [], count: 0 })
   await json('**/api/notifications', { items: [] })
   await json('**/api/sharing/share-by-default', { share_by_default: false })
   await json('**/api/sharing/items*', { items: [ITEM], total: 1 })

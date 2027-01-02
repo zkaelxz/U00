@@ -306,11 +306,12 @@ def _series_display_name(original: str, english: str, drama_id: int) -> str:
 
 def _join_series(drama_id: int, name: str):
     """The series the title joins, only while it is in none, by the rule the link
-    details use for a name taken from a site: a series with the same owner and
-    privacy as the title, else a new one made with them. Anything else (a series
-    someone else owns, or more or less private) leaves the title out of any series."""
+    details use for a name taken from a site, except that an import never makes a series:
+    one series per imported title buried the series list and gave each its own glossary.
+    Only a series with the same owner and privacy as the title is joined. Anything else
+    (none by that name, one someone else owns, or more or less private) leaves the title out of any series."""
     try:
-        series_id = link_details_service._series_for(drama_id, name)
+        series_id = link_details_service._series_for(drama_id, name, create=False)
     except ConflictError:
         series_id = None
     if series_id is not None:

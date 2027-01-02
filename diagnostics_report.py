@@ -76,6 +76,14 @@ MODEL_ENGINE_REGISTRY = [
      "help": "Optional comic model (about 0.9 GB, needs a GPU) that finds lettering the usual detector missed on "
              "Korean and Chinese pages and adds it. Used once downloaded; without it pages read as before. "
              "Its backbone is under Meta's DINOv3 License."},
+    {"name": "Hayai OCR model", "kind": "repo", "repo_ids": ["perennialtech/hayai-ocr-v2.7-supernova-cjk"],
+     "url": "https://huggingface.co/perennialtech/hayai-ocr-v2.7-supernova-cjk",
+     "help": "The comic text reader Scanlate picks for Japanese and Korean balloons (about 0.6 GB). "
+             "Without it, pages are read by the other readers."},
+    {"name": "FuseAlign", "kind": "repo", "repo_ids": ["Zyphra/fusealign"],
+     "url": "https://huggingface.co/Zyphra/fusealign",
+     "help": "Second model (about 1.3 GB) that moves Chinese line starts to where the voice starts. "
+             "Used when \"Start Chinese lines where the voice starts\" is on and the model is downloaded."},
     {"name": "audio-separator", "kind": "package", "package": "audio-separator",
      "url": "https://github.com/nomadkaraoke/python-audio-separator",
      "help": "Strips background music out of the audio track before transcription, so dialogue "

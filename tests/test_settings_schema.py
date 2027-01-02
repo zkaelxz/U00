@@ -30,6 +30,7 @@ STATE_KEYS = {
     "nightly_check": "the nightly self-check's last night and failed-night counts (services/queue_night.py)",
     "pc_profile_pin": "salted hash of the PC window profile PIN, set on the PC-profiles card (services/pc_profile_service.py), never shown",
     "pc_profile_pin.blocked_until": "wall-clock end of the PC window PIN pause, so a restart does not reset it (services/pc_profile_service.py)",
+    "pc_profile_resume_until": "deadline of the one-shot handoff that keeps Owner through an update restart, deleted when read (services/pc_profile_service.py), never shown",
     "quick_video.profile_id": "the profile Quick video translate uses, chosen in Settings (services/quick_video_service.py)",
     "quick_video.runs": "recent Quick video translate runs and the watch-once titles to remove (services/quick_video_service.py)",
     "pending_install.last_check": "what was installed after the last install restart, shown once as the Check install line (services/pending_install_service.py), never shown elsewhere",

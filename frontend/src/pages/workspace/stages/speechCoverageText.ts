@@ -13,6 +13,9 @@ const FILTER_NAME: Record<string, string> = {
   invented_list: 'the invented-list filter',
 }
 
+export const SPARSE_LINES_HELP =
+  'Speech is heard, but one line of 6 s or more with under 1.5 characters a second covers it, so it is not a gap. Singing shows up here too.'
+
 export function rawStatusText(status: RawStatus, filterReasons: readonly string[] = []): string {
   if (status === 'lost_after') return 'Whisper produced text here but it was lost afterwards'
   if (status === 'filtered') {
