@@ -30,6 +30,7 @@ export function DramaSeriesRow({ drama, onChanged }: Props) {
   const [error, setError] = useState<unknown>(null)
   const [askShare, setAskShare] = useState(false)
   const [reloads, setReloads] = useState(0)
+  const [fixedNames, setFixedNames] = useState(0)
 
   useCancellableEffect((cancelled) => {
     listAllSeries().then(
@@ -38,7 +39,8 @@ export function DramaSeriesRow({ drama, onChanged }: Props) {
     )
   }, [reloads])
 
-  const current = drama.series_id == null ? '' : String(drama.series_id)
+  // A series the app made only to hold this title's own terms is shown as no series; the terms stay on the title.
+  const current = drama.series_id == null || drama.series_glossary_only ? '' : String(drama.series_id)
   const name = series?.find((s) => String(s.id) === current)?.name ?? (current ? `Series #${current}` : '')
   const options = series ?? []
   const dirty = choice !== current
@@ -50,6 +52,7 @@ export function DramaSeriesRow({ drama, onChanged }: Props) {
     setProblem(null)
     setError(null)
     setAskShare(false)
+    setFixedNames(0)
     setEditing(true)
   }
 
@@ -63,6 +66,7 @@ export function DramaSeriesRow({ drama, onChanged }: Props) {
       (d) => {
         setBusy(false)
         setEditing(false)
+        setFixedNames(d.names_fixed ?? 0)
         if (choice === NEW_SERIES) setReloads((x) => x + 1)
         onChanged(d)
       },
@@ -80,7 +84,9 @@ export function DramaSeriesRow({ drama, onChanged }: Props) {
       <div className="drama-series-line">
         <span className="drama-series-label">Series</span>
         {current === '' ? (
-          <span>No series <span className="muted">(no shared glossary)</span></span>
+          <span>No series <span className="muted">
+            {drama.series_glossary_only ? '(its own names and terms stay with this title)' : '(no shared glossary)'}
+          </span></span>
         ) : (
           <a href={routeHref({ name: 'series', id: Number(current) })}>{name}</a>
         )}
@@ -90,6 +96,11 @@ export function DramaSeriesRow({ drama, onChanged }: Props) {
           </button>
         )}
       </div>
+      {fixedNames > 0 && !editing && (
+        <p className="muted" role="status">
+          {fixedNames === 1 ? '1 name' : `${fixedNames} names`} fixed in the lines to match the series glossary. Undo it from History.
+        </p>
+      )}
       {editing && (
         <div className="drama-series-edit">
           <select aria-label="Series" value={choice} disabled={busy}

@@ -88,3 +88,6 @@ htmlcov/
 
 # Tool caches created when a command runs from the repo root
 node_modules/
+
+# Comic lettering faces that are not licensed for sharing; kept in the data folder, never committed.
+/fonts/

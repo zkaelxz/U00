@@ -82,7 +82,7 @@ function loadContent({ images = [], canvases = [], fetchImage, screenshot = null
       setAttribute: (name) => marks.push(`set ${name}`), removeAttribute: (name) => marks.push(`remove ${name}`) },
     images, head: { appendChild() {} },
     querySelectorAll: (sel) => (sel === "canvas" ? canvases : []),
-    createElement: (tag) => (tag === "canvas" ? cropCanvas() : { style: {}, dataset: {}, children: [], append() {}, addEventListener() {}, remove() {}, appendChild() {},
+    createElement: (tag) => (tag === "canvas" ? cropCanvas() : { style: {}, dataset: {}, children: [], setAttribute() {}, append() {}, addEventListener() {}, remove() {}, appendChild() {},
                                                                  classList: classes() }),
     getElementById: () => null,
   };
@@ -778,7 +778,7 @@ function loadNovelPage({ paragraphs = [], selection = "", images = [], heading =
       : sel === "h2" ? (h2 ? { textContent: h2 } : null)
       : sel === 'meta[property="og:title"]' && og ? { content: og }
       : metas[sel] ? { content: metas[sel] } : null),
-    createElement: () => ({ style: {}, dataset: {}, append() {}, addEventListener() {}, remove() {}, appendChild() {} }),
+    createElement: () => ({ style: {}, dataset: {}, setAttribute() {}, classList: { add() {} }, append() {}, addEventListener() {}, remove() {}, appendChild() {} }),
     getElementById: () => null, addEventListener() {},
   };
   const sandbox = {
@@ -984,7 +984,7 @@ async function novel(scenario) {
       h.sandbox.chrome.storage.local.set = async (value) => { saved.push(value); };
       const reply = await h.ask({ type: "setTypeset", on: true });
       return {
-        offBody: await run({}), onBody: await run({ typeset: true }),
+        offBody: await run({ typeset: false }), defaultBody: await run({}), onBody: await run({ typeset: true }),
         notSaved: await run({ typeset: true }, false), reply, saved,
         settings: (await loadBackground({ granted: () => true, stored: { token: "t", typeset: true } })
           .ask({ type: "getSettings" })).data.typeset,

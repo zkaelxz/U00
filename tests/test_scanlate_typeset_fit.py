@@ -268,11 +268,13 @@ def _set_as(kind, category, w, h, start, text="HANAKO-SAN, WAIT FOR ME!", mask=T
     (100, 80, 37, False),
     (105, 120, 37, True),        # a cut word is kept rather than shrunk further than speech would be
 ])
+@pytest.mark.comic_face
 def test_a_thought_is_set_as_tall_as_speech_in_its_lighter_face(w, h, start, mask):
     speech, thought = (_set_as(kind, face, w, h, start, mask=mask) for kind, face in (("bubble", "bold"), ("thought", "regular")))
     assert abs(speech[0] - thought[0]) <= 1 and abs(speech[1] - thought[1]) <= 1
 
 
+@pytest.mark.comic_face
 def test_only_a_thought_in_its_own_face_is_set_larger():
     height = _set_as("bubble", "regular", 300, 200, 20)[0]
     assert height < _set_as("bubble", "bold", 300, 200, 20)[0]
@@ -296,6 +298,7 @@ def _lettered(mask, **kw):
     return img, rep
 
 
+@pytest.mark.comic_face
 def test_squeezing_is_on_by_default_and_stays_inside_the_balloon():
     mask = _narrow_oval()
     img, squeezed = _lettered(mask, squeeze=True)

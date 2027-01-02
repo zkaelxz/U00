@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 pytest.importorskip("PIL")
-from PIL import Image
+from PIL import Image, ImageFont
 
 from scanlate import scanlate_render
 from scanlate import scanlate_text_layout
@@ -25,6 +25,17 @@ def _render(style=None, **kw):
 def _ink_columns(pixels):
     cols = np.where((pixels < 128).any(axis=0))[0]
     return cols.min(), cols.max()
+
+
+@pytest.fixture
+def symbol_less_face(monkeypatch):
+    """The comic faces that used to be bundled had no note, heart, star or won sign and are not in the
+    repo any more; this makes whichever face is found lack them too, as they did."""
+    from scanlate import scanlate_fonts
+    real = scanlate_fonts._font_draws
+    monkeypatch.setattr(scanlate_fonts, "_font_draws",
+                        lambda path, c: False if c in "\u266a\u2665\u2605\u20a9" and path != "cjk.ttc" else real(path, c))
+    monkeypatch.setattr(scanlate_fonts, "user_fonts_dir", lambda: None)
 
 
 def test_default_style_is_the_plain_render():
@@ -151,10 +162,10 @@ def test_a_box_style_overrides_only_what_the_box_sets():
 
 
 def test_line_spacing_spreads_or_tightens_the_lines():
-    narrow = {"x": 0, "y": 0, "w": 90, "h": 120}
+    narrow = {"x": 0, "y": 0, "w": 90, "h": 300}
 
     def tall(spacing):
-        image = Image.new("RGB", (200, 120), "white")
+        image = Image.new("RGB", (200, 300), "white")
         scanlate_text_layout.render_text_in_box(image, narrow, "Hello there friend again", font_size=20,
                                                 style=TypesetStyle(line_spacing=spacing))
         ink = np.where((np.asarray(image.convert("L")) < 128).any(axis=1))[0]
@@ -163,24 +174,26 @@ def test_line_spacing_spreads_or_tightens_the_lines():
 
 
 def test_a_balloon_layout_honours_line_spacing_too():
-    mask = np.ones((120, 90), dtype=bool)
+    mask = np.ones((300, 90), dtype=bool)
 
     def tall(spacing):
-        image = Image.new("RGB", (200, 120), "white")
+        image = Image.new("RGB", (200, 300), "white")
         scanlate_text_layout.render_text_in_box(
-            image, {"x": 0, "y": 0, "w": 90, "h": 120}, "Hello there friend again", font_size=20,
+            image, {"x": 0, "y": 0, "w": 90, "h": 300}, "Hello there friend again", font_size=20,
             mask=mask, style=TypesetStyle(line_spacing=spacing))
         ink = np.where((np.asarray(image.convert("L")) < 128).any(axis=1))[0]
         return ink.max() - ink.min()
     assert tall(1.4) > tall(1.0)
 
 
-def test_accented_letters_the_face_cannot_draw_become_plain_letters():
+def test_accented_letters_the_face_cannot_draw_become_plain_letters(monkeypatch):
     import os
     from scanlate import scanlate_fonts
     fonts = os.path.join(os.path.dirname(scanlate_fonts.__file__), "..", "assets", "fonts")
-    anime = os.path.join(fonts, "AnimeAce-Bold.ttf")
+    anime = os.path.join(fonts, "NoAccents.ttf")
     bangers = os.path.join(fonts, "Bangers-Regular.ttf")
+    # A face with Latin letters only, as the comic faces are (they are not in the repo any more).
+    monkeypatch.setattr(scanlate_fonts, "_font_draws", lambda face, ch: face != anime or ch.isascii())
     assert scanlate_fonts.draw_safe_text("FIANCÉ, naïve, façade, œuvre, Straße", anime) == "FIANCE, naive, facade, oeuvre, Strasse"
     assert scanlate_fonts.draw_safe_text("FIANCÉ", bangers) == "FIANCÉ"
     assert scanlate_fonts.draw_safe_text("plain ascii", anime) == "plain ascii"
@@ -218,7 +231,7 @@ def test_a_mark_the_face_cannot_draw_is_left_out_or_spelled_instead_of_set_as_an
         assert scanlate_fonts.draw_safe_text("\u20a9500", face) == "\u20a9500", "a lost currency sign changes the meaning"
 
 
-def test_a_balloon_with_only_a_note_is_set_in_a_font_that_has_it(monkeypatch):
+def test_a_balloon_with_only_a_note_is_set_in_a_font_that_has_it(monkeypatch, symbol_less_face):
     from scanlate import scanlate_text_layout
     monkeypatch.setattr(scanlate_text_layout, "find_cjk_font", lambda: "cjk.ttc")
     text, face = scanlate_text_layout.face_and_text("\u266a", None, "regular", None)
@@ -240,7 +253,7 @@ def test_the_font_with_the_currency_sign_gets_no_empty_box_for_a_mark_it_lacks_i
 
 
 @pytest.mark.parametrize("draw", ["caption", "gloss"])
-def test_a_caption_and_a_sound_effect_note_get_no_empty_box_for_a_mark_the_font_lacks(draw):
+def test_a_caption_and_a_sound_effect_note_get_no_empty_box_for_a_mark_the_font_lacks(draw, symbol_less_face):
     from PIL import Image
     from scanlate import scanlate_art_text, scanlate_sfx
 
@@ -253,3 +266,27 @@ def test_a_caption_and_a_sound_effect_note_get_no_empty_box_for_a_mark_the_font_
             scanlate_sfx.draw_gloss(page, box)
         return page.tobytes()
     assert drawn("Bang \u2665") == drawn("Bang") != drawn("")
+
+
+def test_outline_follows_flat_ground_not_the_fill_threshold():
+    """The same purple got a black outline on one balloon and an invisible white one on the next, by which side of
+    the fill threshold it fell; on flat ground the outline is the ground's own shade."""
+    from PIL import ImageDraw
+
+    def edge_pixels(fill, ground):
+        page = Image.new("RGB", (120, 50), ground)
+        style = TypesetStyle(stroke=True).on_ground(sum(ground) / 3)
+        style.draw_text(ImageDraw.Draw(page), (10, 5), "COCO", ImageFont.load_default(28), fill)
+        return sum(1 for px in page.getdata() if sum(px) < 60)
+
+    assert edge_pixels((118, 107, 170), (253, 253, 253)) == 0       # purple on paper: no dark edge
+    assert edge_pixels((255, 255, 255), (95, 85, 70)) == 0           # white on brown: an edge at half the brown's brightness, not black
+    assert TypesetStyle(stroke=True).on_ground(None).ground_luma is None
+
+
+def test_flat_ground_luma_is_none_over_art():
+    R = scanlate_render
+    box = {"x": 0, "y": 0, "w": 60, "h": 60}
+    assert R._flat_ground_luma(Image.new("RGB", (60, 60), (250, 250, 250)), box) == 250
+    noise = Image.fromarray(np.random.default_rng(3).integers(0, 255, (60, 60, 3), dtype=np.uint8))
+    assert R._flat_ground_luma(noise, box) is None

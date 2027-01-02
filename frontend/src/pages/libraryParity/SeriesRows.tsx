@@ -2,6 +2,7 @@
 import { useState } from 'react'
 
 import { coverThumbUrl } from '../../api/metadata'
+import { Badge } from '../../components/Badge'
 import { plural } from '../../labels'
 import { routeHref } from '../../router'
 import './seriesRows.css'
@@ -15,6 +16,7 @@ interface Row {
   dramas: { id: number; status: string | null }[]
   character_count: number
   glossary_term_count: number
+  hidden_from_library?: boolean
 }
 
 // Multi-title series first: one-title series are usually import leftovers, and Array.sort is stable
@@ -47,7 +49,7 @@ export function SeriesRows<S extends Row>({ items, sharing }: { items: S[]; shar
                   ))}
                 </span>
                 <span className="series-row-text">
-                  <strong>{s.name}</strong>
+                  <strong>{s.name}{s.hidden_from_library && <> <Badge>Hidden from Library</Badge></>}</strong>
                   <span className="muted">{metaLine(s, done)}</span>
                 </span>
               </a>

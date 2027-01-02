@@ -9,3 +9,9 @@
 .title-restructure select { width: 100%; min-width: 0; box-sizing: border-box; }
 .title-restructure-preview { display: grid; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
 .title-restructure-preview p, .title-restructure-preview ul { margin: 0; overflow-wrap: anywhere; }
+
+/* Reorder or delete chapters (ComicChapterEditPanel.tsx). */
+.title-restructure-edit-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.title-restructure-edit-list li { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: baseline; min-width: 0; }
+.title-restructure-edit-list li > .title-restructure-preview { flex: 1 1 100%; }
+.title-restructure-edit-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-left: auto; }

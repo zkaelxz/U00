@@ -132,16 +132,17 @@ def sites_payload() -> dict:
     """The listed, switched-on sources with a front page, plus the owner's private extension sites, for the
     phone's empty Grab screen. Each carries its language and type so the phone can group and label them."""
     from services import private_sites_service
-    from sources import registry
+    from sources import domains, registry
     sites = []
     for name, cls in registry.adapter_classes().items():
         if registry.is_unlisted(cls) or not registry.is_enabled(name):
             continue
-        if not cls.homepage.startswith("https://"):
+        homepage = domains.current_homepage(cls)
+        if not homepage.startswith("https://"):
             continue
         shot = bool(getattr(cls, "screenshot_only", False))
         types = [str(getattr(t, "value", t)) for t in cls.content_types]
-        sites.append({"name": cls.display_name or name, "url": cls.homepage, "kind": _site_kind(cls.content_types),
+        sites.append({"name": cls.display_name or name, "url": homepage, "kind": _site_kind(cls.content_types),
                       "lang": (cls.languages or [""])[0], "content_type": (types or [""])[0],
                       "labels": _labels(False, shot)})
     listed = {private_sites_service.host_of(s["url"]) for s in sites}

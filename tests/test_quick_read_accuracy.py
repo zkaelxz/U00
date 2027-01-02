@@ -162,6 +162,20 @@ def test_quick_read_rereads_before_matching_the_glossary(isolated_db, monkeypatc
     assert other[0]["source_text"] == "勇有が来た"
 
 
+def test_a_stamp_the_reread_made_readable_is_skipped_not_translated(isolated_db, monkeypatch):
+    from services import extension_service, page_server
+    monkeypatch.setattr(extension_service, "page_extras",
+                        lambda *a: {"page_image": {"readers": [{"engine": object()}]}})
+    monkeypatch.setattr(reread.vision, "ask_about_image", lambda *a, **k: (
+        "가장 빠른 웹툰제공사이트\n웹툰왕국\nHTTPS://EXAMPLE.COM",
+        {"input_tokens": 1, "output_tokens": 1}))
+    stamp = _bubble("가장 빠른 입제공사이트\n업툰왕국\nHTTPS:/EXAMPLE.C0", 0.4, kind="sign")
+    line = _bubble("코코야. 내 아기.", 0.4)
+    page_server._page_extras(None, {}, None, _png(), [stamp, line], "ko", None, reread=True)
+    assert stamp["skip"] is True and stamp["kind_rule"] == "site_mark"
+    assert not line.get("skip")
+
+
 def test_a_page_translates_with_the_lines_of_the_page_before_it(isolated_db, monkeypatch):
     from services import page_server
     sent = {}
