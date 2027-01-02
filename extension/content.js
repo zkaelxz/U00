@@ -1388,6 +1388,12 @@
 
   // The one message both the visible-pages and whole-chapter paths send, so
   // the worker sees the same shape from either.
+  // crypto.randomUUID exists only on secure pages; a content script on an http site would throw.
+  function newRunId() {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
   function sendBatch(items, { dramaId, store, filterPages, runId }) {
     // Only the first send of a run can hold page 1; later batches must not treat their own first page as the cover.
     // Tied to the picture, not the call, so a retry of the same first batch keeps the answer.
@@ -1583,7 +1589,7 @@
       for (const el of entry.elements) if (stillShows(el)) drawOverlay(el, regions);
       drawnEarly.add(page.key);
     };
-    const seamRun = crypto.randomUUID();
+    const seamRun = newRunId();
     const sendRange = async (batch, range) => {
       run.text = `Translating ${range.from}-${range.to} of ${range.total}...`;
       reportProgress(run.text, (range.from - 1) / range.total);
@@ -2133,6 +2139,7 @@
     // pixels the reader already drew; a page that was unmounted by the
     // time we look is simply not there, which is why this runs every step.
     let unreadableNow = 0;
+    let unreadableGaps = 0;
     async function collectNew() {
       let found = 0;
       unreadableNow = 0;
@@ -2157,6 +2164,8 @@
           const signature = key !== null ? key
             : canvasSignature(el, readerIndexOf(el) ?? Math.round(scroller.positionOf(el)));
           if (unreadableAs.isNew(el, signature)) {
+            // Takes a place in the reading order, so the pictures either side of it are not taken for neighbours.
+            unreadableGaps += 1;
             unreadablePages.push({ position: seen.size + unreadablePages.length + 1,
                                    error: unreadable });
           }
@@ -2184,7 +2193,7 @@
           continue;
         }
         seq += 1;
-        entry.item = { extracted, elements: [el], position: entry.position, srcKey: drawTargetKey(el, extracted.hash), seq,
+        entry.item = { extracted, elements: [el], position: entry.position + unreadableGaps, srcKey: drawTargetKey(el, extracted.hash), seq,
                        order: { index: readerIndexOf(el), pos: scroller.positionOf(el) } };
         queue.push(entry.item);
       }
@@ -2194,7 +2203,7 @@
     // Sends queued pages in reading order, a batch at a time, through the
     // same sendInBatches the visible-pages path uses. Returns a failure
     // reason, or "".
-    const seamRun = crypto.randomUUID();
+    const seamRun = newRunId();
     const sendRange = async (items, range) => {
       sendingNote = ` — translating ${range.from}-${range.to} of ${range.total}`;
       report();
