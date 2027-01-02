@@ -61,6 +61,15 @@ export function currentLine<T extends Timed>(ordered: readonly T[], time: number
   return i === null ? null : ordered[i]
 }
 
+/** How long a caption over the picture stays after its line ends, so a short pause between two lines does not flicker it. */
+export const CAPTION_HOLD_S = 1
+
+/** Whether the picture's caption still shows `line` at `time`. The list's current line stays through any pause (Loop,
+ *  Fix and the steps use it), but a caption that stays while someone speaks words no line holds misleads. */
+export function captionShown(line: Pick<ReviewLine, 'end'> | null, time: number): boolean {
+  return line !== null && time <= line.end + CAPTION_HOLD_S
+}
+
 /** A stretch with no line this long (an intro, music, a long pause) is worth a Skip quiet button; shorter ones are
  *  ordinary pauses between lines. */
 export const QUIET_MIN_S = 4

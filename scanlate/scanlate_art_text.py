@@ -893,7 +893,8 @@ def decoration_blocks(page, box: dict) -> list:
     for i in range(1, count):
         x, y, w, h, area = stats[i]
         if area >= _DECOR_MIN_AREA and area >= _DECOR_MIN_FILL * w * h and w <= 0.5 * (x1 - x0):
-            blocks.append((x0 + x, y0 + y, x0 + x + w, y0 + y + h))
+            # Plain ints: the edges become box coordinates, and Pillow's crop refuses numpy integers.
+            blocks.append((int(x0 + x), int(y0 + y), int(x0 + x + w), int(y0 + y + h)))
     return blocks
 
 
@@ -936,7 +937,8 @@ def between_rules(page, box: dict) -> dict:
     # A box only a few pixels tall has no room left once the gap to the rule is kept.
     if bottom - top < max(0.3 * (y1 - y0), _DECOR_GAP_PX + 1):
         return box
-    return {**box, "y": y0 + top + _DECOR_GAP_PX // 2, "h": bottom - top - _DECOR_GAP_PX}
+    # Plain ints: the rules' edges are numpy integers, which Pillow's crop refuses.
+    return {**box, "y": int(y0 + top + _DECOR_GAP_PX // 2), "h": int(bottom - top - _DECOR_GAP_PX)}
 
 
 def clear_of_decoration(page, box: dict) -> dict:
