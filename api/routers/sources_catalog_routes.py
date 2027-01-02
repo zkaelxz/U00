@@ -84,6 +84,14 @@ def post_settings(payload: SourcesSettingsUpdate):
     return svc.update_settings(payload.model_dump(exclude_unset=True))
 
 
+# PC-only: it makes one outbound request, like the settings write next to it.
+@router.post("/rotating-site/follow", dependencies=[local_only()], response_model=SourcesSettings,
+             summary="Look for the rotating extension-only site's new address (at most once a day)",
+             responses=_ERR)
+def post_follow_rotating_site():
+    return svc.follow_rotating_site()
+
+
 @router.post("/cache/clear", dependencies=[require_permission("admin.settings")], response_model=SourceCacheStats,
              summary="Clear the raw-content cache (needs confirm=true)", responses=_ERR)
 def post_cache_clear(payload: SourceCacheClearRequest):

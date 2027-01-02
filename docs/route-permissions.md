@@ -800,6 +800,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/sources/phone-sync` | library.read |
 | `GET /api/sources/profiles` | admin.settings |
 | `POST /api/sources/profiles/{domain}/{kind}/rollback` | admin.settings |
+| `POST /api/sources/rotating-site/follow` | local_only() |
 | `POST /api/sources/saved/move` | sources.import |
 | `POST /api/sources/saved/move/preview` | sources.import |
 | `POST /api/sources/search` | library.read |

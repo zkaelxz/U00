@@ -50,6 +50,56 @@ def remember_rotating_host(url) -> None:
         return
 
 
+# The site's own address-guide page lists the current address. It is read at most once a day and
+# only when the person opens Sources, never in the background.
+_GUIDE_URL = "https://blackurls.com/"
+_GUIDE_INTERVAL_SECONDS = 24 * 3600
+_GUIDE_MAX_BYTES = 200_000
+_GUIDE_HREF = re.compile(r'href\s*=\s*["\']https://((?:[a-z0-9-]+\.)?blacktoon[0-9]*\.com)/?["\']', re.I)
+FOLLOW_RECORD_KEY = "blacktoon_follow"
+_FOLLOW_CHECKED_KEY = "blacktoon_follow_checked"
+_FOLLOW_REJECTED_KEY = "blacktoon_follow_rejected"
+
+
+def current_rotating_host() -> str:
+    from sources import store
+    return store.get_setting("blacktoon_host") or dict(EXTENSION_ONLY_SITES)[ROTATING_SITE_NAME]
+
+
+def guide_host(text) -> str:
+    """The one address the guide page links for this site, or "" when it names none or several:
+    a page that lists more than one is not read, so a tampered page can't pick between them."""
+    hosts = {m.lower() for m in _GUIDE_HREF.findall(str(text or "")[:_GUIDE_MAX_BYTES])}
+    return next(iter(hosts)) if len(hosts) == 1 else ""
+
+
+def follow_rotating_host(now: float | None = None) -> None:
+    """Reads the address-guide page (at most once a day) and saves the address it names. Baihe
+    never opens the site itself, so the new home page can't be confirmed the way other sites'
+    are; the guards are the https-only link, a host fitting the name pattern, exactly one such
+    link on the page, and the previous address kept for Undo. The address only feeds the shown
+    link and the import stop. Never raises."""
+    import time
+    from lib import http
+    from sources import store
+    try:
+        now = time.time() if now is None else now
+        last = store.get_setting(_FOLLOW_CHECKED_KEY)
+        if isinstance(last, (int, float)) and now - last < _GUIDE_INTERVAL_SECONDS:
+            return
+        store.set_setting(_FOLLOW_CHECKED_KEY, now)
+        resp = http.get(_GUIDE_URL, timeout=(5, 10), max_bytes=_GUIDE_MAX_BYTES, allow_redirects=False,
+                        truncate=True)
+        host = guide_host(resp.text) if resp.status_code == 200 else ""
+        current = current_rotating_host()
+        if not host or host == current or host == store.get_setting(_FOLLOW_REJECTED_KEY):
+            return
+        store.set_setting(FOLLOW_RECORD_KEY, {"host": host, "previous": current, "at": now})
+        store.set_setting("blacktoon_host", host)
+    except Exception:
+        return
+
+
 def extension_only_error() -> ExtensionOnlyError:
     return ExtensionOnlyError(EXTENSION_ONLY_MESSAGE, details={"reason": "EXTENSION_ONLY",
                                                                "help": HELP_ROUTE})

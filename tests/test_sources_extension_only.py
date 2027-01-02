@@ -311,3 +311,64 @@ def test_rotating_site_address_can_be_changed_and_still_stops_imports(isolated_d
         reg.update_settings({"blacktoon_host": "example.com"})
     reg.update_settings({"blacktoon_host": ""})
     assert {"name": "Blacktoon", "host": "002.blacktoon573.com", "rotating": True} in reg.get_settings()["extension_sites"]
+
+
+_GUIDE = '<a href="https://twitter.example/x">x</a><a class="btn" href="https://002.blacktoon600.com">go</a>'
+
+
+class _Page:
+    def __init__(self, text, status=200):
+        self.text, self.status_code = text, status
+
+
+def _follow(monkeypatch, page, now):
+    from lib import http
+    calls = []
+    monkeypatch.setattr(http, "get", lambda url, **kw: calls.append(url) or page)
+    ext.follow_rotating_host(now)
+    return calls
+
+
+def test_guide_page_with_one_fitting_link_moves_the_saved_address(isolated_db, monkeypatch):
+    from services import sources_registry_service as reg
+    assert len(_follow(monkeypatch, _Page(_GUIDE), 1000.0)) == 1
+    s = reg.get_settings()
+    assert s["blacktoon_host"] == "002.blacktoon600.com"
+    assert s["blacktoon_followed"] == {"host": "002.blacktoon600.com", "previous": "002.blacktoon573.com"}
+
+
+def test_guide_page_is_read_once_a_day(isolated_db, monkeypatch):
+    assert len(_follow(monkeypatch, _Page("nothing here"), 1000.0)) == 1
+    assert _follow(monkeypatch, _Page(_GUIDE), 1000.0 + 3600) == []
+    assert len(_follow(monkeypatch, _Page(_GUIDE), 1000.0 + 90000)) == 1
+
+
+@pytest.mark.parametrize("page", [
+    _Page('<a href="https://002.blacktoon600.com">a</a><a href="https://blacktoon601.com">b</a>'),
+    _Page('<a href="http://blacktoon600.com">plain http</a>'),
+    _Page('<a href="https://blacktoon600.com.evil.example">x</a><a href="https://evilblacktoon6.com">y</a>'),
+    _Page(_GUIDE, status=503),
+])
+def test_guide_page_that_is_ambiguous_or_does_not_fit_changes_nothing(isolated_db, monkeypatch, page):
+    from services import sources_registry_service as reg
+    _follow(monkeypatch, page, 1000.0)
+    s = reg.get_settings()
+    assert s["blacktoon_host"] == "" and s["blacktoon_followed"] is None
+
+
+def test_undo_restores_the_address_and_it_does_not_come_back(isolated_db, monkeypatch):
+    from services import sources_registry_service as reg
+    _follow(monkeypatch, _Page(_GUIDE), 1000.0)
+    reg.update_settings({"blacktoon_host": "002.blacktoon573.com"})
+    s = reg.get_settings()
+    assert s["blacktoon_host"] == "002.blacktoon573.com" and s["blacktoon_followed"] is None
+    _follow(monkeypatch, _Page(_GUIDE), 1000.0 + 90000)
+    assert reg.get_settings()["blacktoon_host"] == "002.blacktoon573.com"
+
+
+def test_keep_closes_the_note(isolated_db, monkeypatch):
+    from services import sources_registry_service as reg
+    _follow(monkeypatch, _Page(_GUIDE), 1000.0)
+    reg.update_settings({"blacktoon_host": "002.blacktoon600.com"})
+    s = reg.get_settings()
+    assert s["blacktoon_host"] == "002.blacktoon600.com" and s["blacktoon_followed"] is None
