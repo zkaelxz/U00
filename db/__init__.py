@@ -911,7 +911,7 @@ from db.reading import (  # noqa: E402,F401
     clear_reading_history, get_chapter_marks, get_personal_notes,
     get_progress, list_continue_reading, list_reading_history, month_recap,
     get_view_prefs, reading_marks_by_drama, save_personal_notes, save_progress, save_view_prefs,
-    remap_last_pages, set_chapter_marks, list_watch_bookmarks, add_watch_bookmark, set_watch_bookmark_note, delete_watch_bookmark)
+    remap_last_pages, shift_last_lines, set_chapter_marks, list_watch_bookmarks, add_watch_bookmark, set_watch_bookmark_note, delete_watch_bookmark)
 
 
 # ---------------------------------------------------------------------------
