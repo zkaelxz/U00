@@ -85,7 +85,7 @@ def _compile(mapping: Dict[str, str], fold=lambda t: t):
     return re.compile("|".join(parts)), folded
 
 
-def _plan(drama_id: int, mapping: Dict[str, str], lines, drama: dict, skip_ids=frozenset(), only_ids=None):
+def _plan(drama_id: int, mapping: Dict[str, str], lines, drama: dict, skip_ids=(), only_ids=None):
     """[(line, new text, names changed)] for the lines the replacement map changes."""
     if not any(k != v for k, v in mapping.items()):
         return []
