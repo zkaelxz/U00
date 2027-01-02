@@ -183,6 +183,20 @@ def test_the_page_reader_names_the_text_that_stands_beside_the_balloons(tmp_path
     assert found.standing == beside
 
 
+def test_a_balloon_moved_to_its_letters_is_not_left_standing_in_its_old_box(tmp_path, monkeypatch):
+    # Its old box holds that very text: standing, it would keep the text from growing at all.
+    Image.new("RGB", (300, 200), (255, 255, 255)).save(tmp_path / "p.png")
+    balloon = {"x": 20, "y": 20, "w": 120, "h": 80, "kind": "bubble", "translated_text": "Woof"}
+    beside = {**balloon, "x": 200, "w": 60, "kind": "caption", "translated_text": ""}
+    monkeypatch.setattr(scanlate_render.scanlate_text_mask, "at_its_letters",
+                        lambda page, mask, b, inside: {**b, "x": 50, "y": 40, "w": 30, "h": 20, "kind_rule": "light"}
+                        if b["x"] == 20 else b)
+    page = np.full((200, 300, 3), 255, np.uint8)
+    found = scanlate_render._read_lettering(str(tmp_path / "p.png"), page, [balloon, beside], False, None,
+                                            text_mask=np.zeros((200, 300), bool))
+    assert found.standing == [beside]
+
+
 @pytest.mark.comic_face
 def test_text_in_an_outline_guessed_from_the_picture_goes_into_the_free_half(monkeypatch):
     page, box = _paper((300, 300)), dict(BOX, y=20, w=60, h=220)

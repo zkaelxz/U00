@@ -371,10 +371,13 @@ def _read_lettering(image_path: str, page, bubbles: list, match_color: bool, era
     # any bubble is erased.
     gray = (page_gray(image_path, page) if any(
         (b.get("kind") or "bubble") in (*SHAPE_FITTED_KINDS, "sign") for b in to_render) else None)
+    moved = []      # the boxes of balloons now lettered at their letters alone
     if text_mask is not None:
-        to_render = [b if (b.get("kind") or "bubble") not in SHAPE_FITTED_KINDS else
-                     scanlate_text_mask.at_its_letters(page, text_mask, b, bubble_erase_mask(image_path, b, image=gray))
-                     for b in to_render]
+        at_letters = [b if (b.get("kind") or "bubble") not in SHAPE_FITTED_KINDS else
+                      scanlate_text_mask.at_its_letters(page, text_mask, b, bubble_erase_mask(image_path, b, image=gray))
+                      for b in to_render]
+        moved = [[b[k] for k in "xywh"] for b, a in zip(to_render, at_letters) if a is not b]
+        to_render = at_letters
     # Lettering on the artwork is painted out and re-lettered in its own
     # style (scanlate_art_text); bubbles keep the balloon path below.
     captions = [b for b in to_render if b.get("kind") == "caption"]
@@ -397,7 +400,13 @@ def _read_lettering(image_path: str, page, bubbles: list, match_color: bool, era
         [censored.clear_box(scanlate_art_text.clear_of_decoration(page, b)) for b in captions],
         balloons, _letter_rooms(page, balloons), art_signs, inks, fades,
         [scanlate_halo.sample_glow(page, b) for b in balloons], angles, lines, text_mask,
-        [b for b in bubbles if [b[k] for k in "xywh"] not in lettered])
+        _left_standing(bubbles, lettered, moved))
+
+
+def _left_standing(bubbles: list, lettered: list, moved: list) -> list:
+    """The regions left on the page as drawn, which growing text keeps off. A balloon moved to its letters is
+    lettered, not left: its old box holds that very text and would keep it from growing at all."""
+    return [b for b in bubbles if [b[k] for k in "xywh"] not in lettered and [b[k] for k in "xywh"] not in moved]
 
 
 def _letter_page(pil_img, image_path: str, found: _Lettering, font_path, custom_fonts, rect_layout: bool,
