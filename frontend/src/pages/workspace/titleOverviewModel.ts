@@ -109,3 +109,13 @@ export function stripItems(rows: readonly StripInput[]): StripItem[] {
     state: r.making !== undefined ? (r.making === null ? 'making' : `making ${r.making}%`) : r.translated ? '✓' : '',
   }))
 }
+
+/** A long series opens on a short window around the open title, so the list is not a wall; a short one shows whole. */
+export const EPISODE_WINDOW = 6
+
+export function episodeWindow<T extends { id: number }>(items: readonly T[], openId: number, size = EPISODE_WINDOW): { shown: T[]; hidden: number } {
+  if (items.length <= size) return { shown: [...items], hidden: 0 }
+  const at = Math.max(0, items.findIndex((i) => i.id === openId))
+  const start = Math.min(Math.max(0, at - 1), items.length - size)
+  return { shown: items.slice(start, start + size), hidden: items.length - size }
+}

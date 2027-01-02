@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { VersionItem } from '../../types/review'
-import { costText, lengthText, madeText, metaLine, statusChip, stripItems, titleHeading, versionsText } from './titleOverviewModel'
+import { costText, lengthText, madeText, metaLine, statusChip, episodeWindow, stripItems, titleHeading, versionsText } from './titleOverviewModel'
 
 const facts = (over: Partial<{ length_seconds: number; owner_name: string | null; private: boolean }> = {}) =>
   ({ length_seconds: 2820, owner_name: null, private: false, ...over })
@@ -101,5 +101,18 @@ describe('stripItems', () => {
       { id: 3, name: 'Ep 4', state: 'making 62%' },
       { id: 4, name: 'Bonus', state: 'making' },
     ])
+  })
+})
+
+describe('episodeWindow', () => {
+  const rows = Array.from({ length: 20 }, (_, i) => ({ id: i + 1 }))
+  it('shows a short series whole', () => {
+    expect(episodeWindow(rows.slice(0, 5), 2)).toEqual({ shown: rows.slice(0, 5), hidden: 0 })
+  })
+  it('keeps the open title in view, one before it, and clamps at both ends', () => {
+    expect(episodeWindow(rows, 10).shown.map((r) => r.id)).toEqual([9, 10, 11, 12, 13, 14])
+    expect(episodeWindow(rows, 1).shown.map((r) => r.id)).toEqual([1, 2, 3, 4, 5, 6])
+    expect(episodeWindow(rows, 20).shown.map((r) => r.id)).toEqual([15, 16, 17, 18, 19, 20])
+    expect(episodeWindow(rows, 10).hidden).toBe(14)
   })
 })
