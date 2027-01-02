@@ -212,3 +212,29 @@ def test_a_members_clear_takes_their_kept_reads_and_leaves_others(isolated_db):
     assert qrc.clear_pages(reader=me) == set()
     assert qrc.get(qrc.READ_PREFIX + "mine") is None
     assert qrc.get(qrc.READ_PREFIX + "theirs") is not None
+
+
+class TestPageWithALeftOutLine:
+    GAP = ["warning", "1 line still had no translation after a retry"]
+
+    def _page(self, notes):
+        return {"width": 10, "height": 10, "regions": [], "untranslated_lines": 1, "notes": [notes]}
+
+    def test_a_page_the_retry_could_not_finish_is_kept_on_its_second_try(self, isolated_db):
+        from services import extension_bridge_service as bridge
+        bridge._gap_tries.clear()
+        bridge._remember_quick_read("gap-page", self._page(self.GAP))
+        bridge._remember_on_disk("gap-page", None, self._page(self.GAP), "")
+        assert bridge._cached_quick_read("gap-page") is None and qrc.get("gap-page") is None
+        bridge._remember_quick_read("gap-page", self._page(self.GAP))
+        bridge._remember_on_disk("gap-page", None, self._page(self.GAP), "")
+        assert bridge._cached_quick_read("gap-page") and qrc.get("gap-page")
+
+    def test_a_failed_translation_is_never_kept(self, isolated_db):
+        from services import extension_bridge_service as bridge
+        bridge._gap_tries.clear()
+        failed = ["warning", "translation failed (timeout); the source text below was still read"]
+        for _ in range(4):
+            bridge._remember_quick_read("failed-page", self._page(failed))
+            bridge._remember_on_disk("failed-page", None, self._page(failed), "")
+        assert bridge._cached_quick_read("failed-page") is None and qrc.get("failed-page") is None

@@ -843,11 +843,50 @@ def _cached_quick_read(key: str | None) -> dict | None:
         return {**copy.deepcopy(hit), "cached": True, "seconds": {}}
 
 
+# A page whose retry still left lines untranslated is read again once, in case the gap was luck; a second
+# identical outcome means the model keeps leaving those lines out, and rereading the page forever costs
+# 10 to 40 s each time for the same result. The "redo" send still reads it again on demand.
+_GAP_NOTE = "still had no translation after a retry"
+_GAP_TRIES_KEPT = 2
+_gap_tries: "OrderedDict[str, int]" = OrderedDict()
+_gap_tries_lock = threading.Lock()
+
+
+def _only_gap_warning(notes) -> bool:
+    warnings = [n for n in notes or [] if n and n[0] == "warning"]
+    return bool(warnings) and all(_GAP_NOTE in str(n[1]) for n in warnings)
+
+
+def _why_not_kept(key: str, result: dict, notes=None) -> str:
+    """"" when the page may be kept, else the reason, which the log line says. A page that failed or came
+    back partly empty is tried again rather than repeating its failure, except that after
+    _GAP_TRIES_KEPT fresh attempts ending with the same kind of gap the page is kept as it is."""
+    notes = result.get("notes") if notes is None else notes
+    warned = any(n and n[0] == "warning" for n in notes or [])
+    if not result.get("untranslated_lines") and not warned:
+        return ""
+    if _only_gap_warning(notes) and _gap_tries.get(key, 0) >= _GAP_TRIES_KEPT:
+        return ""
+    if warned and not _only_gap_warning(notes):
+        first = next(n for n in notes if n and n[0] == "warning")
+        return "a warning: " + str(first[1])[:80]
+    return f"{result.get('untranslated_lines')} line(s) untranslated"
+
+
 def _remember_quick_read(key: str | None, result: dict) -> None:
-    """Only a complete answer is kept, so a page that failed or came back partly empty is tried
-    again next time rather than repeating its failure."""
-    if key is None or result.get("untranslated_lines") or any(
-            n and n[0] == "warning" for n in result.get("notes") or []):
+    """Only a complete answer is kept (see _why_not_kept)."""
+    if key is None:
+        return
+    if _only_gap_warning(result.get("notes")):
+        with _gap_tries_lock:
+            _gap_tries[key] = _gap_tries.get(key, 0) + 1
+            _gap_tries.move_to_end(key)
+            while len(_gap_tries) > 500:
+                _gap_tries.popitem(last=False)
+    reason = _why_not_kept(key, result)
+    if reason:
+        from applog import get_logger
+        get_logger().info("Extension page not kept, so a reread reads it again: %s (try %d)", reason, _gap_tries.get(key, 0))
         return
     with _quick_read_cache_lock:
         _quick_read_cache[key] = copy.deepcopy(result)
@@ -892,8 +931,7 @@ def _remember_on_disk(key: str | None, url_key: str | None, result: dict, source
                       reader: str | None = None) -> None:
     """Same completeness rule as the in-memory cache; the address key only points at the bytes key,
     so the redrawn page is written once."""
-    if key is None or result.get("untranslated_lines") or any(
-            n and n[0] == "warning" for n in result.get("notes") or []):
+    if key is None or _why_not_kept(key, result):
         return
     labels = quick_read_cache.labels_for(source_url) + ([reader] if reader else [])
     quick_read_cache.put(key, result, labels=labels)
@@ -902,12 +940,12 @@ def _remember_on_disk(key: str | None, url_key: str | None, result: dict, source
 
 
 def _remember_read(read_key: str | None, kept_read: dict | None, result: dict, source_url: str = "",
-                   reader: str | None = None) -> None:
+                   reader: str | None = None, tries_key: str | None = None) -> None:
     """The read step's answer on its own, for a redraw at another Look or width. Judged by the read and
     translate notes and the untranslated lines only: a warning from the drawing (a font, a fit) says
     nothing about the read, and a page whose lettering warned would otherwise be paid for on every visit."""
-    if read_key is None or kept_read is None or result.get("untranslated_lines") or any(
-            n and n[0] == "warning" for n in kept_read["notes"]):
+    if read_key is None or kept_read is None or (
+            _why_not_kept(tries_key or read_key, result, kept_read["notes"])):
         return
     kept = {key: copy.deepcopy(result[key]) for key in ("width", "height", "regions", "read_with",
                                                          "untranslated_lines", "drama_id") if key in result}
@@ -1162,7 +1200,7 @@ def _translate_fresh(image: dict, job: dict, turn, cache_key: str | None, starte
     _remember_quick_read(cache_key, result)
     _remember_on_disk(cache_key, _quick_read_url_key(image, job), result, job["source_url"], job.get("reader"))
     _remember_read(_read_key(image, job) if cache_key is not None else None, kept_read, result, job["source_url"],
-                   job.get("reader"))
+                   job.get("reader"), tries_key=cache_key)
     _log_page_time(result, job, started)
     result["key"] = image["key"]
     result["url"] = image["url"]
