@@ -1177,7 +1177,9 @@ Jobs summary whether it had a name hint or no glossary names to go on; names add
   every transcription (press "Check again" to rerun it; it only lists, and never adds lines): each stretch of
   speech with no line says whether Whisper wrote text there that was lost afterwards, wrote text that a filter
   then removed (naming the repeat, credit-phrase or invented-list filter; titles transcribed before this was
-  added just say nothing was produced), or wrote nothing. For a title with burned-in captions in a speaker
+  added just say nothing was produced), or wrote nothing. It also lists "Long lines with little text" (6 s or more, under 1.5 characters a second, over
+  speech): one line stretched across speech that was missed, which is not a gap; singing shows up there too.
+  For a title with burned-in captions in a speaker
   colour each, "Read on-screen captions by speaker" in Media > Transcribe (PC only; needs a picture-capable
   engine, shows the most it can cost, then confirm) reads them and sets each line's speaker from them;
   speakers you set by hand are kept. Afterwards you can type who each colour is (the title's series remembers

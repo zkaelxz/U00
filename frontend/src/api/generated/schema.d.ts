@@ -20091,6 +20091,16 @@ export interface components {
              * @default false
              */
             raw_available: boolean;
+            /**
+             * Sparse Lines
+             * @default []
+             */
+            sparse_lines: components["schemas"]["SpeechCoverageSparseLine"][];
+            /**
+             * Sparse Lines Total
+             * @default 0
+             */
+            sparse_lines_total: number;
             /** Speech Seconds */
             speech_seconds: number | null;
             /** Vad Threshold */
@@ -20108,6 +20118,28 @@ export interface components {
         SpeechCoverageRunResult: {
             /** Job Id */
             job_id: string;
+        };
+        /**
+         * SpeechCoverageSparseLine
+         * @description A line of 6 s or more with under 1.5 characters per second over detected speech:
+         *     probably one line stretched over speech that was missed, which the gaps do not list.
+         */
+        SpeechCoverageSparseLine: {
+            /** Chars */
+            chars: number;
+            /** End */
+            end: number;
+            /** Line Id */
+            line_id: number | null;
+            /** Seconds */
+            seconds: number;
+            /** Start */
+            start: number;
+            /**
+             * Text
+             * @default
+             */
+            text: string;
         };
         /**
          * SpeechCoverageStatus
