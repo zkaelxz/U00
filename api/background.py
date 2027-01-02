@@ -366,6 +366,7 @@ def start_background_services(features_off=frozenset()) -> dict:
     try:
         import storage
         storage.sweep_stale_temp()
+        storage.sweep_screen_temp()
     except Exception as exc:
         log_warning("leftover temp files were not swept: %s", redact_secrets(str(exc)))
     _start_library_access_repair()

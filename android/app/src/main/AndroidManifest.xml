@@ -6,6 +6,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <!-- The on-screen translator's floating button (ScreenTranslateService); granted by the person in Android's settings. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Lets the alert job outlive a phone restart (AlertSchedule's setPersisted). -->
@@ -70,6 +73,16 @@
             android:name=".GrabKeepAlive"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <!-- The on-screen translator: reads the screen only on a tap and keeps nothing of it. -->
+        <service
+            android:name=".ScreenTranslateService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
+        <activity
+            android:name=".ScreenTranslateActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <!-- Lock-screen controls for the Watch page's own player (MediaPlayback). -->
         <service
             android:name=".MediaPlayback"

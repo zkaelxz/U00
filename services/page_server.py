@@ -761,11 +761,25 @@ def _reader_for_page(chosen, lang: str):
     return backend, backend is not None
 
 
+def _write_page_temp(data: bytes, ext: str, screen: bool) -> str:
+    """The picture as a temp file the pipeline can read several times. A screen picture can hold any
+    app, so it gets a folder of its own that start-up empties whatever its age, and a crash mid-read
+    cannot leave it behind for a day."""
+    import tempfile
+
+    import storage
+    fd, path = tempfile.mkstemp(suffix=ext, prefix="baihe_page_", dir=storage.screen_temp_dir() if screen else None)
+    with os.fdopen(fd, "wb") as fh:
+        fh.write(data)
+    return path
+
+
 def translate_image(data: bytes, content_type: str, drama_id=None,
                     source_url: str = "", source_language: str = "",
                     store: bool = True, member: bool = False, typeset: bool = False,
                     typeset_style=None, turn=page_turns.UNORDERED,
-                    typeset_max_width: int | None = None, cover: bool = False, cut_edges=(), cover_confirmed: bool = False, name_memory=None) -> dict:
+                    typeset_max_width: int | None = None, cover: bool = False, cut_edges=(), cover_confirmed: bool = False, name_memory=None,
+                    screen: bool = False) -> dict:
     """One image, end to end: detect + OCR + translate, optionally stored
     into a drama first so the library keeps the real page and its
     bubbles.
@@ -825,10 +839,7 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
                 # Overlay-only: the person is reading, not importing, so the
                 # bytes never enter the library. Cleaned up below whatever
                 # happens, since the pipeline reads it several times.
-                import tempfile
-                fd, temp_path = tempfile.mkstemp(suffix=ext, prefix="baihe_page_")
-                with os.fdopen(fd, "wb") as fh:
-                    fh.write(data)
+                temp_path = _write_page_temp(data, ext, screen)
                 image_path = temp_path
                 if store and drama is None:
                     notes.append(["warning", "no drama chosen, so this page was not saved"])

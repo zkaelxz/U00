@@ -997,7 +997,7 @@ translated Quick read page and novel part for 14 days, kept across app updates (
 reading or grabbing the same chapter again costs no tokens; a page that came back with an untranslated line or
 a warning is not remembered. Clearing that cache from a phone (Grab settings) clears only the pages you were
 given, even ones someone else read too, and the size it shows is yours; an admin's phone clears and counts
-everyone's. In the Quick read reader, press and hold a page and choose Send a report (with an
+everyone's. **Screen translate** (Grab settings, Start) puts a floating EN button over any app: tap it and the English of what is on screen is drawn over it until you tap the screen. It reads only on a tap, and nothing is saved: no screenshot, no gallery, no Library, no cached page. The whole screen goes to your PC for the read (and to a hosted engine, if you use one), and you pick the language on screen in the same settings. Android asks to display over other apps and to share the whole screen each time you start it; Stop is in the notification. In the Quick read reader, press and hold a page and choose Send a report (with an
 optional note) when a page came out wrong: the redrawn page, what the PC read and translated on it, the
 picture's address and the chapter go to the PC, and an admin finds it in the problem reports list. **Redo this
 page** in the same menu reads the page again; when the new read has more untranslated lines or warnings than
