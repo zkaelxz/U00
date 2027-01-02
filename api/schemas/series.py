@@ -6,7 +6,7 @@ from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
-__all__ = ["SeriesAutoRunState", "SeriesAutoRunOn", "SeriesAutoRunCeiling", "SeriesListItem", "SeriesListResponse", "SeriesTitle", "SeriesPage",
+__all__ = ["SeriesTidyItem", "SeriesTidyLeftOut", "SeriesTidyPreview", "SeriesTidyRequest", "SeriesTidyResult", "SeriesTidyDone", "SeriesAutoRunState", "SeriesAutoRunOn", "SeriesAutoRunCeiling", "SeriesListItem", "SeriesListResponse", "SeriesTitle", "SeriesPage",
            "SeriesRenameRequest", "SeriesRenameResult", "SeriesDeletePreview",
            "SeriesDeleteRequest", "SeriesDeleteResult", "SeriesCopyTermsRequest",
            "SeriesCopyTermsPreview", "SeriesCopyTermsResult", "SeriesDefaultsField",
@@ -301,3 +301,44 @@ class SeriesConsistencyReport(BaseModel):
     truncated: bool
     summary: ConsistencySummary
     terms: List[ConsistencyTerm]
+
+
+class SeriesTidyItem(BaseModel):
+    series_id: int
+    name: str
+    title_id: int
+    title: str
+    media_type: Optional[str] = None
+    outcome: Literal["remove", "keep"] = Field(description="remove: nothing saved, the series is deleted and the title kept; "
+                                                           "keep: its names and characters stay with the title.")
+    glossary_terms: int
+    characters: int
+    pre_ticked: bool
+
+
+class SeriesTidyLeftOut(BaseModel):
+    reason: str
+    count: int
+
+
+class SeriesTidyPreview(BaseModel):
+    items: List[SeriesTidyItem]
+    left_out: List[SeriesTidyLeftOut]
+
+
+class SeriesTidyRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    series_ids: List[StrictInt] = Field(max_length=2000)
+
+
+class SeriesTidyDone(BaseModel):
+    series_id: int
+    name: str
+    title: str
+
+
+class SeriesTidyResult(BaseModel):
+    saved_copy: Optional[str] = Field(default=None, description="File name of the library copy saved first.")
+    removed: List[SeriesTidyDone]
+    kept_with_title: List[SeriesTidyDone]
+    skipped: List[int]

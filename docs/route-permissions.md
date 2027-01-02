@@ -694,6 +694,8 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/scanlate/dramas/{drama_id}/view-prefs` | library.read |
 | `POST /api/scanlate/dramas/{drama_id}/view-prefs` | lines.edit |
 | `GET /api/series` | library.read |
+| `GET /api/series/tidy` | local_only() |
+| `POST /api/series/tidy` | local_only() |
 | `GET /api/series/{series_id}` | library.read |
 | `GET /api/series/{series_id}/auto-run` | library.read |
 | `POST /api/series/{series_id}/auto-run/ceiling` | jobs.start |

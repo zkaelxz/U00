@@ -31,7 +31,7 @@ _SUMMARY_FIELDS = tuple(f for f in DramaSummary.model_fields
                                     "pages_translated", "new_chapters", "followed", "read_percent", "unread_chapters"))
 _DETAIL_FIELDS = tuple(f for f in DramaDetail.model_fields
                        if f not in ("custom_tags", "is_private", "owned_by_me", "made_by_me", "has_audio", "has_novel_reference",
-                                    "has_cover_art", "source_url", "keep_original", "line_count", "translated_count", "page_count",
+                                    "has_cover_art", "source_url", "keep_original", "series_glossary_only", "line_count", "translated_count", "page_count",
                                     "pages_translated", "new_chapters", "followed", "read_percent", "unread_chapters"))
 
 
@@ -63,7 +63,8 @@ def to_detail(drama: dict) -> DramaDetail:
                        has_audio=bool(drama.get("audio_filename")),
                        has_novel_reference=novel_files_service.has_reference(drama["id"], drama),
                        has_cover_art=bool(drama.get("cover_art_filename")),
-                       keep_original=bool(drama.get("keep_original")))
+                       keep_original=bool(drama.get("keep_original")),
+                       series_glossary_only=library_service.is_own_glossary_series(drama.get("series_id")))
 
 
 @router.get("/dramas", dependencies=[require_permission("library.read")], response_model=DramaListResponse,

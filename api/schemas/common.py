@@ -334,6 +334,9 @@ class DramaDetail(DramaSummary):
     keep_original: bool = Field(
         default=False, description="\"Keep original files\": storage cleanup never removes "
                                    "this title's originals and an export always includes them.")
+    series_glossary_only: bool = Field(
+        default=False, description="The title's series is one the app made to hold this title's own names and terms, "
+                                   "so the title shows as being in no series.")
 
 
 class AssStyleOverrides(BaseModel):
