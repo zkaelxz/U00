@@ -58,6 +58,8 @@ export interface DramaSummary {
   line_count?: number
   translated_count?: number
   has_cover_art?: boolean
+  // What the title has to play: a video (file or one kept on YouTube) or sound; null for neither.
+  original_media?: 'video' | 'audio' | null
   // Library list only: new chapters found by a source check and not yet dismissed.
   new_chapters?: number
   followed?: boolean

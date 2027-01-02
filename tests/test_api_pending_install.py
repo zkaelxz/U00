@@ -401,7 +401,7 @@ def _service_env(monkeypatch, capable=True, jobs=()):
     monkeypatch.setattr(svc.source_update_service, "runs_as_service", lambda: True)
     monkeypatch.setattr(svc.app_update_service, "updater_present", lambda: True)
     monkeypatch.setattr(svc.app_update_service, "updater_restarts_for_packages", lambda: capable)
-    monkeypatch.setattr(svc.app_update_service, "request_package_restart", lambda: asked.append(1))
+    monkeypatch.setattr(svc.app_update_service, "request_package_restart", lambda **kw: asked.append(1))
     monkeypatch.setattr(svc.background_jobs, "active_job_ids", lambda: list(jobs))
     return asked
 
