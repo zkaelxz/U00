@@ -25,3 +25,26 @@ describe('boxFromDrag', () => {
     expect(boxFromDrag(pic, { x: 150, y: 150 }, { x: 151, y: 151 })).toBeNull()
   })
 })
+
+import { placePanel } from './areaLogic'
+
+describe('placePanel', () => {
+  const pic = { left: 0, top: 0, width: 1000, height: 500 }
+  const size = { width: 200, height: 60 }
+  it('goes right of the box when there is room', () => {
+    expect(placePanel(pic, { left: 100, top: 100, width: 100, height: 50 }, size)).toEqual({ left: 208, top: 100 })
+  })
+  it('goes left when the box is at the right edge', () => {
+    expect(placePanel(pic, { left: 850, top: 100, width: 140, height: 50 }, size)).toEqual({ left: 642, top: 100 })
+  })
+  it('never lands in the bottom strip where subtitles and controls sit', () => {
+    const p = placePanel(pic, { left: 400, top: 380, width: 200, height: 40 }, size)
+    expect(p.top + size.height).toBeLessThanOrEqual(500 * 0.78)
+  })
+  it('on a narrow picture falls back above or below the box inside the picture', () => {
+    const narrow = { left: 0, top: 0, width: 320, height: 180 }
+    const p = placePanel(narrow, { left: 60, top: 90, width: 200, height: 30 }, { width: 300, height: 50 })
+    expect(p.left).toBeGreaterThanOrEqual(0)
+    expect(p.left + 300).toBeLessThanOrEqual(320)
+  })
+})
