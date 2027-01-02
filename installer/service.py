@@ -153,6 +153,10 @@ CADDY_WAIT_SECONDS = 30
 HOUSEHOLD_WAIT_SECONDS = 30
 
 
+_RESTORE_ATTEMPTS = 5
+_RESTORE_WAIT_SECONDS = 2
+
+
 class Services:
     """The commands, against a layout, a command runner and checks that
     tests replace."""
@@ -302,7 +306,15 @@ class Services:
         back is only logged."""
         restored = True
         for dest, old in swapped:
-            shutil.rmtree(dest, ignore_errors=True)
+            # A scanner or a process still holding one of the files Setup just copied leaves
+            # the folder behind for a moment; renaming onto it then fails and the service
+            # would stay stopped, so wait it out a few times first.
+            for attempt in range(_RESTORE_ATTEMPTS):
+                shutil.rmtree(dest, ignore_errors=True)
+                if not dest.exists():
+                    break
+                if attempt + 1 < _RESTORE_ATTEMPTS:
+                    self.sleep(_RESTORE_WAIT_SECONDS)
             try:
                 if old.exists():
                     old.rename(dest)
