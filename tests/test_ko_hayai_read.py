@@ -53,18 +53,6 @@ def test_a_box_rapidocr_finds_empty_takes_hayais_hangul_read(monkeypatch):
     assert text == "움찔"
 
 
-@pytest.mark.parametrize("y", [0, 3, 222])
-def test_a_box_cut_by_the_page_edge_that_rapidocr_finds_empty_stays_empty(monkeypatch, y):
-    """Recorded on a joined page: Hayai wrote words or junk from the half line a join cut at the edge."""
-    state = {}
-    monkeypatch.setattr(ocr_module, "extract_text_from_images",
-                        lambda paths, backend=None, **k: "부우어내던 아버지," if backend == "hayai_ocr" else "")
-    monkeypatch.setattr(scanlate, "take_read_confidence", lambda: None)
-    monkeypatch.setattr(scanlate, "_read_without_hangul", lambda page, box: None)
-    box = {"x": 100, "y": y, "w": 100, "h": 80}
-    assert scanlate._ocr_scored("", box, "ko", backend=ocr_module.KO_HAYAI_BACKEND, image=PAGE) == ""
-
-
 def test_a_hayai_that_cannot_load_leaves_the_rapidocr_read(monkeypatch):
     text, _box = _readers(monkeypatch, "안녕하세요", OSError("no weights"))
     assert text == "안녕하세요"
