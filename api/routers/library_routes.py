@@ -11,7 +11,7 @@ blocking `sqlite3`, and FastAPI runs a sync handler in its threadpool
 instead of on the event loop.
 """
 
-from typing import Any, List, Optional
+from typing import Any, List, Literal, Optional
 
 from fastapi import APIRouter, File, Form, Path, Query, Request, UploadFile
 
@@ -35,7 +35,7 @@ _DETAIL_FIELDS = tuple(f for f in DramaDetail.model_fields
                                     "pages_translated", "new_chapters", "followed", "read_percent", "unread_chapters"))
 
 
-def _original_media(drama: dict) -> str | None:
+def _original_media(drama: dict) -> Literal["video", "audio"] | None:
     # Column checks only (no file stat), so a long Library list stays cheap; the Watch page confirms the file itself.
     if drama.get("source_video_filename") or drama.get("external_video_id"):
         return "video"
