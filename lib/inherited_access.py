@@ -33,7 +33,8 @@ def make_dir(prefix: str, dir: str) -> str:
 
 def _dacl_text(path: str):
     """The file's access list as SDDL text, or None when it can't be read."""
-    advapi32, kernel32 = ctypes.windll.advapi32, ctypes.windll.kernel32
+    windll = getattr(ctypes, "windll")  # absent off Windows; the type checker runs on Linux
+    advapi32, kernel32 = windll.advapi32, windll.kernel32
     # Without these a 64-bit pointer can be cut to 32 bits on the way in.
     advapi32.GetNamedSecurityInfoW.argtypes = [ctypes.c_wchar_p, ctypes.c_int, ctypes.c_ulong] + [ctypes.c_void_p] * 5
     kernel32.LocalFree.argtypes = [ctypes.c_void_p]
