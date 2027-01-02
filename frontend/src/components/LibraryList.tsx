@@ -178,6 +178,8 @@ export function LibraryList({
           if (!cancelled) {
             setItems(resp.items)
             setHiddenCount(resp.hidden_count ?? 0)
+            // Nothing is hidden any more (or the saved choice outlived it): an empty "Hidden" list would be a dead end.
+            if (quickFilter === HIDDEN && !resp.hidden_count) setQuickFilter('')
             setError(null)
             onLoadErrorRef.current(null)
             onItemsRef.current?.(resp.items)
@@ -193,7 +195,7 @@ export function LibraryList({
       cancelled = true
       clearTimeout(timer)
     }
-  }, [titleSearch, status, quickFilter, more, reloadKey, onItemsRef, onLoadErrorRef])
+  }, [titleSearch, status, quickFilter, setQuickFilter, more, reloadKey, onItemsRef, onLoadErrorRef])
 
   const shown = items && quickFilter === NEW_CHAPTERS ? items.filter((d) => newTitleIds?.has(d.id)) : items
   const allGroups = shown ? groupTitles(shown, groupBy, sort, series ?? []) : []
