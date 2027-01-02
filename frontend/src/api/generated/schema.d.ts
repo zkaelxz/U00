@@ -3742,6 +3742,27 @@ export interface components {
              */
             url: string;
         };
+        /** ComicChapterDeleteRequest */
+        ComicChapterDeleteRequest: {
+            /** Chapter Ids */
+            chapter_ids: string[];
+            /**
+             * Confirm
+             * @default false
+             */
+            confirm?: boolean;
+        };
+        /** ComicChapterDeleteResult */
+        ComicChapterDeleteResult: {
+            /** Deleted Chapters */
+            deleted_chapters: number;
+            /** Deleted Pages */
+            deleted_pages: number;
+            /** Snapshot */
+            snapshot: string;
+            /** Warnings */
+            warnings: string[];
+        };
         /** ComicChapterMark */
         ComicChapterMark: {
             /** Bookmarked */
@@ -3767,6 +3788,18 @@ export interface components {
             chapter_ids: string[];
             /** Read */
             read?: boolean | null;
+        };
+        /** ComicChapterOrderRequest */
+        ComicChapterOrderRequest: {
+            /** Order */
+            order: string[];
+        };
+        /** ComicChapterOrderResult */
+        ComicChapterOrderResult: {
+            /** Changed */
+            changed: boolean;
+            /** Chapters */
+            chapters: number;
         };
         /**
          * ComicCoverRequest
