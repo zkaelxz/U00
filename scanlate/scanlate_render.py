@@ -1432,7 +1432,10 @@ def _flat_erase_dark_balloon(page, gray, b: dict) -> bool:
     tone = float(np.median(area[dark]))
     if tone > t.CLASSIFY_OUTLINE_MAX_TONE and b.get("kind_rule") == "detector" and one_tone(area[dark]):
         return _erase_from_tinted(page[y0:y0 + inside.shape[0], x0:x0 + inside.shape[1]], area, kept, tone)
-    lettering = (area > _row_ground(area, kept) + t.DARK_BALLOON_LETTERING_ABOVE) & kept
+    # A near-black balloon keeps the one-tone test that has always cleaned it; the row-wise test and the halo sweep
+    # below are for a balloon that is lighter than that, which may fade from dark to pale.
+    see_through = tone > t.CLASSIFY_OUTLINE_MAX_TONE
+    lettering = (area > (_row_ground(area, kept) if see_through else tone) + t.DARK_BALLOON_LETTERING_ABOVE) & kept
     glow = cv2.dilate(lettering.astype(np.uint8), np.ones((2 * t.DARK_BALLOON_GLOW_PX + 1,) * 2, np.uint8)) > 0
     erase = glow & kept
     ground = page[y0:y0 + inside.shape[0], x0:x0 + inside.shape[1]]
@@ -1447,11 +1450,14 @@ def _flat_erase_dark_balloon(page, gray, b: dict) -> bool:
     clean_rows = np.flatnonzero(clean.any(axis=1))
     row_tone = np.array([np.median(ground[r][clean[r]], axis=0) for r in clean_rows])
     tones = row_tone[np.abs(np.arange(ground.shape[0])[:, None] - clean_rows[None]).argmin(axis=1)]
-    # A coloured halo round the lettering fades out over more pixels than the glow margin, and a fade that the
-    # row tone follows leaves nothing but the halo off it.
-    reach = cv2.dilate(lettering.astype(np.uint8), np.ones((2 * t.TINTED_BALLOON_GLOW_PX + 1,) * 2, np.uint8)) > 0
-    off_tone = np.abs(ground.astype(np.int16) - tones[:, None, :]).max(axis=2) > t.DARK_BALLOON_HALO_OFF_TONE
-    erase |= reach & kept & off_tone
+    if see_through:
+        # A coloured halo round the lettering fades out over more pixels than the glow margin, and a fade that the
+        # row tone follows leaves nothing but the halo off it.
+        reach = cv2.dilate(lettering.astype(np.uint8), np.ones((2 * t.TINTED_BALLOON_GLOW_PX + 1,) * 2, np.uint8)) > 0
+        deviation = np.abs(ground.astype(np.int16) - tones[:, None, :]).max(axis=2)
+        # A balloon with art or texture behind it varies this much off its row tone anyway; only a halo stands out.
+        typical = float(np.median(deviation[clean]))
+        erase |= reach & kept & (deviation > max(t.DARK_BALLOON_HALO_OFF_TONE, t.DARK_BALLOON_HALO_NOISE_TIMES * typical))
     for r in np.flatnonzero(erase.any(axis=1)):
         ground[r][erase[r]] = tones[r].astype(page.dtype)
     return True

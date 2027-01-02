@@ -297,6 +297,8 @@ DARK_BALLOON_LETTERING_ABOVE = 45
 DARK_BALLOON_GLOW_PX = 6
 # How far from the row's tone a pixel near the lettering lies to count as its halo.
 DARK_BALLOON_HALO_OFF_TONE = 7
+# ... and at least this many times the balloon's own typical deviation from its row tone.
+DARK_BALLOON_HALO_NOISE_TIMES = 4
 # The erase's retry on a near-black balloon the strict check rejects treats light marks that lie wholly inside the
 # box shrunk by this share of each side as lettering; the rim and outline touch that edge.
 DARK_BALLOON_RETRY_INSET = 0.12
