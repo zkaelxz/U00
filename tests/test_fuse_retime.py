@@ -265,8 +265,14 @@ class TestPipelineStep:
         assert calls == ["a.wav"] and me.segments[0]["start"] == 11.0
         assert me.stage_counts["line starts moved by FuseAlign"] == 1 and "retime" in me.stage_seconds
 
+    def test_a_japanese_whisper_run_is_retimed_too(self, monkeypatch):
+        me, calls = _pipeline(monkeypatch, source_language="ja")
+        me.audio_path = "a.wav"
+        transcribe_pipeline._PipelineRun._retime_starts(me)
+        assert calls == ["a.wav"] and me.segments[0]["start"] == 11.0
+
     @pytest.mark.parametrize("over,attr", [({"timing": {"fuse_retime": False}}, None), ({"timing": None}, None),
-                                           ({"source_language": "ja"}, None), ({"transcript_mode": "have_transcript"}, None),
+                                           ({"source_language": "ko"}, None), ({"transcript_mode": "have_transcript"}, None),
                                            ({}, "vad_run"), ({}, "mixed_whisper_run")])
     def test_the_switch_the_language_and_the_other_engines_keep_whisper_starts(self, monkeypatch, over, attr):
         me, calls = _pipeline(monkeypatch, **over)

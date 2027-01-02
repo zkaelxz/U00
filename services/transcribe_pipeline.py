@@ -776,7 +776,7 @@ class _PipelineRun:
         return None
 
     def _retime_starts(self):
-        """Chinese lines that Whisper wrote (or Qwen3-ASR wrote on Whisper's segments, or Groq) get their
+        """Chinese and Japanese lines that Whisper wrote (or Qwen3-ASR wrote on Whisper's segments, or Groq) get their
         starts checked against the speech. The detector-driven Qwen3 engines draw their own boundaries
         from the speech, a mixed-language run has spans in other languages, and a supplied transcript
         is aligned elsewhere, so none of those come here."""

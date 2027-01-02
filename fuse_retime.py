@@ -1,4 +1,4 @@
-"""fuse_retime.py -- moves Chinese line starts onto the speech with FuseAlign, after the Whisper step has written its lines.
+"""fuse_retime.py -- moves Chinese and Japanese line starts onto the speech with FuseAlign, after the Whisper step has written its lines.
 
 WHY THIS EXISTS: Whisper often starts a line seconds before the voice does (a breath, the tail of the
 line before, music). The owner's blind listening test chose FuseAlign's start over Whisper's on
@@ -28,7 +28,8 @@ LATER_ONLY = "later_only"
 # A "later only" version exists because the listener's picks favoured later starts and not earlier ones.
 RETIME_MODE = ALL_LINES
 
-LANGUAGES = ("zh",)
+# Japanese joined after its start-time check against official captions; Korean has no human-made reference yet.
+LANGUAGES = ("zh", "ja")
 # Whisper's own lead before a first word (segment_splitting.WORD_EDGE_PAD_START), kept so a line
 # still appears slightly before the voice.
 LEAD_S = 0.1

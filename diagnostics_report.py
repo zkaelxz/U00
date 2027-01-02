@@ -82,8 +82,8 @@ MODEL_ENGINE_REGISTRY = [
              "Without it, pages are read by the other readers."},
     {"name": "FuseAlign", "kind": "repo", "repo_ids": ["Zyphra/fusealign"],
      "url": "https://huggingface.co/Zyphra/fusealign",
-     "help": "Second model (about 1.3 GB) that moves Chinese line starts to where the voice starts. "
-             "Used when \"Start Chinese lines where the voice starts\" is on and the model is downloaded."},
+     "help": "Second model (about 1.3 GB) that moves Chinese and Japanese line starts to where the voice starts. "
+             "Used when \"Start Chinese and Japanese lines where the voice starts\" is on and the model is downloaded."},
     {"name": "audio-separator", "kind": "package", "package": "audio-separator",
      "url": "https://github.com/nomadkaraoke/python-audio-separator",
      "help": "Strips background music out of the audio track before transcription, so dialogue "
