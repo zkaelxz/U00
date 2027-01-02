@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 
 import { checkPackageUpdates, getGpuTorch, getInstallPresets, installDependency, planUpgrade, planUpgradeOutdated, setupGpuTorch, upgradeDependency, upgradeOutdated } from '../../api/diagnostics'
 import { getCudaRuntimeStatus, getUpgradeCheck, testUpgrade } from '../../api/diagnosticsInstalls'
-import { cancelPendingInstall, queueOutdatedUpdate, queueRepair, dismissInstallResult, getPendingInstall } from '../../api/pendingInstall'
+import { cancelPendingInstall, queueOutdatedUpdate, queueRepair, dismissInstallResult } from '../../api/pendingInstall'
 import { Badge } from '../../components/Badge'
 import { HelpTip } from '../../components/HelpTip'
 import { WarnBar } from '../../components/WarnBar'
@@ -13,7 +13,6 @@ import { Section } from '../../components/Section'
 import { capFirst } from '../../labels'
 import { buttonClass } from '../../components/uiClasses'
 import { usePcPendingNote, type PcMode } from '../../hooks/usePcOnly'
-import type { PendingInstallStatus } from '../../types/pendingInstall'
 import type {
   DiagnosticsInstallPresets, DiagnosticsInstallTask, DiagnosticsOverview, DiagnosticsPackageInfo, DiagnosticsPackageUpdate,
   DiagnosticsPackageUpdates, DiagnosticsTorchVariant,
@@ -24,9 +23,9 @@ import {
   isInstallable, useDetailsOpen, type AdminBusy,
 } from './diagnosticsAdmin'
 import { GpuTorchPanel } from './GpuTorchPanel'
-import { pendingKeys } from './installPlan'
 import { PendingInstallBanner } from './PendingInstall'
 import { useInstallPlan } from './useInstallPlan'
+import { useQueuedInstall } from './useQueuedInstall'
 import { usePickedPackage } from './usePickedPackage'
 import { setupConfirmLabel, verifyText } from './gpuTorch'
 import { InstallProgress } from './InstallProgress'
@@ -45,6 +44,7 @@ import {
 } from './installPresets'
 
 // The two NVIDIA wheels that only back up the CUDA files GPU PyTorch already carries.
+const QUEUED_TEXT_END = 'It installs when you restart Baihe.'
 const CUDA_RUNTIME_PACKAGES = ['nvidia-cublas-cu12', 'nvidia-cudnn-cu12']
 
 type Kind = 'install' | 'upgrade'
@@ -112,22 +112,12 @@ export function PackagesSection({ overview, pc, jobsActive, busy, onBusy, onChan
   const info = (name: string): DiagnosticsPackageInfo | undefined => presets?.packages[name]
   const torchInstalled = !!overview.dependencies.torch?.installed
 
-  // Installs waiting for the next start, and how the last one went.
-  const [queuedStatus, setQueuedStatus] = useState<PendingInstallStatus | null>(null)
-  // A failed cancel or dismiss leaves the banner (and the install) in place, so say so.
-  const [queuedError, setQueuedError] = useState<unknown>(null)
-  const loadQueued = useCallback(() => {
-    getPendingInstall().then((s) => {
-      setQueuedStatus(s)
-      setQueuedError(null)
-    }, setQueuedError)
-  }, [])
-  useEffect(() => {
-    if (pc === 'local') loadQueued()
-  }, [pc, loadQueued])
-  const queued = pendingKeys(queuedStatus)
-  const queuedCount = queued.size
-  useEffect(() => onQueuedChange(queuedCount), [queuedCount, onQueuedChange])
+  // Installs waiting for the next start, and how the last one went. "X is queued" stops being true once the
+  // queue is empty: it was installed or cancelled.
+  const clearQueuedOutcome = useCallback(
+    () => setOutcome((o) => (o?.kind === 'install' && 'text' in o && o.text?.endsWith(QUEUED_TEXT_END) ? null : o)), [])
+  const { status: queuedStatus, error: queuedError, setError: setQueuedError, load: loadQueued, queued } =
+    useQueuedInstall(pc === 'local', onQueuedChange, clearQueuedOutcome)
   const { planned, withPlan, view: planView } = useInstallPlan({
     onChecking: (label) => {
       setOutcome(null)
@@ -135,7 +125,7 @@ export function PackagesSection({ overview, pc, jobsActive, busy, onBusy, onChan
     },
     onChecked: () => onBusy(null),
     onQueued: (label) => {
-      setOutcome({ kind: 'install', name: label, ok: true, output: [], text: `${label} is queued. It installs when you restart Baihe.` })
+      setOutcome({ kind: 'install', name: label, ok: true, output: [], text: `${label} is queued. ${QUEUED_TEXT_END}` })
       loadQueued()
     },
     onQueueFailed: (label, e) => setOutcome({ kind: 'install', name: label, error: e }),
@@ -413,7 +403,9 @@ export function PackagesSection({ overview, pc, jobsActive, busy, onBusy, onChan
   return (
     <Section title="Packages" keepFold defaultOpen openSignal={openSignal} storageKey="diagnostics.packages" summary={`${deps.installed.length} installed, ${deps.missing.length} missing.`}>
       <div ref={(el) => { openRef(el); panelRef.current = el }} data-testid="dependency-panel" className="diag-stack">
-        {local && (
+        {/* Only where it is true: a service copy whose own helper cannot restart Baihe. Where the helper can, a queued
+            install runs through it and the folder lock is not in the way. */}
+        {local && queuedStatus?.restart.service && !queuedStatus.restart.available && (
           <WarnBar role="status" testId="services-off-notice">
             <strong>Running Baihe as a Windows service?</strong> Its install folder is locked, so packages can't be installed here,
             and turning the services off does not unlock it. Unlock the folder (see "Locked install folder" in docs/runbook.md)
@@ -429,7 +421,7 @@ export function PackagesSection({ overview, pc, jobsActive, busy, onBusy, onChan
           <PendingInstallBanner status={queuedStatus}
             onCancel={() => void cancelPendingInstall().then(loadQueued, setQueuedError)}
             onDismiss={() => void dismissInstallResult().then(loadQueued, setQueuedError)}
-            onRestarted={loadQueued}
+            onRestarted={() => { changed(); loadQueued() }}
             onRepair={(names) => void queueRepair(names).then(() => dismissInstallResult()).then(loadQueued, setQueuedError)} />
         )}
         <ErrorBanner error={queuedError} describe={{ pcOnly: true, serverText: true }} onDismiss={() => setQueuedError(null)} />

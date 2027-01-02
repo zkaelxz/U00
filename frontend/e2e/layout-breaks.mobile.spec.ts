@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 import { guard, mockDiagnostics, openSection } from './diagnosticsInstallsMocks'
+import { EMPTY_STATUS, PENDING_BASE } from './pendingInstallMocks'
 
 // Phone width: layout breaks found in a sweep of every page.
 
@@ -22,6 +23,9 @@ test.describe('narrow window', () => {
 test('the Windows-service notice keeps its heading on one line beside its text', async ({ page }) => {
   const m = await guard(page)
   await mockDiagnostics(page, m)
+  // The notice is only true for a service copy whose helper cannot restart Baihe.
+  await page.route((u) => u.pathname === PENDING_BASE, (r) => r.fulfill({ json: {
+    ...EMPTY_STATUS, restart: { ...EMPTY_STATUS.restart, available: false, reason: 'Restart the PC.', service: true, automatic: false } } }))
   await page.goto('/#/diagnostics?card=deno')
   await openSection(page, /^Packages/)
   const notice = page.getByTestId('services-off-notice')
