@@ -62,7 +62,7 @@ import { useEarMarks } from './useEarMarks'
 import { useLockScreen } from './useLockScreen'
 import { useWatchMarks } from './useWatchMarks'
 import {
-  attentionIndex, checkStep, currentLine, fixIsDirty, focusAfterFix, followPaused, followScroll, isReadOnlyKind, lineToFix, linesToCheck, loopLineAt, openFix,
+  attentionIndex, captionShown, checkStep, currentLine, fixIsDirty, focusAfterFix, followPaused, followScroll, isReadOnlyKind, lineToFix, linesToCheck, loopLineAt, openFix,
   freshServerPlace, newerPlace, ownScrollUntil, parkedOutcome, parkFix, quietSkip, readParkedFix, resumePoint, rowMeta, saveFix, SAVE_EVERY_MS, SERVER_SAVE_EVERY_MS, serverSeenKey, setParkedAside, speakerSlots, spokenOrder, takeParked,
   stepIndex, titleKindAndLanguages, unparkedFix, watchKey, watchVerb, type LineFix,
 } from './watchLogic'
@@ -206,7 +206,7 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
   const player = useRef<PlayerHandle | null>(null)
   const list = useRef<HTMLOListElement | null>(null)
   const youtubeClock = useRef<HTMLMediaElement | null>(null)
-  const { playerBoxRef, mediaRef, currentId, showCurrent, lineAt, resumedAt, clearResumed, skipTo } = useWatchClock(id, playable, ordered, player, drama, youtubeClock)
+  const { playerBoxRef, mediaRef, currentId, captionOn, showCurrent, lineAt, resumedAt, clearResumed, skipTo } = useWatchClock(id, playable, ordered, player, drama, youtubeClock)
   const bookmarks = useBookmarks(id, mediaRef)
   const { resume: backToSound, scrollHandlers } = useFollow(list, currentId)
   // Every move of the playhead by the person also ends "Back where you stopped", which would name a place left behind.
@@ -399,7 +399,7 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
               <div className="card watch-player" ref={playerBoxRef} {...seekedByHand}>
                 <WatchPicture
                   id={id} youtubeId={youtubeId} unplayable={Boolean(media?.external_video) && youtubeFailed} original={original}
-                  player={player} youtubeClock={youtubeClock} caption={current ? (current.en.trim() || current.zh) : ''}
+                  player={player} youtubeClock={youtubeClock} caption={current && captionOn ? (current.en.trim() || current.zh) : ''}
                   onUnplayable={() => setYoutubeFailed(true)} onRetry={() => setYoutubeFailed(false)} still={{ lines: ordered, captionVersion, englishAbsent, sourceStage, lineAt }}
                 />
                 {notes.text && <div className="watch-note-overlay" data-testid="watch-note-overlay">{notes.text}</div>}
@@ -539,6 +539,8 @@ function useWatchClock(id: number, playable: 'video' | 'audio' | null, ordered: 
   // Read by the clock's listeners, which are attached once per media element.
   const orderedRef = useRef(ordered)
   const currentRef = useRef<number | null>(null)
+  const captionRef = useRef(false)
+  const [captionOn, setCaptionOn] = useState(false)
   // Until the clock is first read (a play, a pause, a seek), the card asks for play rather than naming line 1.
   const clockRead = useRef(false)
 
@@ -550,7 +552,13 @@ function useWatchClock(id: number, playable: 'video' | 'audio' | null, ordered: 
       skipRef.current = skip
       setSkipTo(skip)
     }
-    const next = currentLine(orderedRef.current, time)?.id ?? null
+    const line = currentLine(orderedRef.current, time)
+    const on = captionShown(line, time)
+    if (on !== captionRef.current) {
+      captionRef.current = on
+      setCaptionOn(on)
+    }
+    const next = line?.id ?? null
     if (next === currentRef.current) return
     currentRef.current = next
     setCurrentId(next)
@@ -666,7 +674,7 @@ function useWatchClock(id: number, playable: 'video' | 'audio' | null, ordered: 
   // The line Loop line repeats, by the card's own rule, so the line repeated is the line the card shows.
   const lineAt = useCallback((time: number) => loopLineAt(orderedRef.current, time), [])
   useLockScreen(mediaRef, id, playable, { title: drama ? titleOf(drama) : '', artist: drama?.studio || drama?.author || '', artwork: drama?.has_cover_art ? coverUrl(id) : undefined })
-  return { playerBoxRef, mediaRef, currentId, showCurrent, lineAt, resumedAt, clearResumed, skipTo }
+  return { playerBoxRef, mediaRef, currentId, captionOn, showCurrent, lineAt, resumedAt, clearResumed, skipTo }
 }
 
 /**
