@@ -4,7 +4,6 @@ import { useState } from 'react'
 import { coverThumbUrl } from '../../api/metadata'
 import { plural } from '../../labels'
 import { routeHref } from '../../router'
-import { sharedLine } from './libraryParity'
 import './seriesRows.css'
 
 const FIRST_ROWS = 5
@@ -20,6 +19,14 @@ interface Row {
 
 // Multi-title series first: one-title series are usually import leftovers, and Array.sort is stable
 // so the server's order holds inside each group.
+// Zero counts are left out so most rows fit on one line, including on a phone.
+const metaLine = (s: Row, done: number) => [
+  plural(s.dramas.length, 'title'),
+  done > 0 && `${done} translated`,
+  s.character_count > 0 && plural(s.character_count, 'shared character'),
+  s.glossary_term_count > 0 && plural(s.glossary_term_count, 'glossary term'),
+].filter(Boolean).join(' · ')
+
 const byTitleCount = (a: Row, b: Row) => Number(b.dramas.length > 1) - Number(a.dramas.length > 1)
 
 export function SeriesRows<S extends Row>({ items, sharing }: { items: S[]; sharing: (row: S) => React.ReactNode }) {
@@ -41,9 +48,7 @@ export function SeriesRows<S extends Row>({ items, sharing }: { items: S[]; shar
                 </span>
                 <span className="series-row-text">
                   <strong>{s.name}</strong>
-                  <span className="muted">
-                    {plural(s.dramas.length, 'title')} · {done} translated · {sharedLine(s)}
-                  </span>
+                  <span className="muted">{metaLine(s, done)}</span>
                 </span>
               </a>
               {sharing(s)}

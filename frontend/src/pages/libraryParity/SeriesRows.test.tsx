@@ -21,6 +21,12 @@ describe('SeriesRows', () => {
   it('links each row to its series page and counts titles and translated ones', () => {
     const html = renderToStaticMarkup(<SeriesRows items={[row(9, 3)]} sharing={() => null} />)
     expect(html).toContain('href="#/series/9"')
-    expect(html).toContain('3 titles · 1 translated')
+    expect(html).toContain('3 titles · 1 translated · 2 shared characters · 1 glossary term')
+  })
+
+  it('leaves out zero counts', () => {
+    const quiet = { id: 3, name: 'Quiet', character_count: 0, glossary_term_count: 0, dramas: [{ id: 1, status: null }] }
+    const html = renderToStaticMarkup(<SeriesRows items={[quiet]} sharing={() => null} />)
+    expect(html).toContain('>1 title<')
   })
 })

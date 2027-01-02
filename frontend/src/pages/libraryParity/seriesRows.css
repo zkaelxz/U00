@@ -1,9 +1,12 @@
 .series-rows { list-style: none; margin: 0; padding: 0; }
-.series-row { display: flex; align-items: center; gap: var(--space-2); border-top: 1px solid var(--border); padding-block: var(--space-2); }
-.series-row-link { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-3); color: inherit; text-decoration: none; }
+.series-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); border-top: 1px solid var(--border); padding-block: var(--space-2); }
+.series-row-link { flex: 1 1 16rem; min-width: 0; display: flex; align-items: center; gap: var(--space-3); color: inherit; text-decoration: none; }
 /* Fixed width so every name starts at the same place whatever the number of covers. */
 .series-row-covers { flex: none; width: 72px; display: flex; }
 .series-row-covers img { width: 30px; height: 42px; object-fit: cover; border-radius: 5px; margin-right: -8px; border: 2px solid var(--bg, #0e1424); background: var(--border); }
 .series-row-text { display: grid; gap: 2px; min-width: 0; }
 .series-row-text > strong { overflow-wrap: anywhere; }
 .series-row-text > .muted { font-size: var(--text-sm); overflow-wrap: anywhere; }
+/* When the sharing control doesn't fit beside the text it wraps under the name, in line with it. */
+.series-row > .sharing-control { margin-left: auto; }
+@media (max-width: 640px) { .series-row > .sharing-control { margin-left: calc(72px + var(--space-3)); } }
