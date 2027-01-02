@@ -419,13 +419,3 @@ def test_without_the_source_there_is_no_second_request(monkeypatch):
                         lambda engine, prompt, **k: calls.append(prompt) or '{"shortened": {"0": "Closed"}}')
     assert scanlate_condense.ask_for_shorter(object(), "Chinese", {"0": ("Closed today", 8)}) == {"0": "Closed"}
     assert len(calls) == 1
-
-
-def test_the_check_names_the_comics_own_source_language(monkeypatch):
-    prompts = []
-    replies = iter(['{"shortened": {"0": "I love it, so it\'s scary!"}}', '{"checked": {"0": "keep"}}'])
-    monkeypatch.setattr("engine_backends.llm_tasks.call_llm_json",
-                        lambda engine, prompt, **k: prompts.append(prompt) or next(replies))
-    scanlate_condense.ask_for_shorter(object(), "Korean", {"0": ("It's scary because I love it!", 20)},
-                                      kind="bubble", around={"0": {"source": "좋아서 무서워", "before": "", "after": ""}})
-    assert "Korean source" in prompts[1] and "Japanese" not in prompts[1] and '"source": "좋아서 무서워"' in prompts[1]

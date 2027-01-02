@@ -153,6 +153,10 @@ CADDY_WAIT_SECONDS = 30
 HOUSEHOLD_WAIT_SECONDS = 30
 
 
+_RESTORE_ATTEMPTS = 5
+_RESTORE_WAIT_SECONDS = 2
+
+
 class Services:
     """The commands, against a layout, a command runner and checks that
     tests replace."""
@@ -302,13 +306,27 @@ class Services:
         back is only logged."""
         restored = True
         for dest, old in swapped:
-            shutil.rmtree(dest, ignore_errors=True)
-            try:
-                if old.exists():
-                    old.rename(dest)
-            except OSError as e:
+            # A scanner or a process still holding a file of the folder Setup just copied (or of
+            # the old copy) makes the removal or the rename fail for a moment, and the service
+            # would stay stopped, so wait it out a few times first.
+            error = None
+            for attempt in range(_RESTORE_ATTEMPTS):
+                if attempt:
+                    self.sleep(_RESTORE_WAIT_SECONDS)
+                shutil.rmtree(dest, ignore_errors=True)
+                if dest.exists():
+                    error = OSError("a file in it is still in use")
+                    continue
+                try:
+                    if old.exists():
+                        old.rename(dest)
+                    error = None
+                    break
+                except OSError as e:
+                    error = e
+            if error is not None:
                 restored = False
-                self.run.log(f"Couldn't put {dest} back from {old.name}: {e.strerror or e}. "
+                self.run.log(f"Couldn't put {dest} back from {old.name}: {error.strerror or error}. "
                              "Run Setup again to repair it.")
         return restored
 

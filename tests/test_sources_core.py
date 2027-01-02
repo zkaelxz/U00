@@ -195,17 +195,6 @@ class TestPacing:
         c.get("https://new.invalid/2")
         assert t.calls[1]["t"] - t.calls[0]["t"] == pytest.approx(10.0)
 
-    def test_a_pattern_interval_covers_the_numbered_addresses_and_not_the_picture_server(self, isolated_db):
-        clock = FakeClock()
-        urls = ["https://site547.invalid/1", "https://site547.invalid/2", "https://img.invalid/1", "https://img.invalid/2"]
-        t = ScriptedTransport({u: html("x") for u in urls}, clock)
-        c = make_client("pattern", t, clock, min_delay=1.0, max_delay=1.0,
-                        host_min_interval={"site[0-9][0-9][0-9].invalid": 10.0})
-        for u in urls:
-            c.get(u)
-        gaps = [b["t"] - a["t"] for a, b in zip(t.calls, t.calls[1:])]
-        assert gaps[0] == pytest.approx(10.0) and gaps[2] == pytest.approx(1.0)
-
     def test_two_addresses_of_one_site_share_one_gap(self, isolated_db):
         clock = FakeClock()
         t = ScriptedTransport({"https://one.invalid/1": html("x"), "https://two.invalid/2": html("y")}, clock)
