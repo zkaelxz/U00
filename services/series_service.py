@@ -92,8 +92,11 @@ def list_series(principal=None) -> list:
     # Read before the series, so one deleted in between is left out rather than listed as empty.
     title_stats = db.series_title_stats(visible_to=visible_to)
     term_counts = db.count_glossary_terms_by_series()
+    own_glossaries = db.glossary_only_series_ids()
     out = []
     for s in db.list_series(visible_to=visible_to):
+        if s["id"] in own_glossaries:
+            continue
         title_count, cover_title_id = title_stats.get(s["id"], (0, None))
         out.append({"id": s["id"], "name": s["name"], "is_private": bool(s.get("is_private")),
                     "owned_by_me": uid is not None and s.get("owner_user_id") == uid,

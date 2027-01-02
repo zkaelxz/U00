@@ -39,7 +39,8 @@ export function DramaSeriesRow({ drama, onChanged }: Props) {
     )
   }, [reloads])
 
-  const current = drama.series_id == null ? '' : String(drama.series_id)
+  // A series the app made only to hold this title's own terms is shown as no series; the terms stay on the title.
+  const current = drama.series_id == null || drama.series_glossary_only ? '' : String(drama.series_id)
   const name = series?.find((s) => String(s.id) === current)?.name ?? (current ? `Series #${current}` : '')
   const options = series ?? []
   const dirty = choice !== current
@@ -83,7 +84,9 @@ export function DramaSeriesRow({ drama, onChanged }: Props) {
       <div className="drama-series-line">
         <span className="drama-series-label">Series</span>
         {current === '' ? (
-          <span>No series <span className="muted">(no shared glossary)</span></span>
+          <span>No series <span className="muted">
+            {drama.series_glossary_only ? '(its own names and terms stay with this title)' : '(no shared glossary)'}
+          </span></span>
         ) : (
           <a href={routeHref({ name: 'series', id: Number(current) })}>{name}</a>
         )}
