@@ -445,7 +445,7 @@ def auto_apply_tick(now=None) -> None:
         _auto.update(created=payload["created"], at=now)
         announce_going_down(payload["packages"], now)
         try:
-            app_update_service.request_package_restart()
+            app_update_service.request_package_restart(keep_owner=False)
         except Exception:
             _withdraw_notice()
             raise

@@ -272,3 +272,19 @@ def test_apply_leaves_a_handoff_only_when_it_hands_over(monkeypatch):
     aus.apply()
     pcp.reset_state()
     assert pcp.status()["guest"] is False
+
+
+def test_going_to_guest_cancels_a_pending_handoff():
+    pcp.set_pin("123456")
+    pcp.remember_for_restart()
+    pcp.lock()
+    pcp.reset_state()
+    assert pcp.status()["guest"] is True
+
+
+def test_a_far_future_deadline_from_an_edited_backup_is_refused():
+    pcp.set_pin("123456")
+    db.set_app_setting(pcp.RESUME_KEY, pcp.time.time() + 10 * 86400)
+    pcp.reset_state()
+    assert pcp.status()["guest"] is True
+    assert db.get_app_setting(pcp.RESUME_KEY) is None

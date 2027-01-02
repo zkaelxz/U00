@@ -769,7 +769,8 @@ def apply(quiet=False, own_backup=False) -> dict:
 
 def _apply_keeping_owner(quiet):
     """The restart an update causes must not drop an unlocked PC window to Guest; a refusal leaves no handoff behind."""
-    pc_profile_service.remember_for_restart()
+    if not quiet:    # an unattended update runs while nobody is at the PC: Guest is the safe state
+        pc_profile_service.remember_for_restart()
     try:
         return _apply(quiet)
     except BaseException:
@@ -973,13 +974,14 @@ def _hand_to_updater(verified, installed) -> dict:
     return {"started": True, "version": verified["version"]}
 
 
-def request_package_restart() -> None:
+def request_package_restart(keep_owner: bool = True) -> None:
     """Asks BaiheUpdate to restart the app service so the queued package
     install runs at its start. The request carries no data the helper reads:
     the action is fixed in the helper, and it refuses when nothing is queued."""
     folder = us.updates_dir()
     request = os.path.join(folder, PACKAGE_RESTART_REQUEST_NAME)
-    pc_profile_service.remember_for_restart()
+    if keep_owner:
+        pc_profile_service.remember_for_restart()
     try:
         os.makedirs(folder, exist_ok=True)
         with open(request, "w", encoding="ascii") as fh:
