@@ -536,11 +536,14 @@ def _first_try_login(job_id: str, url: str, options: dict, saved: dict, spec: di
     """(login given to the first try, whether it may go to the site only once), putting it into `spec`.
     The login goes once per download, except where it goes from the start anyway (_LOGIN_FIRST_HOSTS)."""
     cookies = _apply_remembered_bot_check(job_id, url, options, spec)
+    if cookies:
+        options["login_used"] = True
     if cookies or not _login_from_the_start(url, options, saved):
         return cookies, bool(cookies)
     applog.get_logger().info("URL download %s: this site gives lower quality without a login; "
                              "starting with the saved login.", job_id)
     spec.update(saved, login_first=True)
+    options["login_used"] = True
     return {k: saved[k] for k in ("cookies_browser", "cookies_file") if k in saved}, False
 
 
@@ -636,6 +639,8 @@ def _login_run(job_id: str, url: str, tmp: str, spec: dict, options: dict, cooki
             return None
         applog.get_logger().info("URL download %s: refused without the login; retrying once with the "
                                  "saved login.", job_id)
+        options["login_used"] = True  # _run_download_job says so in the finished job's text
+        background_jobs.update_progress(job_id, 0.02, "The site asked to sign in. Trying once with your saved login...")
         return saved, _run_child(job_id, tmp, {**spec, **saved}, wall, watch)
     if not _login_retry_wanted(url, spec, result, end, state, job_id, options, cookies):
         return None
@@ -1282,6 +1287,9 @@ def _run_download_job(job_id: str, drama_id: int, url: str, audio_only: bool, op
         if (options.get("use_saved_cookies", True) and _quality_needs_login(url)
                 and not any(settings_service.get_cookie_settings().values())):
             done = f"{done} {_BILIBILI_NO_LOGIN}"
+        # Away from the PC the owner's login is never named to the member it may have been lent to.
+        if options.get("login_used") and options.get("use_saved_cookies", True):
+            done = f"{done} Your saved login was used."
         background_jobs.update_progress(job_id, 1.0, done)
 
 

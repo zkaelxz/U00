@@ -13,7 +13,7 @@ __all__ = ["SeriesAutoRunState", "SeriesAutoRunOn", "SeriesAutoRunCeiling", "Ser
            "SeriesDefaults", "TitleSettingSource", "TitleSettingSources", "SeriesDefaultsUpdate", "SeriesDefaultsTitle",
            "SeriesDefaultsPreview", "SeriesDefaultsApplyRequest", "SeriesDefaultsApplyResult",
            "SeriesTmxImportRequest", "SeriesTmxImportResult", "SeriesSpeakerModeRequest",
-           "SeriesSpeakerModeResult", "SeriesStreamerRequest", "SeriesStreamerResult", "ConsistencyTitleLines", "ConsistencyExample",
+           "SeriesSpeakerModeResult", "SeriesStreamerRequest", "SeriesStreamerResult", "SeriesHiddenRequest", "SeriesHiddenResult", "ConsistencyTitleLines", "ConsistencyExample",
            "ConsistencyRendering", "ConsistencyTerm", "ConsistencySummary", "SeriesConsistencyReport"]
 
 _ID: dict[str, Any] = dict(ge=1, le=2**31 - 1)
@@ -27,6 +27,7 @@ class SeriesListItem(BaseModel):
     title_count: int
     glossary_term_count: int
     streamer: Optional[str] = Field(None, description="The streamer the Library files it under; null: none.")
+    hidden_from_library: bool = False
     cover_title_id: Optional[int] = Field(
         None, description="A visible title of the series that has cover art; its /api/dramas/{id}/cover is the folder picture.")
 
@@ -59,6 +60,7 @@ class SeriesPage(BaseModel):
     speaker_mode: Literal["auto", "solo"] = Field(
         description="solo: one creator, so speaker detection keeps one speaker.")
     streamer: Optional[str] = None
+    hidden_from_library: bool = False
     titles: List[SeriesTitle]
 
 
@@ -220,6 +222,16 @@ class SeriesSpeakerModeResult(BaseModel):
 class SeriesStreamerRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     streamer: str = Field(max_length=1000, description="Empty clears it.")
+
+
+class SeriesHiddenRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    hidden: StrictBool
+
+
+class SeriesHiddenResult(BaseModel):
+    series_id: int
+    hidden: bool
 
 
 class SeriesStreamerResult(BaseModel):

@@ -32,7 +32,8 @@ def split_custom_tags(drama: dict) -> list:
 def list_library_dramas(search: str = "", studio: str = "", author: str = "",
                         voice_actor: str = "", status: str = "", source_language: str = "",
                         media_type: str = "", quick_filter: str | None = None, custom_tags=(),
-                        principal=None, with_progress: bool = True, reading_state: str = ""):
+                        principal=None, with_progress: bool = True, reading_state: str = "",
+                        view: str = ""):
     """Every drama matching all the given filters, newest first -- the
     Library page's "All dramas" list.
 
@@ -44,7 +45,11 @@ def list_library_dramas(search: str = "", studio: str = "", author: str = "",
     `principal` (None = auth off): only dramas it may see.
     `with_progress` False skips the whole-table line count; the counts read 0.
     `reading_state` is one of READING_STATES or empty, judged from this account's
-    reading percent."""
+    reading percent.
+    `view`: "" every title (what pickers want); "main" leaves out titles of series hidden from the
+    Library, unless a search is typed (a hidden title is still found by name); "hidden" only those."""
+    if view not in VIEWS:
+        raise InvalidInputError(f"Unknown view {view!r}.", details={"allowed": list(VIEWS)})
     if reading_state and reading_state not in READING_STATES:
         raise InvalidInputError(
             f"Unknown reading state {reading_state!r}.", details={"allowed": list(READING_STATES)})
@@ -55,7 +60,8 @@ def list_library_dramas(search: str = "", studio: str = "", author: str = "",
     dramas = db.list_dramas(search=search, studio=studio, author=author,
                             voice_actor=voice_actor, status=status,
                             source_language=source_language, media_type=media_type,
-                            visible_to=ownership_service.visible_to_filter(principal))
+                            visible_to=ownership_service.visible_to_filter(principal),
+                            hidden_series=_hidden_mode(view, search))
     if quick_filter:
         dramas = [d for d in dramas if db.has_custom_tag(d, quick_filter)]
     if custom_tags:
@@ -70,6 +76,19 @@ def list_library_dramas(search: str = "", studio: str = "", author: str = "",
 
 
 READING_STATES = ("not_started", "reading", "finished")
+VIEWS = ("", "main", "hidden")
+
+
+def _hidden_mode(view: str, search: str = "") -> str:
+    if view == "hidden":
+        return "only"
+    return "exclude" if view == "main" and not search.strip() else "include"
+
+
+def count_hidden_titles(principal=None) -> int:
+    """How many titles the Library's main view leaves out, for the "Hidden" chip."""
+    return db.get_library_stats(visible_to=ownership_service.visible_to_filter(principal),
+                                hidden_series="only")["total_dramas"]
 
 
 def _reading_state(percent: float) -> str:
@@ -187,7 +206,7 @@ def get_library_dashboard(principal=None) -> dict:
     """The Dashboard's counts and spend (whole library, or what `principal`
     may see)."""
     visible_to = ownership_service.visible_to_filter(principal)
-    stats = db.get_library_stats(visible_to=visible_to)
+    stats = db.get_library_stats(visible_to=visible_to, hidden_series="exclude")
     usage = db.get_usage_summary(visible_to=visible_to)
     return {**stats, "usage": {k: usage[k] for k in (
         "input_tokens", "output_tokens", "cache_read_tokens",
@@ -198,7 +217,7 @@ def list_recently_active(limit: int = 8, principal=None) -> list:
     limit = max(1, min(int(limit), 50))
     visible_to = ownership_service.visible_to_filter(principal)
     return [{k: d.get(k) for k in ("id", "title_en", "title_zh", "status", "updated_at")}
-            for d in db.list_dramas_recently_active(limit, visible_to=visible_to)]
+            for d in db.list_dramas_recently_active(limit, visible_to=visible_to, hidden_series="exclude")]
 
 
 def list_cost_by_drama(principal=None) -> list:
@@ -242,6 +261,7 @@ def list_series_with_dramas(principal=None, include_single: bool = False) -> lis
                 principal, s.get("owner_user_id")),
             "character_count": character_counts.get(s["id"], 0),
             "glossary_term_count": term_counts.get(s["id"], 0),
+            "hidden_from_library": bool(s.get("hidden_from_library")),
             "dramas": [{k: d.get(k) for k in ("id", "title_en", "title_zh", "status", "media_type")}
                        for d in dramas]})
     return out
@@ -290,14 +310,14 @@ def list_continue_reading(limit: int = 8, principal=None) -> list:
              "has_cover_art": bool(d.get("cover_art_filename"))}
             for d in db.list_continue_reading(
                 limit, visible_to=ownership_service.visible_to_filter(principal),
-                user_id=ownership_service.user_id(principal) or 0)]
+                user_id=ownership_service.user_id(principal) or 0, hidden_series="exclude")]
 
 
 def get_filter_options(principal=None) -> dict:
     """The choices behind the "All dramas" filters that come from the data
     (Studio, Author, Voice actor and Custom tags), each sorted and de-duplicated, taken only from dramas the
     principal may see (so a private drama's credits and tags don't show)."""
-    dramas = db.list_dramas(visible_to=ownership_service.visible_to_filter(principal))
+    dramas = db.list_dramas(visible_to=ownership_service.visible_to_filter(principal), hidden_series="exclude")
 
     def split(col):
         return {v.strip() for d in dramas for v in (d.get(col) or "").split(",") if v.strip()}

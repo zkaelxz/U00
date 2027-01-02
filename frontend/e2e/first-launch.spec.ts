@@ -6,7 +6,7 @@ const STATS = {
 }
 
 async function emptyLibrary(page: Page) {
-  await page.route('**/api/library/dramas', (r) => r.fulfill({ json: { items: [], count: 0 } }))
+  await page.route((u) => u.pathname === '/api/library/dramas', (r) => r.fulfill({ json: { items: [], count: 0 } }))
   await page.route('**/api/library/stats', (r) => r.fulfill({ json: { ...STATS, total_dramas: 0 } }))
 }
 

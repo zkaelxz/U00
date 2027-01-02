@@ -5,7 +5,7 @@ import { coverageBlocker, coverageSummary, coverageTotals, gapRange, rawStatusTe
 
 const report = (over: Partial<SpeechCoverageReport> = {}): SpeechCoverageReport => ({
   audio_seconds: 600, speech_seconds: 200, covered_seconds: 150, covered_percent: 75,
-  vad_threshold: 0.3, min_gap_seconds: 2, raw_available: true, gaps_total: 2, gaps: [],
+  vad_threshold: 0.3, min_gap_seconds: 2, raw_available: true, gaps_total: 2, gaps: [], sparse_lines_total: 0, sparse_lines: [],
   failed_reason: null, detail: null, ...over,
 })
 
