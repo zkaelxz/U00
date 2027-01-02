@@ -10,6 +10,7 @@ Every wait is on an event or a condition, never a fixed sleep.
 import os
 import sys
 import threading
+import types
 import time
 import wave
 
@@ -1015,6 +1016,101 @@ class TestStreamBreaks:
         assert _wait(lambda: len(b.captures) == 2)
         assert _wait(lambda: running[-1] is False)
         assert len(started) == 1 and started[0].stopped
+
+    # The picture lookup (yt-dlp, up to 13 s in the saved logs) runs beside the caption loop: the
+    # captions never wait for it, and nothing it starts outlives the session.
+
+    @pytest.fixture
+    def slow_lookup(self, monkeypatch):
+        from live import live_player
+
+        class FakePlayer:
+            stopped = False
+
+            def failure(self):
+                return None
+
+            def stop(self, kill=False):
+                self.stopped = True
+
+        state = types.SimpleNamespace(release=threading.Event(), started=[], running=0, most=0,
+                                      fail=False, lock=threading.Lock())
+
+        def start_if_possible(height, url, audio_url, out_dir, note, should_stop, *a, **k):
+            with state.lock:
+                state.running += 1
+                state.most = max(state.most, state.running)
+            try:
+                while not state.release.is_set():
+                    if should_stop():
+                        raise background_jobs.JobCancelled("live player lookup")
+                    time.sleep(0.005)
+                if state.fail:
+                    note(live_player.UNAVAILABLE_NOTE, "player")
+                    return None
+                player = FakePlayer()
+                state.started.append(player)
+                return player
+            finally:
+                with state.lock:
+                    state.running -= 1
+        monkeypatch.setattr(live_player, "start_if_possible", start_if_possible)
+        monkeypatch.setattr(live_player, "clear", lambda out_dir: None)
+        return state
+
+    def test_captions_do_not_wait_for_the_player_lookup(self, breaks, slow_lookup, monkeypatch):
+        running = []
+        b = self._run(breaks, monkeypatch, "live_player_late", running)
+        assert [c["text"] for c in _result("live_player_late")] == ["c0l0"] and running == []
+        slow_lookup.release.set()
+        assert _wait(lambda: running == [True])
+        assert len(slow_lookup.started) == 1 and not slow_lookup.started[0].stopped
+        assert live_pipeline.request_finish("live_player_late")
+        assert _ended("live_player_late")
+        assert slow_lookup.started[0].stopped
+
+    def test_a_lookup_that_fails_leaves_the_captions_running_and_reports_the_player_off(
+            self, breaks, slow_lookup, monkeypatch):
+        from live import live_player
+        slow_lookup.fail = True
+        running = []
+        b = self._run(breaks, monkeypatch, "live_player_fail", running)
+        slow_lookup.release.set()
+        assert _wait(lambda: running == [False])
+        assert live_player.UNAVAILABLE_NOTE in b.start.notes
+        b.stream.add(2)
+        assert _wait(lambda: len(_result("live_player_fail")) >= 2)
+
+    def test_a_stop_while_the_lookup_runs_ends_it_and_starts_no_recorder(
+            self, breaks, slow_lookup, monkeypatch):
+        running = []
+        self._run(breaks, monkeypatch, "live_player_stop", running)
+        background_jobs.request_cancel("live_player_stop")
+        assert _ended("live_player_stop", PROMPT)
+        assert _wait(lambda: slow_lookup.running == 0)
+        slow_lookup.release.set()
+        assert slow_lookup.started == [] and running == []
+
+    def test_a_recorder_that_finishes_starting_after_the_stop_is_stopped_with_the_session(
+            self, breaks, slow_lookup, monkeypatch):
+        running = []
+        self._run(breaks, monkeypatch, "live_player_after", running)
+        slow_lookup.release.set()
+        assert live_pipeline.request_finish("live_player_after")
+        assert _ended("live_player_after", PROMPT)
+        assert all(p.stopped for p in slow_lookup.started)
+
+    def test_a_break_during_the_first_lookup_never_runs_two_lookups_at_once(
+            self, breaks, slow_lookup, monkeypatch):
+        running = []
+        b = self._run(breaks, monkeypatch, "live_player_twice", running)
+        b.start.proc.error = "The stream stopped sending audio."
+        time.sleep(0.2)
+        slow_lookup.release.set()
+        assert _wait(lambda: len(b.captures) == 2)
+        assert _wait(lambda: len(slow_lookup.started) == 2)
+        assert slow_lookup.most == 1
+        assert slow_lookup.started[0].stopped and not slow_lookup.started[1].stopped
 
     # The app log is what a user's report of a long session is read from.
 
