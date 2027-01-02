@@ -112,12 +112,19 @@ START_SPACING_SECONDS = 20.0
 # one ends. Other sites keep the limits above and are never held up by a waiting YouTube link.
 YOUTUBE_PAUSE_SECONDS = 120.0
 _YOUTUBE_HOSTS = ("youtube.com", "youtu.be", "youtube-nocookie.com")
+# Sites that quietly hand a signed-out visitor lower quality instead of refusing, so there is no error
+# for the login-free try to fail with: a login saved for them goes on the first try, and only their own
+# extractors run with it (ytdlp_child.LOGIN_FIRST_EXTRACTORS), so no other site is handed the login unasked.
+_LOGIN_FIRST_HOSTS = ("bilibili.com", "bilibili.tv")
+_BILIBILI_NO_LOGIN = ("No Bilibili login is saved, so only the qualities it gives signed-out visitors were "
+                      "offered. A cookies file from a signed-in browser, saved in Settings (Advanced, "
+                      "Program locations), gets the higher ones.")
 # Running plus waiting, so a pile of links can't pile up threads without limit.
 MAX_QUEUED_DOWNLOADS = 20
 
 JOB_PREFIX = "urlmedia_"
 MAX_DURATION_SECONDS = ytdlp_child.MAX_DURATION_SECONDS
-MAX_WALL_SECONDS = 2 * 60 * 60
+MAX_WALL_SECONDS = 4 * 60 * 60
 SOCKET_TIMEOUT = ytdlp_child.SOCKET_TIMEOUT
 _BUSY = "A job is running for this title. Wait for it to finish or cancel it."
 _QUEUE_FULL = "The download queue is full. Wait for a download to finish or cancel one."
@@ -141,14 +148,14 @@ MIN_FREE_BYTES = 2 * 1024 ** 3
 FOLDER_ALLOWANCE = 3
 SPACE_CHECK_SECONDS = 2.0
 _SMALLER = "Audio only, or a lower picture quality, is much smaller and finishes sooner."
-_TOO_SLOW = f"The download took longer than 2 hours, so it was stopped. {_SMALLER}"
+_TOO_SLOW = f"The download took longer than {MAX_WALL_SECONDS // 3600} hours, so it was stopped. {_SMALLER}"
 _STALLED = f"The download made no progress for 10 minutes, so it was stopped. {_SMALLER}"
 # Past the normal limit a download that is still receiving bytes keeps going (a slow site, a very
 # long video); it is stopped when the bytes stop for this long, or at MAX_WALL_SECONDS_LONG.
 STALL_SECONDS = 10 * 60
 # A "Download anyway" video, or a re-encoded exact cut (about real time), can't
 # finish inside the normal wall clock.
-MAX_WALL_SECONDS_LONG = 6 * 60 * 60
+MAX_WALL_SECONDS_LONG = 12 * 60 * 60
 _DNS_BLOCKED = ("Your network or a DNS filter (for example Pi-hole) is blocking YouTube's video "
                 "servers (googlevideo.com).")
 _DNS_BLOCKED_OTHER = ("Your network or a DNS filter (for example Pi-hole) is blocking a server "
@@ -470,7 +477,7 @@ def is_signed_in_account(principal) -> bool:
 _BOT_CHECK_RE = re.compile(r"confirm you.re not a bot", re.I)
 # After YouTube answers a login-free try with its bot check, every such try from this connection
 # is bound to fail and only prolongs the block, so later YouTube links skip it for this long.
-BOT_MEMORY_SECONDS = 24 * 60 * 60
+BOT_MEMORY_SECONDS = 60 * 60
 _BOT_BLOCKED = ("YouTube is asking this connection to sign in, so it is not giving videos to it "
                 "right now. Try again later.")
 _bot_blocked_until = float("-inf")
@@ -512,6 +519,31 @@ def _apply_remembered_bot_check(job_id: str, url: str, options: dict, spec: dict
     return {k: lent_first[k] for k in ("cookies_browser", "cookies_file")}
 
 
+def _quality_needs_login(url: str) -> bool:
+    host = (urlsplit(url).hostname or "").lower()
+    return any(host == h or host.endswith("." + h) for h in _LOGIN_FIRST_HOSTS)
+
+
+def _login_from_the_start(url: str, options: dict, saved: dict) -> bool:
+    """Whether a download at the PC from a site in _LOGIN_FIRST_HOSTS takes the saved login on its
+    first try. Never for a part, which ffmpeg fetches and would show the cookies on its command line."""
+    return bool(_quality_needs_login(url) and options.get("use_saved_cookies", True)
+                and (saved.get("cookies_browser") or saved.get("cookies_file"))
+                and options.get("part_start") is None and options.get("part_end") is None)
+
+
+def _first_try_login(job_id: str, url: str, options: dict, saved: dict, spec: dict) -> tuple:
+    """(login given to the first try, whether it may go to the site only once), putting it into `spec`.
+    The login goes once per download, except where it goes from the start anyway (_LOGIN_FIRST_HOSTS)."""
+    cookies = _apply_remembered_bot_check(job_id, url, options, spec)
+    if cookies or not _login_from_the_start(url, options, saved):
+        return cookies, bool(cookies)
+    applog.get_logger().info("URL download %s: this site gives lower quality without a login; "
+                             "starting with the saved login.", job_id)
+    spec.update(saved, login_first=True)
+    return {k: saved[k] for k in ("cookies_browser", "cookies_file") if k in saved}, False
+
+
 def _login_first(url: str, options: dict, saved: dict) -> dict | None:
     """The spec changes that send the saved login on the first try while a bot check is
     remembered, where the rules allow the login at all, else None: a download at the PC
@@ -548,6 +580,15 @@ def _youtube_video_id(url: str) -> str | None:
     except ValueError:
         return None
     return found if _VIDEO_ID_RE.fullmatch(found) else None
+
+
+def youtube_video_id(url: str) -> str | None:
+    """The id of one YouTube video link, else None (for callers outside this module)."""
+    return _youtube_video_id(url or "")
+
+
+def is_youtube_video_link(url: str) -> bool:
+    return youtube_video_id(url) is not None
 
 
 def _login_retry_wanted(url: str, spec: dict, result: dict, end: dict, state: dict, job_id: str,
@@ -621,9 +662,11 @@ def _failure_text(reason: str, cookies: dict, options: dict) -> str:
     return f"{reason} {_SIGN_IN_NO_COOKIES}"
 
 
-def _log_cookie_use(job_id: str, cookies: dict, options: dict) -> None:
+def _log_cookie_use(job_id: str, cookies: dict, options: dict, from_the_start: bool = False) -> None:
     """One log line saying whether the saved login is going to yt-dlp, for a refusal that asks for a sign-in."""
-    if cookies.get("cookies_browser") or cookies.get("cookies_file"):
+    if from_the_start:
+        state = "used from the first try (the site gives lower quality without it)"
+    elif cookies.get("cookies_browser") or cookies.get("cookies_file"):
         state = "held back for the first try (used only if the site refuses without it)"
     elif not options.get("use_saved_cookies", True):
         state = "not used (started away from the PC)"
@@ -721,10 +764,12 @@ def _progress_text(event: dict) -> str:
     return text
 
 
-def _too_slow(wall) -> str:
+def _too_slow(wall, end: dict | None = None) -> str:
     if wall.stop_reason == "stalled":
         return _STALLED
-    limit = wall.long if wall.stop_reason == "hard" else wall.allowed
+    # With no reason of the parent's own, the child stopped itself at the hard cap it was given.
+    hard = wall.stop_reason == "hard" or (wall.stop_reason is None and (end or {}).get("timed_out"))
+    limit = wall.long if hard else wall.allowed
     return _TOO_SLOW if limit == MAX_WALL_SECONDS else (
         f"The download took longer than {int(limit // 3600)} hours, so it was stopped. {_SMALLER}")
 
@@ -889,15 +934,15 @@ def _download(job_id: str, url: str, tmp: str, audio_only: bool, options: dict |
     options = options or {}
     ranged = options.get("part_start") is not None or options.get("part_end") is not None
     # The saved login is the PC owner's: a link someone gave from another device is fetched without it, as Live does.
-    # At the PC it is held back too: it goes to yt-dlp only for the one retry after a refusal it can
-    # fix (_login_run), because a login on every download is what gets an account flagged.
+    # At the PC it goes only to the retry after a refusal it can fix (_login_run), as a login on every
+    # download gets an account flagged, or from the start to a site that needs it (_first_try_login).
     saved = settings_service.get_cookie_settings() if options.get("use_saved_cookies", True) else {}
-    _log_cookie_use(job_id, saved, options)
+    _log_cookie_use(job_id, saved, options, _login_from_the_start(url, options, saved))
     section = ranged and options.get("part_end") is not None
     wall = _WallClock(extended=bool(options.get("exact_cuts") and section),
                       may_extend=bool(options.get("allow_long")))
     spec = {"url": url, "audio_only": audio_only}
-    cookies = _apply_remembered_bot_check(job_id, url, options, spec)
+    cookies, once = _first_try_login(job_id, url, options, saved, spec)
     if options.get("allow_long"):
         spec["max_seconds"] = ytdlp_child.HARD_MAX_DURATION_SECONDS
     for key in ("part_start", "part_end", "exact_cuts", "max_height"):
@@ -905,14 +950,14 @@ def _download(job_id: str, url: str, tmp: str, audio_only: bool, options: dict |
             spec[key] = options[key]
     # No captions on a first try that carries the login (only while a bot check is remembered): a
     # caption failure would repeat the run, and the login goes once.
-    if options.get("captions") and not cookies:
+    if options.get("captions") and not once:
         spec["captions"] = list(options["captions"])
     watch = _SpaceWatch(tmp, floor=_free_floor, cap=options.get("member_cap"))
     lent = None
     with egress_proxy.GuardedProxy() as proxy:
         spec["proxy"] = proxy.url
         result, end, state = _run_child(job_id, tmp, spec, wall, watch)
-        if (spec.get("captions") and not cookies and "path" not in result and "rejected" not in result
+        if (spec.get("captions") and not once and "path" not in result and "rejected" not in result
                 and "subtitle" in str(result.get("error") or "").lower()
                 and not (state["out_of_space"] or state["too_slow"] or end.get("timed_out")
                          or end.get("cancelled") or background_jobs.is_cancel_requested(job_id))):
@@ -931,7 +976,7 @@ def _download(job_id: str, url: str, tmp: str, audio_only: bool, options: dict |
             background_jobs.update_progress(job_id, 0.02, "Downloading with ffmpeg...")
             result, end, state = _run_child(job_id, tmp, spec, wall, watch)
         # A run that carries the login is not repeated: the login goes to the site once per download.
-        if not cookies and _retryable(result, end, state):
+        if not once and _retryable(result, end, state):
             applog.get_logger().info("URL download failed with a likely temporary error; retrying once.")
             if _cancel_aware_sleep(job_id, RETRY_BACKOFF_SECONDS):
                 background_jobs.update_progress(job_id, 0.02, "Retrying the download...")
@@ -948,7 +993,7 @@ def _download(job_id: str, url: str, tmp: str, audio_only: bool, options: dict |
     if state["out_of_space"]:
         raise RuntimeError(_NO_ROOM if result.get("no_room") else _DISK_NEARLY_FULL)
     if state["too_slow"] or end.get("timed_out"):
-        raise RuntimeError(_too_slow(wall))
+        raise RuntimeError(_too_slow(wall, end))
     if end.get("cancelled"):
         raise background_jobs.JobCancelled(job_id)
     path = result.get("path")
@@ -1222,14 +1267,22 @@ def _run_download_job(job_id: str, drama_id: int, url: str, audio_only: bool, op
                 raise RuntimeError(_SAVE_FAILED) from None
             raise
         drama_service.set_source_url_once(drama_id, url)
+        # Every download states it: a later normal download brings its own picture back, and a
+        # part is never a picture that YouTube's player could show.
+        if (drama.get("external_video_id") or None) != options.get("external_video_id"):
+            db.update_drama(drama_id, external_video_id=options.get("external_video_id"))
         filled = link_details_service.fill_after_download(drama_id, link) if link is not None else []
         captions = _keep_site_captions(drama_id, captions_file, bool(options.get("use_site_captions")))
         background_jobs.set_result(job_id, {"kind": "url_media", "audio_only": bool(audio_only),
                                             "title_filled": "title_zh" in fields,
                                             "details_filled": filled,
                                             "kept_lines": bool(options.get("keep_lines")), **captions})
-        background_jobs.update_progress(job_id, 1.0, "Downloaded again. The lines were kept."
-                                        if options.get("keep_lines") else "Downloaded.")
+        done = "Downloaded again. The lines were kept." if options.get("keep_lines") else "Downloaded."
+        # Only at the PC: away from it no login is used anyway, and Settings is the owner's.
+        if (options.get("use_saved_cookies", True) and _quality_needs_login(url)
+                and not any(settings_service.get_cookie_settings().values())):
+            done = f"{done} {_BILIBILI_NO_LOGIN}"
+        background_jobs.update_progress(job_id, 1.0, done)
 
 
 _CLOCK_RE = re.compile(r"^\d{1,3}(:\d{1,2}){0,2}$")
@@ -1251,6 +1304,37 @@ def parse_clock(text, label: str):
     return seconds
 
 
+_KEEP_ON_SITE_WHOLE = "Keeping the video on YouTube works for a whole video, not a part or a download again."
+_KEEP_ON_SITE_YOUTUBE = "Keeping the video on YouTube needs a link to one YouTube video."
+
+
+def _redownload_link(drama_id, url, part_start, part_end, exact_cuts) -> str:
+    """The link to fetch the title's video again from: the one given, else the title's own."""
+    drama = ownership_service.require_drama(drama_id)
+    if not media_upload_service.has_media(drama, drama_id):
+        raise InvalidInputError(_NOTHING_TO_REDOWNLOAD)
+    if part_start is not None or part_end is not None or exact_cuts:
+        raise InvalidInputError(_REDOWNLOAD_PART)
+    if not (url or "").strip():
+        url = _title_link(drama_id)
+        if not url:
+            raise InvalidInputError(_NO_LINK_TO_REDOWNLOAD)
+    return url
+
+
+def _keep_on_site_id(url, keep_video_on_site, keep_lines, part_start, part_end, exact_cuts):
+    """The YouTube id to keep the picture of, or None when it isn't asked for; refuses what can't play from YouTube."""
+    if not keep_video_on_site:
+        return None
+    # A part or a re-download would put the lines on another clock than the YouTube player's.
+    if keep_lines or part_start is not None or part_end is not None or exact_cuts:
+        raise InvalidInputError(_KEEP_ON_SITE_WHOLE)
+    found = _youtube_video_id(url or "")
+    if found is None:
+        raise InvalidInputError(_KEEP_ON_SITE_YOUTUBE)
+    return found
+
+
 def _title_link(drama_id) -> str:
     drama = ownership_service.require_drama(drama_id)
     return (drama.get("source_url_full") or drama.get("source_url") or "").strip()
@@ -1259,7 +1343,7 @@ def _title_link(drama_id) -> str:
 def start_url_download(drama_id, url, audio_only, confirm_replace_audio=False, allow_long=False,
                        part_start=None, part_end=None, exact_cuts=False, max_height=None,
                        keep_lines=False, use_saved_cookies=True, use_site_captions=False, principal=None,
-                       login_after_bot_check=False) -> dict:
+                       login_after_bot_check=False, keep_video_on_site=False) -> dict:
     """Starts `urlmedia_<drama_id>`; poll GET /api/jobs/{job_id}. The job
     waits in line when MAX_PARALLEL_DOWNLOADS are running or the last start
     was under START_SPACING_SECONDS ago. 422 bad or private URL, wrong
@@ -1281,24 +1365,19 @@ def start_url_download(drama_id, url, audio_only, confirm_replace_audio=False, a
     which skips recognition. principal is the request's: a member's own upload size limit
     holds for a direct file link (three times it for a video-site download's folder),
     read when the download runs, and their rights are checked again when a queued
-    download starts."""
-    flags = (audio_only, confirm_replace_audio, allow_long, exact_cuts, keep_lines, use_site_captions)
+    download starts. keep_video_on_site (a plain YouTube video link only) downloads just the
+    sound and records the video's id, so the Watch page plays the picture from YouTube."""
+    flags = (audio_only, confirm_replace_audio, allow_long, exact_cuts, keep_lines, use_site_captions,
+             keep_video_on_site)
     if not all(isinstance(f, bool) for f in flags):
         raise InvalidInputError("audio_only, confirm_replace_audio, allow_long, exact_cuts, "
-                                "keep_lines and use_site_captions must be true or false.")
+                                "keep_lines, use_site_captions and keep_video_on_site must be true or false.")
+    external_id = _keep_on_site_id(url, keep_video_on_site, keep_lines, part_start, part_end, exact_cuts)
+    audio_only = audio_only or external_id is not None
     if use_site_captions and keep_lines:
         raise InvalidInputError("Downloading again keeps the lines, so it can't also take them from the site's captions.")
     if keep_lines:
-        drama = ownership_service.require_drama(drama_id)
-        if not media_upload_service.has_media(drama, drama_id):
-            raise InvalidInputError(_NOTHING_TO_REDOWNLOAD)
-        if part_start is not None or part_end is not None or exact_cuts:
-            raise InvalidInputError(_REDOWNLOAD_PART)
-        if not (url or "").strip():
-            url = _title_link(drama_id)
-            if not url:
-                raise InvalidInputError(_NO_LINK_TO_REDOWNLOAD)
-        confirm_replace_audio = True
+        url, confirm_replace_audio = _redownload_link(drama_id, url, part_start, part_end, exact_cuts), True
     if max_height is not None and (isinstance(max_height, bool)
                                    or max_height not in ytdlp_child.VIDEO_HEIGHTS):
         raise InvalidInputError("Unknown video quality.",
@@ -1318,6 +1397,7 @@ def start_url_download(drama_id, url, audio_only, confirm_replace_audio=False, a
                "part_end": end, "exact_cuts": exact_cuts if ranged else None,
                "max_height": None if audio_only else max_height, "keep_lines": keep_lines,
                "starter_id": (principal or {}).get("user_id"),
+               "external_video_id": external_id,
                "use_saved_cookies": use_saved_cookies is True, "use_site_captions": use_site_captions,
                "login_after_bot_check": login_after_bot_check is True and use_saved_cookies is not True,
                # A part's cues would start at the part's zero, and a direct file has no site.

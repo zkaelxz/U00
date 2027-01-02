@@ -1002,7 +1002,10 @@ def _starts_on_steps(boxes: list, page_width: int) -> tuple:
     steps, stepped = size_steps(page_width), [i for i, b in enumerate(boxes)
                                                  if b.get("kind") != "sfx" and not b.get("size_by_hand")]
     for i, step in zip(stepped, start_steps(steps, [starts[i] for i in stepped])):
-        starts[i] = step
+        # Lettering drawn on the art that is already larger than the big step keeps it, whatever size the
+        # balloons around it have: against their median a 41 px caption would drop to half its size.
+        floating = boxes[i].get("kind") in ("sign", "caption")
+        starts[i] = steps[0] if floating and starts[i] > steps[0] else step
     return starts, steps, stepped
 
 
@@ -1024,7 +1027,8 @@ def _standing_beside(b: dict, mask, regions: list, censored, standing: list | No
 
 def _roomier(page, fit: tuple, others: list, start: int, lines, style: TypesetStyle, draw) -> tuple:
     """`fit`, the (box, mask, size) at which floating text fits in those `lines`, or the same for the blank paper
-    round it or, when it is tiny, for its whole box, where that sets it larger. `draw`: the scratch pass."""
+    round it or, when it is tiny or has chopped words, for its whole box, where that sets it better.
+    `draw`: the scratch pass."""
     b, mask, size = fit
     wanted = min(start, style.scaled(scanlate_tuning.FLOATING_ROOM_BELOW_PX))
     column = mask is None and scanlate_room.is_column_over_art(b)
@@ -1033,7 +1037,9 @@ def _roomier(page, fit: tuple, others: list, start: int, lines, style: TypesetSt
     untraced = mask is None and not column
     if untraced and _runs_out(b, lines) and _over_a_drawing(page, b, lines):
         size = 0
-    if size >= wanted:
+    # Two words cut by a hyphen or more read badly at a size that is otherwise large enough.
+    chopped = (column or untraced) and _splits(lines) > 1
+    if size >= wanted and not chopped:
         return fit
     whole_box = np.ones((b["h"], b["w"]), bool)
     rooms = [] if column else scanlate_room.on_blank_paper(page, b, whole_box if untraced else mask, others)
@@ -1043,27 +1049,27 @@ def _roomier(page, fit: tuple, others: list, start: int, lines, style: TypesetSt
         x0, x1 = max(0, b["x"] - more), min(page.shape[1], b["x"] + b["w"] + more)
         wider = {**b, "x": x0, "w": x1 - x0}
         rooms += [(b, whole_box), (wider, np.ones((b["h"], x1 - x0), bool))]
-    # Two words cut by a hyphen or more read badly at a size that is otherwise large enough.
-    chopped = bool(column and b.get("own_rim")) and _splits(lines) > 1
-    if not untraced and (chopped or size < style.scaled(scanlate_tuning.TYPESET_COMFORT_PX)) and \
+    if (chopped or not untraced and size < style.scaled(scanlate_tuning.TYPESET_COMFORT_PX)) and \
             (whole := scanlate_room.beside(b if mask is not None else scanlate_room.widened(b, page.shape[1]), others)):
         rooms.append((whole, None))  # over any art in the box, as the original's letters were
-    best = (size, -len(lines))
+    best, cut = (size, -len(lines)), _splits(lines)
     for box, room in rooms:
-        if best[0] >= wanted or (box is wider and best[0]):
+        if (best[0] >= wanted and not chopped) or (box is wider and best[0]):
             break
         tried: dict = {}
         # An outlined caption stays near the size of the captions beside it, which have no room to win.
-        draw(box, room, wanted if b.get("own_rim") else start, report=tried, balance=False)
+        draw(box, room, max(wanted, size) if b.get("own_rim") else start, report=tried, balance=False)
         # Text too long for the box even at the smallest size runs out of it by fewer lines.
         got = (0 if untraced and _runs_out(box, tried.get("lines", ())) else tried.get("size", start),
                -len(tried.get("lines", ())))
-        over_art_pays = (got[0] >= scanlate_tuning.FLOATING_OVER_ART_MIN_GAIN * best[0]
-                         and _splits(tried.get("lines", ())) <= _splits(lines)) \
-            or (chopped and _splits(tried.get("lines", ())) < _splits(lines))
-        if got[0] and got > best and (room is not None or over_art_pays):
+        still_cut = _splits(tried.get("lines", ()))
+        over_art_pays = (got[0] >= scanlate_tuning.FLOATING_OVER_ART_MIN_GAIN * best[0] and still_cut <= cut) \
+            or (chopped and still_cut < cut)
+        # Larger letters are no gain where the room was wanted for whole words.
+        if got[0] and got > best and not (chopped and still_cut > cut) and (room is not None or over_art_pays):
             # Its new room is no balloon's shape, so over art it keeps the glow of floating text.
             fit, best = ({**box, "no_balloon": True} if untraced else box, room, got[0]), got
+            cut = still_cut if chopped else cut
     return fit
 
 
@@ -1168,7 +1174,7 @@ def _lettering_box(gray, b: dict) -> dict:
     # A sentence read as a sign has no rim to keep off, and English in capitals is wider than the
     # Korean or Chinese it replaces, so narrowing the box to the source ink left it a few pixels tall.
     # Letters with a rim of their own stand on the picture, whose specks passed for them here.
-    if b.get("kind_rule") == "wordy_sfx" or b.get("own_rim"):
+    if b.get("kind_rule") in ("wordy_sfx", "blends") or b.get("own_rim"):
         return b
     import cv2
     x0, y0 = max(0, b["x"]), max(0, b["y"])

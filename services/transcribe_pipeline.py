@@ -786,13 +786,15 @@ class _PipelineRun:
                 or not self.segments or rep.cancelled()):
             return
         started = time.monotonic()
+        # The run's own top slice, not Whisper's: after Qwen3-ASR's step 2 the bar is already there.
+        start = RUNNING_MAX * REALIGN_START
 
         def progress(frac, text):
-            rep.progress(self.stage_max * (REALIGN_START + (1 - REALIGN_START) * frac), text)
+            rep.progress(start + (RUNNING_MAX - start) * frac, text)
 
         self.segments, note, stats = fuse_retime.run(
             self.segments, self.audio_path, use_gpu=o.use_gpu, cancel_check=rep.raise_if_cancelled,
-            stage=lambda text: rep.stage(text, frac=self.stage_max * REALIGN_START).start(),
+            stage=lambda text: rep.stage(text, frac=start).start(),
             progress=progress, on_device=lambda label: self.qwen_device.__setitem__("FuseAlign timing", label),
             on_gpu_fallback=lambda exc: self._qwen_on_fallback("FuseAlign timing", exc),
             release=whisper_models.release_gpu_models)

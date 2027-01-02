@@ -260,9 +260,11 @@ matches stay below; if no engine is available it says so and search still works.
   a playlist or channel, or "This video is 7 h 42 m; the limit is 6 h".
 - **A link started at the PC** is tried without your saved cookie login first, and the login is used once
   only if the site refuses without it (a bot check, or a members-only, age-restricted or private video). Once
-  YouTube has answered with its bot check, YouTube links use the login straight away for 24 hours, and a
+  YouTube has answered with its bot check, YouTube links use the login straight away for an hour, and a
   link that may not use the login (a guest's, or a part) says "YouTube is asking this connection to sign in"
-  instead of trying (the site's captions are not fetched with those downloads). It ends after the 24 hours, and the next login-free success clears it.
+  instead of trying (the site's captions are not fetched with those downloads). It ends after the hour, and the next login-free success clears it.
+- **Bilibili links started at the PC** use the saved cookie login from the first try, because Bilibili gives a
+  signed-out download lower quality instead of refusing it. With no login saved, the finished download says so.
 - **A YouTube link from a phone or another device**: it is fetched without the PC's saved cookie login. If
   YouTube answers with its "confirm you're not a bot" check, a signed-in account's download tries once more with
   that login, only for a public video and never for a part; a private, members-only or sign-in-only video stops
@@ -274,6 +276,13 @@ matches stay below; if no engine is available it says so and search still works.
   faster; keep 1080p or higher for titles whose subtitles are read off the picture. If the site has nothing
   that small, the smallest it has is used. The choice is remembered per title. It is not shown for Audio only
   or a direct file link.
+- **Keep video on YouTube**: for a link to one YouTube video (in a title's **From a URL** or under **Change options**
+  on the Add page), only the sound is downloaded, which is far smaller and faster. The title's Watch page then plays
+  the picture from YouTube's own player with your lines beside it, and full screen keeps them in a strip under a
+  slightly smaller picture. It needs internet, the picture is gone if YouTube removes the video, and a members-only,
+  age-restricted or embedding-off video plays the sound instead. Exporting the video, reading burned-in subtitles and
+  offline watching don't work for that title. Not for a part or **Download again**. The normal download stays the
+  default.
 - **Site captions**: a download from a video site (YouTube, Bilibili and others yt-dlp supports) also saves
   the site's own captions in your title's language when it has any (the person-made track first, else the
   site's machine-made one). They are hints: Whisper's name prompt starts with the first words of them, and the

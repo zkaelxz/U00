@@ -456,6 +456,9 @@ def _confined_file(base: str, name, allowed: tuple):
     return path
 
 
+_YOUTUBE_ID = re.compile(r"[A-Za-z0-9_-]{11}")
+
+
 def _media_paths(drama_id: int, drama: dict) -> dict:
     """{kind: (media_type, absolute path)} for files that pass
     _confined_file, video preferred over audio for the original.
@@ -480,15 +483,20 @@ def _media_paths(drama_id: int, drama: dict) -> dict:
 def get_media_availability(drama_id: int) -> dict:
     """What the Watch / listen panel can show, without any path:
     {drama_id, original: "video"|"audio"|None, narration,
-    caption_tracks: [labels], captions_overlay}. captions_overlay is
-    False for an audio-only original."""
+    caption_tracks: [labels], captions_overlay, external_video}. captions_overlay is
+    False for an audio-only original. external_video is {"kind": "youtube", "id"} for a title
+    whose picture stays on YouTube (only its sound was downloaded), else None."""
     drama = _require_drama(drama_id)
     media = _media_paths(drama_id, drama)
     original = media.get("original", (None, None))[0]
     labels = list(caption_tracks(_lines(drama_id)))
+    # A video file of its own wins: it is the picture that exports, burned-in reading and offline use need.
+    external = drama.get("external_video_id")
+    external_video = ({"kind": "youtube", "id": external}
+                      if original != "video" and isinstance(external, str) and _YOUTUBE_ID.fullmatch(external) else None)
     return {"drama_id": drama_id, "original": original,
             "narration": "narration" in media, "caption_tracks": labels,
-            "captions_overlay": original == "video" and bool(labels)}
+            "captions_overlay": original == "video" and bool(labels), "external_video": external_video}
 
 
 # ---------------------------------------------------------------------------

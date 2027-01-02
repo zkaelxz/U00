@@ -658,8 +658,14 @@ class TestAutoOcrBackend:
         monkeypatch.setattr(__import__("image_ocr.ocr", fromlist=["ocr"]), "backend_problem", lambda *a, **k: None)
         assert scanlate.auto_ocr_backend("zh") == "rapidocr"
 
-    def test_korean_defaults_to_rapidocr(self, monkeypatch):
+    def test_korean_defaults_to_rapidocr_with_hayai_beside_it(self, monkeypatch):
         monkeypatch.setattr(__import__("image_ocr.ocr", fromlist=["ocr"]), "backend_problem", lambda *a, **k: None)
+        assert scanlate.auto_ocr_backend("ko") == "rapidocr+hayai"
+
+    def test_korean_falls_back_to_rapidocr_alone_when_hayai_cannot_read(self, monkeypatch):
+        from image_ocr import ocr
+        monkeypatch.setattr(ocr, "backend_problem",
+                            lambda backend, *a, **k: object() if backend == "hayai_ocr" else None)
         assert scanlate.auto_ocr_backend("ko") == "rapidocr"
 
     def test_unknown_language_falls_back_to_tesseract(self):
@@ -1436,6 +1442,17 @@ class TestEnglishIsLetteredInAFewSizes:
         steps = scanlate_render.size_steps(690)
         assert steps[1] == 21
         assert scanlate_render.start_steps(steps, [34, 35, 34, 22, 18]) == [21, 21, 21, 21, 17]
+
+    def test_a_caption_on_the_art_larger_than_the_big_step_keeps_it_among_balloons_of_the_same_size(self):
+        boxes = [{"kind": k, "font_size": 41 if k == "sign" else 34} for k in ("sign", "bubble", "bubble", "bubble")]
+        starts, steps, _ = scanlate_render._starts_on_steps(boxes, 690)
+        assert starts == [steps[0], steps[1], steps[1], steps[1]]
+
+    def test_a_sign_blended_into_the_art_is_lettered_across_its_whole_box(self):
+        gray = np.full((200, 400), 240, np.uint8)
+        gray[80:120, 140:260] = 20
+        box = {"x": 0, "y": 0, "w": 400, "h": 200, "kind": "sign", "kind_rule": "blends"}
+        assert scanlate_render._lettering_box(gray, box) == box
 
     def test_a_text_that_does_not_fit_drops_a_whole_step_never_in_between(self):
         steps = scanlate_render.size_steps(760)

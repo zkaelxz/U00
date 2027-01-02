@@ -12,6 +12,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 
 import { hasStatus } from '../../../api/client'
+import { parseStreamUrl } from '../../live/embedLogic'
 import { startUrlDownload } from '../../../api/sourcesImport'
 import { VIDEO_HEIGHTS } from '../../../types/sourcesImport'
 import type { UrlDownloadRequest, VideoHeight } from '../../../types/sourcesImport'
@@ -68,6 +69,8 @@ export function UrlDownload({ dramaId, hasAudio, hasSourceVideo, readsBurnedInSu
   const [keepLines, setKeepLines] = useState(false)
   // Kept for this visit only, like Replace: taking the site's captions as the lines is a choice per download.
   const [siteCaptions, setSiteCaptions] = useState(false)
+  // "Keep video on YouTube": kept for this visit only, like Replace; a whole YouTube video only.
+  const [keepOnYoutube, setKeepOnYoutube] = useState(false)
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState<unknown>(null)
   // The server says the drama has audio even if the status we read did not.
@@ -99,13 +102,16 @@ export function UrlDownload({ dramaId, hasAudio, hasSourceVideo, readsBurnedInSu
   const hasPart = !again && (partStart.trim() !== '' || partEnd.trim() !== '')
   // The server's own words for why it refused (services/url_media_service.py failed_reason).
   const refusedFor = job?.status === 'error' ? (job.result as { failed_reason?: string } | null | undefined)?.failed_reason : undefined
-  const audioOnlyResult = audioOnly || isDirectAudioUrl(url)
+  const canKeepOnYoutube = parseStreamUrl(url)?.kind === 'youtube' && !again && !hasPart
+  const keepOn = keepOnYoutube && canKeepOnYoutube
+  const audioOnlyResult = audioOnly || keepOn || isDirectAudioUrl(url)
 
   const start = (anyway = false) => {
     if (reason || busy || starting) return
     setStarting(true)
     setError(null)
-    const body: UrlDownloadRequest = { url: url.trim(), audio_only: audioOnly, confirm_replace_audio: !again && audioThere && replace }
+    const body: UrlDownloadRequest = { url: url.trim(), audio_only: audioOnly || keepOn, confirm_replace_audio: !again && audioThere && replace }
+    if (keepOn) body.keep_video_on_site = true
     if (again) body.keep_lines = true
     if (siteCaptions && !again && !hasPart && !isDirectMediaUrl(url)) body.use_site_captions = true
     if (anyway) body.allow_long = true
@@ -150,6 +156,14 @@ export function UrlDownload({ dramaId, hasAudio, hasSourceVideo, readsBurnedInSu
         <Field label="Audio only">
           <Toggle checked={audioOnly} onChange={setAudioOnly} />
         </Field>
+        {canKeepOnYoutube && (
+          <Field
+            label="Keep video on YouTube"
+            help="Downloads only the sound, which is much smaller and faster. The Watch page plays the picture from YouTube with your lines. It needs internet, and the picture is gone if YouTube removes the video. Export with the video, reading burned-in subtitles and offline watching don't work for this title."
+          >
+            <Toggle checked={keepOnYoutube} onChange={setKeepOnYoutube} />
+          </Field>
+        )}
         {!audioOnlyResult && !isDirectMediaUrl(url) && (
           <Field
             label="Video quality"

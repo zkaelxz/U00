@@ -67,6 +67,15 @@ export function unreadableReserveNote(m: LoadedModels['memory']): string {
   return names.length ? `Can't read ${names.join(' or ')} here, so the keep-free setting is not enforced for it.` : ''
 }
 
+/** Free app models leaves Whisper loaded (freeing it while the app runs crashed it), so say so beside the button. */
+export const whisperStaysNote = (d: LoadedModels) =>
+  d.app.models.some((m) => m.kind === 'Whisper')
+    ? 'Free app models leaves Whisper loaded: freeing it while Baihe runs can crash the app. Restarting Baihe frees it.'
+    : ''
+
+/** Whether Free app models has anything it would free. */
+export const anythingToFree = (d: LoadedModels) => d.app.models.some((m) => m.kind !== 'Whisper')
+
 export const llamaLine = (running: boolean) => `llama.cpp server: ${running ? 'running' : 'not found'}`
 
 export function refreshedLine(iso: string): string {

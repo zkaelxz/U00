@@ -44,6 +44,7 @@ import subtitle_parse
 from services import (cover_art_service, drama_service, media_upload_service, narration_service, ownership_service,
                       settings_service)
 from engine_backends.redaction import redact_secrets
+from lib import inherited_access
 from lib.errors import ConflictError, InvalidInputError, NotFoundError
 
 log = logging.getLogger(__name__)
@@ -802,7 +803,7 @@ def start_ocr_chapter(drama_id: int, images, backend: str = "tesseract",
     with media_upload_service.folder_write(drama_id):
         _check_idle(drama_id)
 
-        stage = tempfile.mkdtemp(prefix=".ocr_", dir=db.drama_dir(drama_id))
+        stage = inherited_access.make_dir(".ocr_", db.drama_dir(drama_id))
         try:
             paths = []
             for n, ((_name, f), ext) in enumerate(zip(images, exts), 1):

@@ -718,6 +718,9 @@ class MediaUrlDownloadRequest(BaseModel):
     # "Use the site's captions": make the video site's own captions the title's lines (when it
     # has none) instead of recognizing the speech. Without it they are kept only as hints.
     use_site_captions: StrictBool = False
+    # A YouTube video link only: download just the sound and play the picture from YouTube on the
+    # Watch page. Not with a part or keep_lines.
+    keep_video_on_site: StrictBool = False
 
 
 class MediaUrlDownloadStarted(BaseModel):

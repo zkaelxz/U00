@@ -161,6 +161,9 @@ def _add_run_summary_column(conn):
 # 0 for the everyday engine stamped when it was made, which the stored name alone can't
 # tell apart from a choice. NULL: made before this was recorded.
 _ENGINE_CHOSEN_COLUMN = ("translation_engine_chosen", "INTEGER")
+# The YouTube video id whose picture plays from YouTube's own player because only the sound
+# was downloaded; NULL: the title has its own file.
+_EXTERNAL_VIDEO_COLUMN = ("external_video_id", "TEXT")
 
 
 def _migrate_drama_columns(conn):
@@ -256,7 +259,7 @@ def _migrate_drama_columns(conn):
                           # detection, speaker counts, extra names, prompt override).
                           ("transcribe_start_json", "TEXT"),
                           # JSON: an imported ASS file's styles and canvas, for ASS export.
-                          ("ass_styles", "TEXT"), ("episode_brief", "TEXT"), ("created_by_user_id", "INTEGER"), ("added_via", "TEXT"), _ENGINE_CHOSEN_COLUMN]:
+                          ("ass_styles", "TEXT"), ("episode_brief", "TEXT"), ("created_by_user_id", "INTEGER"), ("added_via", "TEXT"), _ENGINE_CHOSEN_COLUMN, _EXTERNAL_VIDEO_COLUMN]:
         if col not in drama_cols:
             db._safe_alter(conn, f"ALTER TABLE dramas ADD COLUMN {col} {coltype}")
     # Here, not with the other indexes: an old library gets these columns
