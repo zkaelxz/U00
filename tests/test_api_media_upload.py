@@ -1091,6 +1091,19 @@ def test_replacing_a_video_with_audio_leaves_other_modes_alone(client, isolated_
     assert db.get_drama(did)["transcript_mode"] == mode
 
 
+def test_new_sound_forgets_the_picture_kept_on_the_site_with_the_old(client, isolated_db, tmp_path):
+    # Watch would play that picture against the new sound's lines.
+    import db
+    from services import media_upload_service as m
+    did = db.create_drama(title_en="D")
+    src = tmp_path / "a.mp3"
+    src.write_bytes(b"media")
+    m.install_media(did, {"audio_filename": (str(src), "source", ".mp3")}, external_video_id="abcdefghijk")
+    assert db.get_drama(did)["external_video_id"] == "abcdefghijk"
+    assert _replace_with_audio(client, did).status_code == 200
+    assert db.get_drama(did)["external_video_id"] is None
+
+
 def test_first_audio_on_an_empty_title_means_transcribe_it(isolated_db, tmp_path):
     import db
     from services import media_upload_service as m

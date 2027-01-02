@@ -535,6 +535,9 @@ def install_media(drama_id, new_files, transcribe_new_audio=False, origin_link=N
                             "Try again in a minute.")
     ddir = db.drama_dir(drama_id)
     old = db.get_drama(drama_id) or {}
+    # A picture kept on the video site belongs to the sound downloaded with it: Watch would play it against the new
+    # sound's lines.
+    fields.setdefault("external_video_id", None)
     # An old video kept beside new audio would be shown in Review and muxed
     # into exports with sound that isn't its own.
     for field in _MEDIA_FIELDS:
