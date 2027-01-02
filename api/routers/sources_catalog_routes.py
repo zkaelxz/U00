@@ -85,7 +85,7 @@ def post_settings(payload: SourcesSettingsUpdate):
 
 
 # PC-only: it makes one outbound request, like the settings write next to it.
-@router.post("/rotating-site/follow", dependencies=[local_only()], response_model=SourcesSettings,
+@router.post("/settings/rotating-site-follow", dependencies=[local_only()], response_model=SourcesSettings,
              summary="Look for the rotating extension-only site's new address (at most once a day)",
              responses=_ERR)
 def post_follow_rotating_site():

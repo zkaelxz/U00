@@ -127,7 +127,7 @@ export const checkSourceStages = (name: string, f?: Fetch) =>
 export const updateSourcesSettings = (changes: SourcesSettingsUpdate, f?: Fetch) =>
   postJson<SourcesSettings>(`${BASE}/settings`, changes, pcOnlyFetch(f))
 export const followRotatingSite = (f?: Fetch) =>
-  postJson<SourcesSettings>(`${BASE}/rotating-site/follow`, {}, pcOnlyFetch(f))
+  postJson<SourcesSettings>(`${BASE}/settings/rotating-site-follow`, {}, pcOnlyFetch(f))
 export const clearSourcesCache = (f?: Fetch) =>
   postJson<SourceCacheStats>(`${BASE}/cache/clear`, { confirm: true }, pcOnlyFetch(f))
 export const rollbackProfile = (domain: string, kind: string, version: number, f?: Fetch) =>
