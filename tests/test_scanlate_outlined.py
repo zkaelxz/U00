@@ -191,10 +191,12 @@ def test_a_column_on_the_picture_is_widened_at_a_readable_size_too(monkeypatch, 
     """A narrower face fits a column large enough, but only with its words cut."""
     short = {"kind_confidence": scanlate_tuning.ON_ART_SIGN_CONFIDENCE, "own_rim": own_rim, "w": 110, "h": 340,
              "translated_text": "Our preparations are entirely completed."}
-    monkeypatch.setattr(scanlate_room, "is_column_over_art", lambda _: False)
-    size, lines = _column(monkeypatch, **short)
+    # A context, not monkeypatch.undo(): undo() also takes back the fixture's pin of the comic face, and the
+    # second column would then be set in a system face, which is not the comparison this test makes.
+    with monkeypatch.context() as patch:
+        patch.setattr(scanlate_room, "is_column_over_art", lambda _: False)
+        size, lines = _column(monkeypatch, **short)
     assert size >= scanlate_tuning.FLOATING_ROOM_BELOW_PX and sum(n.endswith("-") for n in lines) > 1
-    monkeypatch.undo()
     wider_size, wider = _column(monkeypatch, **short)
     assert not any(n.endswith("-") for n in wider) and wider_size >= size
 

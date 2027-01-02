@@ -300,7 +300,9 @@ def _lettered(mask, **kw):
 
 @pytest.mark.comic_face
 def test_squeezing_is_on_by_default_and_stays_inside_the_balloon():
-    mask = _narrow_oval()
+    # A little roomier than the default oval: the smaller one is squeezed only under Pillow's raqm layout, and
+    # Windows wheels have no raqm, so the test would fail there for the layout engine, not for the squeeze.
+    mask = _narrow_oval(68, 124)
     img, squeezed = _lettered(mask, squeeze=True)
     assert squeezed.get("squeeze") in (0.92, 0.85) and squeezed["size"] >= scanlate_tuning.TYPESET_COMFORT_PX
     ink = np.asarray(img.convert("L")) < 128
