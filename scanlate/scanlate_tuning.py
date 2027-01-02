@@ -534,7 +534,7 @@ FLOATING_ROOM_SPECK_SHARE = 0.004
 # edge of a round lobe. Ovals get a smaller share: with none, the widest line touched the rim of round
 # and spiky balloons (owner, 2027-01-02); the comfortable-size fallback passes still drop it when text would shrink.
 TYPESET_SIDE_PAD_EM = 0.6
-TYPESET_OVAL_SIDE_PAD_EM = 0.45
+TYPESET_OVAL_SIDE_PAD_EM = 0.75
 # Lettering is followed when the angle at which its ink lines up into the sharpest rows is
 # between MIN and MAX degrees and lines it up at least MIN_GAIN times better than level
 # does; a flatter slant is scan noise and a steeper one is a vertical column. A mark
