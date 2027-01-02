@@ -5,7 +5,7 @@ import type { ReviewLine } from '../../types/review'
 import { START_SLACK_S } from '../reader/readAlongLogic'
 import {
   checkStep, freshServerPlace, hasMoved, linesToCheck, newerPlace,
-  attentionIndex, clockTenths, currentLine, fieldKey, fixIsDirty, focusAfterFix, FOLLOW_AT, FOLLOW_PAUSE_MS, followPaused, followScroll,
+  attentionIndex, CAPTION_HOLD_S, captionShown, clockTenths, currentLine, fieldKey, fixIsDirty, focusAfterFix, FOLLOW_AT, FOLLOW_PAUSE_MS, followPaused, followScroll,
   lineHeading, lineToFix, loopLineAt, openFix, OWN_SCROLL_MS, ownScrollUntil, parkedOutcome, parkFix, positionKey, readParkedFix,
   quietSkip, QUIET_LEAD_S, resumePoint, rowMeta, saveFix, SPEAKER_COLOURS, setParkedAside, speakerSlots, spokenOrder, stepIndex, takeParked, titleKindAndLanguages, unparkedFix, unparkFix, verdictChange, watchKey,
   watchVerb, type LineFix,
@@ -517,5 +517,15 @@ describe('freshServerPlace', () => {
     expect(freshServerPlace({ seconds: 300, at: 9000 }, 120)).toEqual({ seconds: 300, at: 9000 })
     expect(freshServerPlace({ seconds: 300, at: 9000 }, null)).toEqual({ seconds: 300, at: 9000 })
     expect(freshServerPlace(null, 300)).toBeNull()
+  })
+})
+
+describe('captionShown', () => {
+  it('shows the caption through the line and a short hold after it, then clears while the list keeps the line', () => {
+    const line = { end: 10 }
+    expect(captionShown(line, 5)).toBe(true)
+    expect(captionShown(line, 10 + CAPTION_HOLD_S)).toBe(true)
+    expect(captionShown(line, 10 + CAPTION_HOLD_S + 0.1)).toBe(false)
+    expect(captionShown(null, 0)).toBe(false)
   })
 })
