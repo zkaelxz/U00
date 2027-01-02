@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { LoadedModels } from '../../api/loadedModels'
-import { gpuJobLine, gpuLine, llamaLine, loadedRows, memoryLine, ollamaWhere, refreshedLine, unreadableReserveNote } from './loadedModelsModel'
+import { anythingToFree, gpuJobLine, gpuLine, llamaLine, loadedRows, memoryLine, ollamaWhere, refreshedLine, unreadableReserveNote, whisperStaysNote } from './loadedModelsModel'
 
 const base: LoadedModels = {
   checked_at: '2026-10-07T10:00:00+00:00',
@@ -88,5 +88,18 @@ describe('memoryLine', () => {
   it('says so when a reserve is set but that memory cannot be read', () => {
     expect(unreadableReserveNote({ vram: ok, ram: ok })).toBe('')
     expect(unreadableReserveNote({ vram: ok, ram: { ...unknown, reserved_bytes: 1 } })).toContain('RAM')
+  })
+})
+
+describe('Free app models and Whisper', () => {
+  const whisper = { name: 'large-v3-turbo', kind: 'Whisper', device: 'GPU' as const }
+  const aligner = { name: 'Qwen3 forced aligner', kind: 'Alignment', device: 'GPU' as const }
+  it('says Whisper stays loaded only while one is', () => {
+    expect(whisperStaysNote({ ...base, app: { state: 'ok', models: [whisper] } })).toContain('Restarting Baihe frees it')
+    expect(whisperStaysNote({ ...base, app: { state: 'ok', models: [aligner] } })).toBe('')
+  })
+  it('has nothing to free when Whisper is all that is loaded', () => {
+    expect(anythingToFree({ ...base, app: { state: 'ok', models: [whisper] } })).toBe(false)
+    expect(anythingToFree({ ...base, app: { state: 'ok', models: [whisper, aligner] } })).toBe(true)
   })
 })

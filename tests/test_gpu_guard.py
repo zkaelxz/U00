@@ -238,9 +238,10 @@ class TestIdleModels:
     def test_held_message_names_a_kept_whisper_model(self, monkeypatch):
         monkeypatch.setitem(whisper_models._whisper_model_cache, "k_gpu", object())
         gpu_guard.tick(reading=(500.0, COOL))
-        assert "Loaded now" in gpu_guard.hold_reason()
+        assert "restarting Baihe frees it" in gpu_guard.hold_reason()
+        assert "Loaded now" not in gpu_guard.hold_reason() and "transcription ends" not in gpu_guard.hold_reason()
         monkeypatch.delitem(whisper_models._whisper_model_cache, "k_gpu")
-        assert "Loaded now" not in gpu_guard.hold_reason()
+        assert "Whisper" not in gpu_guard.hold_reason()
 
     def test_nothing_is_unloaded_while_a_job_runs(self, _library):
         release = threading.Event()

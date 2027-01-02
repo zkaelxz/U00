@@ -707,6 +707,13 @@ def _fetch_anime_whisper(token) -> str:
     except ModelDownloadError:
         raise
     except PermissionError as exc:
+        if getattr(exc, "winerror", None) in _FILE_IN_USE_WINERRORS:
+            # Windows reports a file another process holds open as a PermissionError too, and no
+            # change of rights fixes that.
+            raise ModelDownloadError(
+                "A file in the anime_whisper folder is open in another program, or in a transcription "
+                "that is using it, so it can't be replaced. Wait for that to finish or restart Baihe, "
+                "then download again.") from exc
         # An install made under another Windows account, or with inheritance off, is not
         # writable by the service account; only the owner can fix that, so say so plainly.
         raise ModelDownloadError(
@@ -726,6 +733,9 @@ def _fetch_anime_whisper(token) -> str:
         if partial:
             shutil.rmtree(partial, ignore_errors=True)
 
+
+# ERROR_SHARING_VIOLATION and ERROR_LOCK_VIOLATION.
+_FILE_IN_USE_WINERRORS = (32, 33)
 
 GPU_RUNTIME_MISSING_REASON = (
     "The CUDA 12 runtime libraries that Whisper needs on the GPU (cuBLAS) aren't installed on this PC.")

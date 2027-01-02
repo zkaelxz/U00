@@ -21,8 +21,16 @@ def _alone(image: dict) -> dict:
     return {k: v for k, v in image.items() if k not in ("pair_role", "pair_cut")}
 
 
+def _part(image: dict, content: bytes) -> dict:
+    """A part to read, without its page's address: a part's answer saved under the page's address would
+    be served as the whole page on the next visit, whenever the joined page is not saved over it."""
+    return {k: v for k, v in _alone(image).items() if k not in ("fetch_url", "fetch_origin", "fetch_cookie")} | {
+        "content": content, "content_type": "image/png"}
+
+
 def _parts(upper: dict, lower: dict) -> tuple:
-    """The two pictures stacked and cut again at the pair's gutter row, as PNG bytes."""
+    """The two pictures stacked and cut again at the pair's gutter row, as PNG bytes, and the lower
+    picture's height in the stack (it is scaled to the upper's width)."""
     from PIL import Image
     cut = upper["pair_cut"]
     with Image.open(io.BytesIO(upper["content"])) as top, Image.open(io.BytesIO(lower["content"])) as bottom:
@@ -37,7 +45,7 @@ def _parts(upper: dict, lower: dict) -> tuple:
             buffer = io.BytesIO()
             stack.crop(box).save(buffer, "PNG", compress_level=1)
             out.append(buffer.getvalue())
-    return out[0], out[1]
+    return out[0], out[1], bottom.height
 
 
 def _picture(result: dict):
@@ -106,17 +114,16 @@ def read_pair(upper: dict, lower: dict, job: dict, turns: tuple, translate, look
     # alone brings the pair back together, so no bubble is half in each version.
     if allowed and (job.get("redo") or all(s is None for s in saved) or (any(halves) and not all(halves))):
         try:
-            first_part, second_part = _parts(upper, lower)
-            heights = [page_capture_checks.image_size(upper["content"])[1],
-                       page_capture_checks.image_size(lower["content"])[1]]
+            first_part, second_part, lower_height = _parts(upper, lower)
+            heights = [page_capture_checks.image_size(upper["content"])[1], lower_height]
         except Exception:
             first_part = None
         if first_part is not None:
-            one = translate(_alone({**upper, "content": first_part, "content_type": "image/png"}), turns[0])
+            one = translate(_part(upper, first_part), turns[0])
             first_done()
             if one[0] != "page":
                 return _alone_pair(upper, lower, turns, translate, one)
-            two = translate(_alone({**lower, "content": second_part, "content_type": "image/png"}), turns[1])
+            two = translate(_part(lower, second_part), turns[1])
             if two[0] != "page":
                 return _alone_pair(upper, lower, turns, translate, one, two)
             joined = None
