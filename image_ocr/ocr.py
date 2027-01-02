@@ -76,7 +76,7 @@ def default_hardsub_backend(source_language: str) -> str:
     return "auto" if source_language in ("zh", "ko", "ja") else "tesseract"
 
 
-def auto_ocr_backend(source_language: str) -> str:
+def auto_ocr_backend(source_language: str, without_hayai: bool = False) -> str:
     """
     Default OCR backend by source language: hayai_ocr for Japanese when
     installed (SigLIP2 encoder, ja/zh/ko/en, higher accuracy than
@@ -90,11 +90,11 @@ def auto_ocr_backend(source_language: str) -> str:
     scanlate.ocr_box_region()'s own `backend` parameter.
     """
     if source_language == "ja":
-        return "hayai_ocr" if hayai_usable() else "manga_ocr"
+        return "manga_ocr" if without_hayai or not hayai_usable() else "hayai_ocr"
     if source_language in ("zh", "ko"):
         # Callers don't pass an installed-check, so a PC without RapidOCR must not be sent to it.
         if backend_problem("rapidocr") is None:
-            if source_language == "ko" and hayai_usable():
+            if source_language == "ko" and not without_hayai and hayai_usable():
                 return KO_HAYAI_BACKEND
             return "rapidocr"
         return "paddle" if backend_problem("paddle") is None else "tesseract"
@@ -1084,6 +1084,39 @@ def ensure_hayai_weights() -> None:
         # Any failure, not only an unreachable hub: Auto must stop sending pages to a reader that can't load.
         _hub_down_until[HAYAI_OCR_REPO] = time.monotonic() + _HUB_RETRY_SECONDS
         raise
+
+
+_hayai_fetch_lock = threading.Lock()
+_hayai_fetch_thread: threading.Thread | None = None
+
+
+def reader_while_hayai_downloads(source_language: str) -> str | None:
+    """For a request that must not wait on a download (the phone's page reads): the reader to use now when
+    Auto would pick Hayai but its weights are not on disk yet, with one background download started so a
+    later page gets Hayai. None when nothing changes: the weights are here, or Auto would not pick Hayai
+    anyway. A page read with the named reader must not be kept as Hayai's read."""
+    if source_language not in ("ja", "ko") or hayai_ocr_on_disk() or not hayai_usable():
+        return None
+    _start_hayai_fetch()
+    return auto_ocr_backend(source_language, without_hayai=True)
+
+
+def _start_hayai_fetch() -> None:
+    global _hayai_fetch_thread
+    with _hayai_fetch_lock:
+        if _hayai_fetch_thread is not None and _hayai_fetch_thread.is_alive():
+            return
+        _hayai_fetch_thread = threading.Thread(target=_fetch_hayai_quietly, name="hayai-weights", daemon=True)
+        _hayai_fetch_thread.start()
+
+
+def _fetch_hayai_quietly() -> None:
+    import logging
+    from engine_backends.redaction import redact_secrets
+    try:
+        ensure_hayai_weights()
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Hayai OCR's weights could not be downloaded: %s", redact_secrets(str(exc)))
 
 
 _hayai_code_seen: tuple = (None, False)   # (what was hashed, whether it was refused), replaced whole

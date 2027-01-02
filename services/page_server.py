@@ -778,6 +778,7 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
     newly_stored, reused_rev = False, 0
     temp_path = None
     typeset_image, kept_read = "", None
+    interim_reader = False
 
     reuse_saved = busy = claim = None
     read_seconds = 0.0
@@ -820,6 +821,12 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
             if reuse_saved is None and busy is None:
                 lang = _page_source_language(drama, source_language, source_url)
                 ocr_backend = config.get("ocr_backend") or None
+                if ocr_backend is None:
+                    # A page read never waits on the reader's download: the older reader reads it while one
+                    # download runs in the background.
+                    from image_ocr import ocr
+                    ocr_backend = ocr.reader_while_hayai_downloads(lang)
+                    interim_reader = ocr_backend is not None
                 read_started = time.monotonic()
                 bubbles, detect_notes = _detect_and_ocr_page(
                     image_path, lang,
@@ -883,6 +890,7 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
     return {
         **({"typeset": True, "typeset_image": typeset_image} if typeset_image else {}),
         **({"_kept_read": kept_read} if kept_read is not None else {}),
+        **({"_interim_reader": True} if interim_reader else {}),
         "width": width, "height": height,
         "regions": page_capture_checks.regions_for_response(bubbles),
         "notes": notes,

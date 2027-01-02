@@ -1128,6 +1128,9 @@ def _translate_fresh(image: dict, job: dict, turn, cache_key: str | None, starte
             cover_confirmed=_called_a_cover(image, job), name_memory=_name_memory(job))
         # Never part of an answer: the phone, the memory cache and the full-key entry get the trimmed regions.
         kept_read = result.pop("_kept_read", None)
+        # Read by the older reader while Hayai's weights download: shown now, but not kept as the new reader's read.
+        if result.pop("_interim_reader", False):
+            cache_key, kept_read = None, None
     except page_turns.Stopped:
         return "stopped", None
     except page_server.EndpointError as e:

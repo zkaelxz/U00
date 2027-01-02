@@ -139,6 +139,53 @@ class TestWeightsAfterTheUpdate:
         assert run._fetch_hayai_weights("j", "rapidocr") is False
 
 
+class TestPageReadNeverWaitsOnDownload:
+    """The phone's page reads use the older reader while Hayai's weights download in the background."""
+
+    @pytest.fixture(autouse=True)
+    def _setup(self, monkeypatch):
+        import threading
+        from lib import model_offline
+        monkeypatch.setattr(ocr_module, "backend_problem", lambda *a, **k: None)
+        monkeypatch.setattr(ocr_module, "hayai_code_refused", lambda: False)
+        monkeypatch.setattr(model_offline, "active", lambda: False)
+        monkeypatch.setitem(ocr_module._hub_down_until, ocr_module.HAYAI_OCR_REPO, 0.0)
+        monkeypatch.setattr(ocr_module, "_hayai_fetch_thread", None)
+        self.fetches = []
+        self.fetched = threading.Event()
+
+        def fetch():
+            self.fetches.append(1)
+            self.fetched.set()
+        monkeypatch.setattr(ocr_module, "ensure_hayai_weights", fetch)
+
+    def test_weights_present_changes_nothing_and_fetches_nothing(self, monkeypatch):
+        monkeypatch.setattr(ocr_module, "hayai_ocr_on_disk", lambda: True)
+        assert ocr_module.reader_while_hayai_downloads("ko") is None
+        assert ocr_module.reader_while_hayai_downloads("ja") is None
+        assert self.fetches == []
+
+    def test_weights_missing_reads_with_the_older_reader_and_starts_one_download(self, monkeypatch):
+        monkeypatch.setattr(ocr_module, "hayai_ocr_on_disk", lambda: False)
+        assert ocr_module.reader_while_hayai_downloads("ko") == "rapidocr"
+        assert ocr_module.reader_while_hayai_downloads("ja") == "manga_ocr"
+        assert self.fetched.wait(5)
+        ocr_module._hayai_fetch_thread.join(5)
+        assert len(self.fetches) >= 1
+
+    def test_a_failed_download_is_logged_and_does_not_raise_into_the_page(self, monkeypatch):
+        monkeypatch.setattr(ocr_module, "hayai_ocr_on_disk", lambda: False)
+        monkeypatch.setattr(ocr_module, "ensure_hayai_weights", lambda: (_ for _ in ()).throw(OSError("down")))
+        assert ocr_module.reader_while_hayai_downloads("ja") == "manga_ocr"
+        ocr_module._hayai_fetch_thread.join(5)
+        assert not ocr_module._hayai_fetch_thread.is_alive()
+
+    def test_other_languages_are_not_touched(self, monkeypatch):
+        monkeypatch.setattr(ocr_module, "hayai_ocr_on_disk", lambda: False)
+        assert ocr_module.reader_while_hayai_downloads("zh") is None
+        assert self.fetches == []
+
+
 class TestNameMemory:
     """Hayai spells the invented name 서을이 as the common word 서음이; RapidOCR's read is put back once the run has seen it."""
 
@@ -242,3 +289,36 @@ class TestNameMemoryAcrossRequests:
         memory = bridge._name_memory({"source_language": "ko", "run_id": "run-eeeeeeee"})
         out = [memory.correct(hayai, rapid) for rapid, hayai in reads]
         assert out == ["서음이를 만났다", "오늘은 날씨가 좋다", "언니와 서을이가 웃는다", "그리고 서을이만"]
+
+
+class TestInterimReadIsNotKept:
+    """A page read by the older reader while Hayai downloads is shown, not cached as the new reader's read."""
+
+    def _run(self, monkeypatch, interim):
+        from services import extension_bridge_service as bridge
+        kept = []
+        answer = {"width": 1, "height": 1, "regions": [], "notes": [], "untranslated_lines": 0,
+                  "_kept_read": {"notes": [], "regions": []}, **({"_interim_reader": True} if interim else {})}
+        monkeypatch.setattr(bridge.page_server, "translate_image", lambda *a, **k: dict(answer))
+        monkeypatch.setattr(bridge, "refuse_over_cap", lambda: None)
+        monkeypatch.setattr(bridge, "_remember_quick_read", lambda key, result: kept.append(("memory", key)))
+        monkeypatch.setattr(bridge, "_remember_on_disk", lambda key, *a, **k: kept.append(("disk", key)))
+        monkeypatch.setattr(bridge, "_remember_read", lambda key, *a, **k: kept.append(("read", key)))
+        monkeypatch.setattr(bridge, "_log_page_time", lambda *a, **k: None)
+        monkeypatch.setattr(bridge, "_record_run_notes", lambda *a, **k: None)
+        monkeypatch.setattr(bridge, "_show_original_when_not_redrawn", lambda *a, **k: None)
+        monkeypatch.setattr(bridge, "_read_key", lambda *a, **k: "rk")
+        job = {"source_language": "ko", "run_id": "run-ffffffff", "drama_id": None, "source_url": "", "store": True,
+               "member": False, "typeset": False, "typeset_style": None, "typeset_max_width": None,
+               "flat_pages": type("F", (), {"undrawn": lambda self, image: False})()}
+        image = {"key": "p1", "url": "", "content": b"x", "content_type": "image/jpeg"}
+        status, result = bridge._translate_fresh(image, job, None, "k", 0.0)
+        assert status == "page" and "_interim_reader" not in result
+        return kept
+
+    def test_a_page_read_with_the_reader_of_the_moment_is_not_cached(self, monkeypatch):
+        assert all(key is None for _, key in self._run(monkeypatch, True))
+
+    def test_a_page_read_with_hayai_is_cached_as_before(self, monkeypatch):
+        assert {(name, key) for name, key in self._run(monkeypatch, False)} == {
+            ("memory", "k"), ("disk", "k"), ("read", "rk")}
