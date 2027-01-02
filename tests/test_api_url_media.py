@@ -2418,6 +2418,7 @@ def test_a_bilibili_download_at_the_pc_takes_the_saved_login_on_its_first_try(cl
     svc.start_url_download(did, BILIBILI, True, use_saved_cookies=True)
     st = wait_for_job(f"urlmedia_{did}", missing_ok=True)
     assert st["status"] == "done" and FakeYDL.last_opts.get("cookiefile")
+    assert FakeYDL.last_opts["allowed_extractors"] == ["bili.*"]      # no other site is handed the login
     assert "No Bilibili login" not in (st.get("message") or "")
 
 
@@ -2429,6 +2430,8 @@ def test_a_bilibili_download_that_may_not_use_the_login_goes_without_it(client, 
     svc.start_url_download(did, BILIBILI, True, **kwargs)
     assert wait_for_job(f"urlmedia_{did}", missing_ok=True)["status"] == "done", why
     assert "cookiefile" not in FakeYDL.last_opts, why
+    assert FakeYDL.last_opts["allowed_extractors"] == ["default", "-generic"], why
+    assert "No Bilibili login" not in (wait_for_job(f"urlmedia_{did}", missing_ok=True).get("message") or ""), why
 
 
 def test_a_bilibili_download_with_no_login_saved_says_the_quality_is_lower(client, env, monkeypatch):

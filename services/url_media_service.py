@@ -113,8 +113,9 @@ START_SPACING_SECONDS = 20.0
 YOUTUBE_PAUSE_SECONDS = 120.0
 _YOUTUBE_HOSTS = ("youtube.com", "youtu.be", "youtube-nocookie.com")
 # Sites that quietly hand a signed-out visitor lower quality instead of refusing, so there is no error
-# for the login-free try to fail with: a login saved for them goes on the first try.
-_LOGIN_FIRST_HOSTS = ("bilibili.com", "b23.tv", "bilibili.tv")
+# for the login-free try to fail with: a login saved for them goes on the first try, and only their own
+# extractors run with it (ytdlp_child.LOGIN_FIRST_EXTRACTORS), so no other site is handed the login unasked.
+_LOGIN_FIRST_HOSTS = ("bilibili.com", "bilibili.tv")
 _BILIBILI_NO_LOGIN = ("No Bilibili login is saved, so only the qualities it gives signed-out visitors were "
                       "offered. A cookies file from a signed-in browser, saved in Settings (Advanced, "
                       "Program locations), gets the higher ones.")
@@ -539,7 +540,7 @@ def _first_try_login(job_id: str, url: str, options: dict, saved: dict, spec: di
         return cookies, bool(cookies)
     applog.get_logger().info("URL download %s: this site gives lower quality without a login; "
                              "starting with the saved login.", job_id)
-    spec.update(saved)
+    spec.update(saved, login_first=True)
     return {k: saved[k] for k in ("cookies_browser", "cookies_file") if k in saved}, False
 
 
@@ -933,8 +934,8 @@ def _download(job_id: str, url: str, tmp: str, audio_only: bool, options: dict |
     options = options or {}
     ranged = options.get("part_start") is not None or options.get("part_end") is not None
     # The saved login is the PC owner's: a link someone gave from another device is fetched without it, as Live does.
-    # At the PC it is held back too: it goes to yt-dlp only for the one retry after a refusal it can
-    # fix (_login_run), because a login on every download is what gets an account flagged.
+    # At the PC it goes only to the retry after a refusal it can fix (_login_run), as a login on every
+    # download gets an account flagged, or from the start to a site that needs it (_first_try_login).
     saved = settings_service.get_cookie_settings() if options.get("use_saved_cookies", True) else {}
     _log_cookie_use(job_id, saved, options, _login_from_the_start(url, options, saved))
     section = ranged and options.get("part_end") is not None
@@ -1277,7 +1278,9 @@ def _run_download_job(job_id: str, drama_id: int, url: str, audio_only: bool, op
                                             "details_filled": filled,
                                             "kept_lines": bool(options.get("keep_lines")), **captions})
         done = "Downloaded again. The lines were kept." if options.get("keep_lines") else "Downloaded."
-        if _quality_needs_login(url) and not any(settings_service.get_cookie_settings().values()):
+        # Only at the PC: away from it no login is used anyway, and Settings is the owner's.
+        if (options.get("use_saved_cookies", True) and _quality_needs_login(url)
+                and not any(settings_service.get_cookie_settings().values())):
             done = f"{done} {_BILIBILI_NO_LOGIN}"
         background_jobs.update_progress(job_id, 1.0, done)
 
