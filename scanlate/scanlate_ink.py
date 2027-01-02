@@ -199,8 +199,8 @@ def _too_faint(colour, ground) -> bool:
 def _ground_median(pil_img, box: dict):
     """Median RGB of `box` clipped to the page; the part past the page edge is not ground."""
     width, height = pil_img.size
-    x0, y0 = max(0, box["x"]), max(0, box["y"])
-    x1, y1 = min(width, box["x"] + box["w"]), min(height, box["y"] + box["h"])
+    x0, y0 = max(0, int(box["x"])), max(0, int(box["y"]))
+    x1, y1 = min(width, int(box["x"] + box["w"])), min(height, int(box["y"] + box["h"]))
     if x1 <= x0 or y1 <= y0:
         return None
     return np.median(np.asarray(pil_img.crop((x0, y0, x1, y1)).convert("RGB")).reshape(-1, 3), axis=0)
@@ -246,9 +246,10 @@ def _text_fill(pil_img, box: dict, sampled=None):
     chosen = chosen_color(box)
     if chosen is not None:
         return chosen
-    x, y = max(0, box["x"]), max(0, box["y"])
-    roi = np.asarray(pil_img.crop((x, y, min(pil_img.width, box["x"] + box["w"]),
-                                   min(pil_img.height, box["y"] + box["h"]))).convert("L"))
+    # int(): boxes cut by the layout code hold numpy integers, which Pillow 13.1 refuses in crop.
+    x, y = max(0, int(box["x"])), max(0, int(box["y"]))
+    roi = np.asarray(pil_img.crop((x, y, min(pil_img.width, int(box["x"] + box["w"])),
+                                   min(pil_img.height, int(box["y"] + box["h"])))).convert("L"))
     ground = _ground_median(pil_img, box)
     if sampled is not None:
         readable = tuple(sampled) if ground is None else _readable_on(sampled, ground)

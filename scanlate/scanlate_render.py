@@ -538,8 +538,8 @@ def _without_stage_marks(text: str) -> str:
 def _caption_size(pil_img, room: dict, text: str, style: dict, font_path) -> int:
     """The size `text` would be lettered at in `room`, tried on a copy of the room's surroundings only."""
     pad = scanlate_tuning.CAPTION_TRIAL_PAD_PX
-    x0, y0 = max(0, room["x"] - pad), max(0, room["y"] - pad)
-    scratch = pil_img.crop((x0, y0, room["x"] + room["w"] + pad, room["y"] + room["h"] + pad))
+    x0, y0 = max(0, int(room["x"] - pad)), max(0, int(room["y"] - pad))
+    scratch = pil_img.crop((x0, y0, int(room["x"] + room["w"] + pad), int(room["y"] + room["h"] + pad)))
     report: dict = {}
     scanlate_art_text.draw_caption(scratch, {**room, "x": room["x"] - x0, "y": room["y"] - y0}, text, style,
                                    font_path=font_path, report=report)
@@ -954,7 +954,7 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
         if lettered is not None:
             report = {} if report is None else report
             lettered.append({"region": b, "box": b, "room": m, "report": report})
-        region = (max(0, b["x"]), max(0, b["y"]), b["x"] + b["w"], b["y"] + b["h"])
+        region = (max(0, int(b["x"])), max(0, int(b["y"])), int(b["x"] + b["w"]), int(b["y"] + b["h"]))
         before = pil_img.crop(region) if fade else None
         tilted = _letter_turned_or_effected(pil_img, gray, b, m, size, ink, angle, line, report, notes,
                                             style, font_path, custom_fonts, rect_layout)
@@ -1080,7 +1080,7 @@ def _floats(b: dict, mask, page) -> bool:
         return True
     if b.get("kind_rule") in _FOUND_BALLOON_RULES and not b.get("no_balloon"):
         return False
-    x, y = max(0, b["x"]), max(0, b["y"])
+    x, y = max(0, int(b["x"])), max(0, int(b["y"]))
     ground = np.asarray(page.crop((x, y, x + mask.shape[1], y + mask.shape[0])).convert("L"), float)[mask]
     return ground.size > 0 and float(ground.std()) >= scanlate_tuning.HALO_FILL_MAX_TEXTURE
 
@@ -1288,7 +1288,7 @@ def _fill_balloon(pil_img, box: dict, mask, share: float) -> None:
     """Blends the balloon's inside toward its own paper colour, so faint ghosts of the
     erased lettering and screentone speckle fade; the outline stays because the mask is
     inset from it. `share` 1.0 is a flat fill."""
-    x, y = box["x"], box["y"]
+    x, y = int(box["x"]), int(box["y"])
     h, w = mask.shape
     region = np.asarray(pil_img.crop((x, y, x + w, y + h))).astype(float)
     if region.shape[:2] != mask.shape or not mask.any():

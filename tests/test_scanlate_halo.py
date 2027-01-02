@@ -305,3 +305,16 @@ def test_a_dark_edged_sign_cut_off_by_the_picture_is_painted_over_whole(monkeypa
     cut = {"x": 10, "y": 70, "w": 280, "h": 90, "kind": "sign", "source_text": "abc", "translated_text": "Hi",
            "dark_edge": True}
     assert _erased_with(monkeypatch, cut) == ["whole box"]
+
+
+def test_numpy_integer_boxes_are_cropped_as_plain_ints():
+    """Pillow 13.1 refuses numpy integers in crop and paste boxes; layout code cuts boxes with them."""
+    import numpy as np
+    from PIL import Image
+    from scanlate import scanlate_halo, scanlate_ink
+    page = Image.new("RGB", (120, 90), (200, 200, 200))
+    box = {"x": np.int32(10), "y": np.int32(8), "w": np.int32(60), "h": np.int32(40)}
+    assert scanlate_halo.colours(page, box)
+    assert scanlate_ink._text_fill(page, box)
+    assert scanlate_ink._ground_median(page, box) is not None
+    scanlate_halo.paint(page, Image.new("L", (120, 90), 0), (0, 0, 0), 20, box)

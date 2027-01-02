@@ -10,8 +10,8 @@ def over_art(page, box: dict) -> bool:
     left a smear the lettering would show), and it is not a balloon. A balloon the outline finder
     missed (a spiked burst) shows as a box whose corners are paper or other art and whose centre is
     its fill; such lettering sits in its own fill and needs no halo."""
-    x0, y0 = max(0, box["x"]), max(0, box["y"])
-    x1, y1 = min(page.width, box["x"] + box["w"]), min(page.height, box["y"] + box["h"])
+    x0, y0 = max(0, int(box["x"])), max(0, int(box["y"]))
+    x1, y1 = min(page.width, int(box["x"] + box["w"])), min(page.height, int(box["y"] + box["h"]))
     if x1 - x0 < 4 or y1 - y0 < 4:
         return False
     gray = np.asarray(page.crop((x0, y0, x1, y1)).convert("L")).astype(float)
@@ -48,8 +48,9 @@ def colours(page, box: dict) -> tuple:
     """(lettering colour, outline and halo colour): light lettering on dark art and the reverse,
     judged from the cleaned area the lettering sits on, not the margin round it, which can be paper
     while the lettering sits on a dark disc."""
-    x0, y0 = max(0, box["x"]), max(0, box["y"])
-    x1, y1 = min(page.width, box["x"] + box["w"]), min(page.height, box["y"] + box["h"])
+    # int(): see _text_fill; Pillow 13.1 refuses numpy integers in crop.
+    x0, y0 = max(0, int(box["x"])), max(0, int(box["y"]))
+    x1, y1 = min(page.width, int(box["x"] + box["w"])), min(page.height, int(box["y"] + box["h"]))
     gray = np.asarray(page.crop((x0, y0, max(x0 + 1, x1), max(y0 + 1, y1))).convert("L"))
     if float(np.median(gray)) < scanlate_tuning.HALO_LIGHT_TEXT_BELOW:
         return (236, 236, 236), (14, 14, 20)
@@ -88,15 +89,15 @@ def paint(page, text_mask: Image.Image, edge: tuple, size: int, box: dict, glow:
     Only the box and the glow's reach are blurred: a long page has many such regions."""
     reach = max(2, size // 5)
     margin = 3 * reach
-    x0, y0 = max(0, box["x"] - margin), max(0, box["y"] - margin)
-    x1, y1 = min(page.width, box["x"] + box["w"] + margin), min(page.height, box["y"] + box["h"] + margin)
+    x0, y0 = max(0, int(box["x"] - margin)), max(0, int(box["y"] - margin))
+    x1, y1 = min(page.width, int(box["x"] + box["w"] + margin)), min(page.height, int(box["y"] + box["h"] + margin))
     if x1 <= x0 or y1 <= y0:
         return
     window = (x0, y0, x1, y1)
     halo = text_mask.crop(window).filter(ImageFilter.MaxFilter(2 * (reach // 2) + 1)).filter(ImageFilter.GaussianBlur(reach))
     halo = ImageChops.add(halo, halo).point(lambda v: int(v * scanlate_tuning.HALO_STRENGTH))
     inside = Image.new("L", halo.size, 0)
-    inside.paste(255, (box["x"] - x0, box["y"] - y0, box["x"] + box["w"] - x0, box["y"] + box["h"] - y0))
+    inside.paste(255, (int(box["x"] - x0), int(box["y"] - y0), int(box["x"] + box["w"] - x0), int(box["y"] + box["h"] - y0)))
     inside = inside.filter(ImageFilter.GaussianBlur(reach / 2))
     # The glow takes the colour of the art round it, blurred so the smear the erase left is not carried
     # into it, with only a slight lean toward the contrasting colour: a dark or white glow read as a

@@ -159,8 +159,8 @@ def ocr_box_region(image_path: str, box: dict, source_language: str, backend: st
         tmp_path = _save_temp_png(crop)
     else:
         with _PILImage.open(image_path) as img:
-            crop = img.crop((max(0, ocr_box["x"]), max(0, ocr_box["y"]),
-                              ocr_box["x"] + ocr_box["w"], ocr_box["y"] + ocr_box["h"]))
+            crop = img.crop((max(0, int(ocr_box["x"])), max(0, int(ocr_box["y"])),
+                              int(ocr_box["x"] + ocr_box["w"]), int(ocr_box["y"] + ocr_box["h"])))
             if resolved_backend in scanlate_tuning.OCR_DENOISE_BACKENDS:
                 crop = clean_ocr_crop(crop)
             tmp_path = _save_temp_png(crop)
