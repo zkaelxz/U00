@@ -1,6 +1,7 @@
 """The glossary a title keeps of its own: the series made for it, the link to that series, and the terms a run uses once the title joins another series."""
 
 import contextlib
+import sqlite3
 
 import db
 from lib import clock
@@ -64,6 +65,32 @@ def glossary_only_series_ids(series_id: int | None = None) -> set[int]:
         args = (series_id,)
     with contextlib.closing(db.get_conn()) as conn:
         return {r["id"] for r in conn.execute(query, args)}
+
+def adopt_as_title_glossary(series_id: int, drama_id: int, names: list[str]) -> str | None:
+    """Turns a series that holds only this title into the title's own glossary series: it is
+    renamed to the first free name in `names` (the app's own "... (title N)" pattern, which the
+    lists hide) and linked. The series id stays, so every term, character and setting keeps
+    working. Nothing is written, and None returned, when the title is no longer the series' only
+    one or already has a different own glossary linked. Returns the new name."""
+    with contextlib.closing(db.get_conn()) as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        others = conn.execute("SELECT 1 FROM dramas WHERE series_id = ? AND id != ?", (series_id, drama_id)).fetchone()
+        mine = conn.execute("SELECT 1 FROM dramas WHERE series_id = ? AND id = ?", (series_id, drama_id)).fetchone()
+        link = conn.execute("SELECT series_id FROM title_glossary_series WHERE drama_id = ?", (drama_id,)).fetchone()
+        if others or not mine or (link and link["series_id"] != series_id):
+            conn.rollback()
+            return None
+        for name in names:
+            try:
+                conn.execute("UPDATE series SET name = ? WHERE id = ?", (name, series_id))
+            except sqlite3.IntegrityError:
+                continue
+            conn.execute("INSERT OR REPLACE INTO title_glossary_series (drama_id, series_id) VALUES (?, ?)",
+                         (drama_id, series_id))
+            conn.commit()
+            return name
+        conn.rollback()
+    return None
 
 
 def link_title_glossary(drama_id: int, series_id: int) -> None:
