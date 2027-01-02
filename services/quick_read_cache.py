@@ -57,6 +57,7 @@ def _dir() -> str:
 # "7" (READ_VERSION only): text on the edge of a joined picture is read and lettered, and a caption boxed twice is lettered once.
 # "16" (DRAW_VERSION only): the glow of lettering on a pale speckled ground is sampled from the text mask and erased.
 # "8" (READ_VERSION only): small and medium Korean sound words the finder scores under its bar are read and lettered.
+# "32" (DRAW_VERSION only): CC Wild Words is lettered in capitals for every source language.
 # "9" (READ_VERSION only): a balloon the detector boxed twice, the second box over part of it, is read once.
 # "10" (READ_VERSION only): a story caption on a guessed cover page is translated; titles and logos stay as drawn.
 # "17" (DRAW_VERSION only): the faded rim of a wide glow past the grown mask is erased, so no blurred ghost of the lettering stays.
@@ -76,7 +77,7 @@ def _dir() -> str:
 # "31" (DRAW_VERSION only): loose speech with chopped words gets more room, and lettering across two flat grounds leaves no specks.
 # "12" (READ_VERSION only): Korean balloons are read by Hayai OCR beside RapidOCR, and Japanese ones by weights tuned on Korean and Chinese too, so cached reads are wrong to serve.
 READ_VERSION = "12"
-DRAW_VERSION = "31"
+DRAW_VERSION = "32"
 # Path prefixes of that code; tools/check_change.py reads this tuple (by AST) to hint at a bump.
 # One tuple: scanlate/ holds both the read and the draw code, so splitting it would only mislead.
 PIPELINE_PATHS = ("image_ocr/", "comic/page_turns.py", "scanlate/", "engine_backends/", "translate/translation_guide.py")
