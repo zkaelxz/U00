@@ -244,9 +244,12 @@ NOT_OFFERED_FOR_INSTALL = {
 # one by one.
 INSTALL_TASKS = [
     {"id": "transcribe", "group": "Audio", "label": "Transcribe speech (Whisper)",
-     "help": "Turn a drama's audio into timed lines.",
-     "packages": ["faster_whisper", "ctranslate2", "soundfile", "numpy", "nvidia-cublas-cu12",
-                  "nvidia-cudnn-cu12"],
+     "help": "Turn a drama's audio into timed lines. PyTorch and transformers also move Chinese "
+             "line starts onto the voice (FuseAlign).",
+     "packages": ["faster_whisper", "ctranslate2", "soundfile", "numpy", "torch", "transformers",
+                  "safetensors", "nvidia-cublas-cu12", "nvidia-cudnn-cu12"],
+     # Whisper runs without them; FuseAlign, on by default for Chinese, needs all three.
+     "recommended": ["torch", "transformers", "safetensors"],
      "optional": ["nvidia-cublas-cu12", "nvidia-cudnn-cu12"]},
     {"id": "music_removal", "group": "Audio", "label": "Remove background music",
      "help": "Clean the audio before transcribing so dialogue is easier to hear.",

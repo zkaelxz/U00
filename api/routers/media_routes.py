@@ -111,7 +111,9 @@ def post_upload_and_transcribe(
                          "empty url uses the title's own link, no part, and the job fails with the "
                          "title unchanged when the new length doesn't match the current media's. A video-site "
                          "download also saves the site's own captions as hints; use_site_captions makes "
-                         "them the title's lines when it has none.",
+                         "them the title's lines when it has none. keep_video_on_site (one YouTube video link, whole, "
+                         "not with keep_lines) downloads only the sound; the Watch page then plays "
+                         "the picture from YouTube.",
              responses=error_responses(404, 409, 422, 503))
 def post_download_url(request: Request, body: MediaUrlDownloadRequest, drama_id: int = Path(ge=1)):
     # Same rule as a member's upload: a shared or PC-made title they can edit must not have its media swapped.
@@ -119,7 +121,8 @@ def post_download_url(request: Request, body: MediaUrlDownloadRequest, drama_id:
     return url_media_service.start_url_download(
         drama_id, body.url, body.audio_only, body.confirm_replace_audio, body.allow_long,
         body.part_start, body.part_end, body.exact_cuts, body.max_height, body.keep_lines,
-        use_site_captions=body.use_site_captions, use_saved_cookies=is_at_pc(request),
+        use_site_captions=body.use_site_captions, keep_video_on_site=body.keep_video_on_site,
+        use_saved_cookies=is_at_pc(request),
         login_after_bot_check=url_media_service.is_signed_in_account(request.state.principal),
         principal=request.state.principal)
 

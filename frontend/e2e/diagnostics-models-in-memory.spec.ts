@@ -7,7 +7,13 @@ import { guardWrites } from './mockHelpers'
 const LOADED = {
   checked_at: '2026-10-07T10:00:00+00:00',
   ollama: { state: 'running', models: [{ name: 'gemma4:12b', size_bytes: 8_000_000_000, vram_bytes: 5_000_000_000 }] },
-  app: { state: 'ok', models: [{ name: 'large-v3-turbo', kind: 'Whisper', device: 'GPU' }] },
+  app: {
+    state: 'ok',
+    models: [
+      { name: 'large-v3-turbo', kind: 'Whisper', device: 'GPU' },
+      { name: 'Comic text and bubble detector', kind: 'Comic balloon finder', device: 'GPU' },
+    ],
+  },
   gpu: { state: 'ok', name: 'RTX 4090', total_bytes: 24_000_000_000, used_bytes: 9_000_000_000, free_bytes: 15_000_000_000 },
   memory: { vram: { state: 'unknown', total_bytes: null, free_bytes: null, reserved_bytes: 0 }, ram: { state: 'unknown', total_bytes: null, free_bytes: null, reserved_bytes: 0 } },
   llama_cpp_running: false,
@@ -69,6 +75,15 @@ test('empty states are honest and Refresh re-reads', async ({ page }) => {
   await page.getByRole('button', { name: 'Refresh', exact: true }).click()
   await expect(page.getByTestId('memory-refreshed')).toContainText('Last refreshed')
   await expect(card.getByTestId('loaded-table')).toContainText('gemma4:12b')
+})
+
+test('free is disabled when Whisper, which it leaves loaded, is all there is', async ({ page }) => {
+  const whisper = { ...LOADED.app, models: LOADED.app.models.filter((m) => m.kind === 'Whisper') }
+  await mock(page, { ...LOADED, app: whisper })
+  await page.goto('/#/diagnostics?card=loaded-models')
+  const card = page.getByRole('region', { name: 'Models in memory', exact: true })
+  await expect(card.getByRole('button', { name: /^Free app models/ })).toBeDisabled()
+  await expect(card.getByTestId('loaded-whisper-stays')).toContainText('Restarting Baihe frees it')
 })
 
 test('free is disabled while a GPU job runs', async ({ page }) => {

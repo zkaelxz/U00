@@ -207,8 +207,9 @@ def _idle_whisper_note(state: dict) -> str:
     import whisper_models
     if not whisper_models._whisper_model_cache:
         return ""
-    return (" A speech model stays loaded after Live or a transcription and holds some of it;"
-            " it is freed when a transcription ends, in Diagnostics > Loaded now, or when Baihe restarts.")
+    # Transcriptions run in their own process, so the one kept here is Live's; nothing in this
+    # process may free it safely (see release_gpu_models), so only a restart gives the memory back.
+    return " A speech model (Whisper) stays loaded after Live and holds some of it; restarting Baihe frees it."
 
 
 def status() -> dict:

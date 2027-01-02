@@ -419,6 +419,8 @@ TYPESET_KO_MAX_PER_BOX_SIDE = 0.17
 # wide for its height and the capitals are not, so the same pixel size reads about twice as big in
 # English. Gate review: dark balloons drawn at 1.1 to 1.3 times the source looked too big beside base.
 TYPESET_KO_FONT_PER_SOURCE_PX = 1.0
+# Floating Korean lettering of at most this many letters is a sound word, sized from its own lettering.
+SHORT_SOUND_WORD_LETTERS = 4
 # Lettering whose block takes less than GROW_BELOW_FILL of its box starts the
 # English larger, by up to GROW_MAX times, so a short line fills its balloon.
 TYPESET_GROW_BELOW_FILL = 0.25
@@ -734,3 +736,6 @@ CAPTION_ROOM_MIN_GAIN = 1.25
 # What surrounds the room on the copy a trial lettering is drawn on.
 CAPTION_TRIAL_PAD_PX = 8
 
+# Lettering that the page's dark ink measures under this share of what the text mask measures is coloured or pale:
+# its English starts from the mask's size.
+INK_MEASURE_MIN_OF_MASK = 0.6

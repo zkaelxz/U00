@@ -40,3 +40,11 @@ describe('UrlDownload download again', () => {
     expect(render('https://www.youtube.com/watch?v=abc', false)).not.toContain('Download the same video again')
   })
 })
+
+describe('UrlDownload Keep video on YouTube', () => {
+  it('is offered for one YouTube video, and not for another site or a direct file', () => {
+    expect(render('https://www.youtube.com/watch?v=abcdefghijk')).toContain('Keep video on YouTube')
+    expect(render('https://www.twitch.tv/videos/123')).not.toContain('Keep video on YouTube')
+    expect(render('https://a.example/x/ep.mp4')).not.toContain('Keep video on YouTube')
+  })
+})

@@ -64,9 +64,17 @@ def _dir() -> str:
 # "19" (DRAW_VERSION only): sound words lose the asterisks the translator put round them.
 # "20" (DRAW_VERSION only): a sign whose lettering has a dark edge is erased by the mask, and its light English keeps an edge.
 # "21" (DRAW_VERSION only): a dark-edged sign's glow is erased out to where it fades, and one the picture cuts off is painted over whole.
-# "22" (DRAW_VERSION only): a balloon cut between two pictures of a request is read once across the seam and lettered whole in both.
-READ_VERSION = "10"
-DRAW_VERSION = "22"
+# "22" (DRAW_VERSION only): black lettering in a white rim on dark or toned art is erased with its rim, and its English uses the whole box.
+# "23" (DRAW_VERSION only): a faint tinted glow on flat pale ground is erased out to where it fades.
+# "11" (READ_VERSION only): a short Korean word floating on the art starts its English near its own lettering, not at the balloon scale.
+READ_VERSION = "11"
+# "24" (DRAW_VERSION only): Korean balloon lettering that the dark-ink threshold measures far too small starts its English from the text mask's size.
+# "25" (DRAW_VERSION only): a text whose start is already at the normal size step is not put on the small step by a page of big balloons.
+# "26" (DRAW_VERSION only): a pale glow of one hue round light lettering on art that is not flat is erased, hair beside it kept.
+# "28" (DRAW_VERSION only): a caption or sign on the art larger than the big size step starts at it, not at the balloons' step; a sign blended into the art is lettered across its whole box.
+# "29" (DRAW_VERSION only): a column of letters on the art whose English has chopped words gets more room at any size.
+# "30" (DRAW_VERSION only): a balloon cut between two pictures of a request is read once across the seam and lettered whole in both.
+DRAW_VERSION = "30"
 # Path prefixes of that code; tools/check_change.py reads this tuple (by AST) to hint at a bump.
 # One tuple: scanlate/ holds both the read and the draw code, so splitting it would only mislead.
 PIPELINE_PATHS = ("image_ocr/", "comic/page_turns.py", "scanlate/", "engine_backends/", "translate/translation_guide.py")

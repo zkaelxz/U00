@@ -417,13 +417,13 @@ jobs:
             tests/test_export_service.py tests/test_hardsub_ocr.py tests/test_reader_service.py \
             tests/test_resegment.py tests/test_scanlate.py tests/test_scanlate_art_text.py \
             tests/test_scanlate_bench.py tests/test_scanlate_condense.py tests/test_scanlate_ocr_deps.py tests/test_scanlate_quality.py \
-            tests/test_scanlate_regions.py tests/test_scanlate_mopup.py tests/test_scanlate_text_mask.py tests/test_scanlate_dark_balloons.py tests/test_scanlate_spiky_ring.py tests/test_segment.py tests/test_transcription_quality.py tests/test_api_reader_m4.py tests/test_release_signing.py tests/test_api_scanlate_auto.py \
+            tests/test_scanlate_regions.py tests/test_scanlate_regions_mask_size.py tests/test_scanlate_mopup.py tests/test_scanlate_text_mask.py tests/test_scanlate_dark_balloons.py tests/test_scanlate_spiky_ring.py tests/test_segment.py tests/test_transcription_quality.py tests/test_api_reader_m4.py tests/test_release_signing.py tests/test_api_scanlate_auto.py \
             tests/test_video_export.py tests/test_vocab_export.py tests/test_misheard_finder.py tests/test_ci_workflows.py \
             tests/test_audio_levelling.py tests/test_narration_tts.py tests/test_picture_subtitles.py \
             tests/test_scanlate_checks.py tests/test_scanlate_layout_fixes.py tests/test_scanlate_review_fixes.py \
             tests/test_scanlate_text_colour.py tests/test_scanlate_tilt.py tests/test_scanlate_effects.py tests/test_reader_panels.py \
             tests/test_api_foundation.py tests/test_benchmark_lab.py tests/test_comic_panels.py tests/test_extension_typeset.py \
-            tests/test_glossary_enforce.py tests/test_ocr.py tests/test_scanlate_inpaint_gpu.py tests/test_scanlate_typeset_style.py tests/test_scanlate_sfx_size.py tests/test_scanlate_balloon_shapes.py tests/test_scanlate_balloon_caps.py tests/test_scanlate_joined_balloons.py tests/test_scanlate_haloed_lettering.py tests/test_scanlate_glow_erase.py tests/test_scanlate_tinted_balloons.py tests/test_scanlate_two_colour_ground.py \
+            tests/test_glossary_enforce.py tests/test_ocr.py tests/test_scanlate_inpaint_gpu.py tests/test_scanlate_typeset_style.py tests/test_scanlate_sfx_size.py tests/test_scanlate_balloon_shapes.py tests/test_scanlate_balloon_caps.py tests/test_scanlate_joined_balloons.py tests/test_scanlate_haloed_lettering.py tests/test_scanlate_glow_erase.py tests/test_scanlate_outlined.py tests/test_scanlate_tinted_balloons.py tests/test_scanlate_two_colour_ground.py \
             tests/test_scanlate_halo.py tests/test_scanlate_reliability.py tests/test_scanlate_room.py tests/test_scanlate_watermark.py \
             tests/test_scanlate_stamp.py tests/test_scanlate_regress.py tests/test_transcribe_service.py tests/test_transcribe_script_conversion.py tests/test_vtuber_name_packs.py tests/test_claude_read.py \
             tests/test_api_comic_region_edit.py tests/test_api_scanlate_hand_erase.py tests/test_glossary_phonetic.py \

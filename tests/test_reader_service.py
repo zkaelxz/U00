@@ -1089,3 +1089,20 @@ def test_chapters_stamp_follows_the_manifest_file(isolated_db):
     with open(path, "w", encoding="utf-8") as f:
         f.write("{}")
     assert chapters.chapters_stamp(did) != before
+
+
+class TestExternalVideo:
+    def test_a_sound_only_title_with_a_youtube_id_offers_youtube_and_no_link(self, isolated_db):
+        did = _drama(isolated_db, audio_filename="a.wav", external_video_id="abcdefghijk")
+        info = reader_service.get_media_availability(did)
+        assert info["external_video"] == {"kind": "youtube", "id": "abcdefghijk"}
+        assert "youtube.com" not in repr(info)
+
+    def test_its_own_video_file_wins_and_a_bad_id_is_ignored(self, isolated_db, tmp_path):
+        did = _drama(isolated_db, source_video_filename="v.mp4", external_video_id="abcdefghijk")
+        os.makedirs(isolated_db.drama_dir(did), exist_ok=True)
+        with open(os.path.join(isolated_db.drama_dir(did), "v.mp4"), "wb") as f:
+            f.write(b"x")
+        assert reader_service.get_media_availability(did)["external_video"] is None
+        bad = _drama(isolated_db, audio_filename="a.wav", external_video_id="../../etc/passwd")
+        assert reader_service.get_media_availability(bad)["external_video"] is None

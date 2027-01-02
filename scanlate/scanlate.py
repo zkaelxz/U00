@@ -666,7 +666,11 @@ def _is_thought_dots(text: str, source_language: str) -> bool:
             and any(c in "oO0" for c in text) and bool(_THOUGHT_DOTS.fullmatch(text)))
 
 
-def suggest_font_size(gray, region: dict) -> int:
+def _is_short_word(text) -> bool:
+    return 0 < len(re.findall(r"[\uac00-\ud7a3]", text or "")) <= scanlate_tuning.SHORT_SOUND_WORD_LETTERS
+
+
+def suggest_font_size(gray, region: dict, measured: float | None = None) -> int:
     """The size the English starts at for a region: its source lettering's
     size scaled by scanlate_tuning.TYPESET_FONT_PER_SOURCE_PX, within
     TYPESET_START_MIN_PX..TYPESET_START_MAX_PX; the render then shrinks it to fit
@@ -677,7 +681,7 @@ def suggest_font_size(gray, region: dict) -> int:
     misses, say), the default grows with the box's short side, so a large
     balloon is not left with one small line of English."""
     t = scanlate_tuning
-    size = lettering_size(gray, region, region.get("orientation")) if gray is not None else None
+    size = measured or (lettering_size(gray, region, region.get("orientation")) if gray is not None else None)
     if not size:
         by_box = round(min(region["w"], region["h"]) * t.TYPESET_UNMEASURED_PER_BOX_SIDE)
         return int(min(max(t.TYPESET_DEFAULT_FONT_PX, by_box), t.TYPESET_START_MAX_PX))
@@ -689,6 +693,10 @@ def suggest_font_size(gray, region: dict) -> int:
         # puts English far above the original; keep it near the source and in scale
         # with the balloon.
         ceiling = min(ceiling, round(min(region["w"], region["h"]) * t.TYPESET_KO_MAX_PER_BOX_SIDE))
+        if region.get("kind_rule") == "light" and _is_short_word(region.get("source_text")):
+            # A sound word drawn on the art: its box is tight round big letters, so the balloon scale above would
+            # start its English far below the lettering it stands for.
+            ceiling = max(ceiling, min(round(size), t.TYPESET_START_MAX_PX))
     else:
         fill = lettering_fill(gray, region)
         if fill and fill < t.TYPESET_GROW_BELOW_FILL:
