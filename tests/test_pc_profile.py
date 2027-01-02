@@ -216,3 +216,75 @@ def test_guest_changes_nothing_for_signed_in_people_on_the_household_listener():
     assert _titles(LOCAL) == {"shown"}
     assert _titles(away_admin) == {"shown", "hidden"}
     assert _titles(away_member) == {"shown"}
+
+
+def test_an_update_restart_keeps_owner_once_and_a_plain_restart_does_not(monkeypatch):
+    _make_two_titles()
+    pcp.set_pin("123456")                      # set_pin leaves Owner unlocked
+    pcp.remember_for_restart()
+    pcp.reset_state()                          # the service restarts
+    assert pcp.status() == {"pin_set": True, "guest": False}
+    assert _titles(LOCAL) == {"shown", "hidden"}
+    pcp.reset_state()                          # the next restart has no handoff left
+    assert pcp.status() == {"pin_set": True, "guest": True}
+
+
+def test_a_handoff_expires_and_a_refused_update_leaves_none(monkeypatch):
+    pcp.set_pin("123456")
+    pcp.remember_for_restart()
+    later = pcp.time.time() + pcp.RESUME_SECONDS + 1
+    monkeypatch.setattr(pcp.time, "time", lambda: later)
+    pcp.reset_state()
+    assert pcp.status()["guest"] is True
+    monkeypatch.undo()
+    pcp.reset_state()
+    pcp.unlock("123456")
+    pcp.remember_for_restart()
+    pcp.forget_restart_handoff()
+    pcp.reset_state()
+    assert pcp.status()["guest"] is True
+
+
+def test_guest_does_not_write_a_handoff():
+    pcp.set_pin("123456")
+    pcp.lock()
+    pcp.remember_for_restart()
+    pcp.reset_state()
+    assert pcp.status()["guest"] is True
+
+
+def test_apply_leaves_a_handoff_only_when_it_hands_over(monkeypatch):
+    from lib.errors import ConflictError
+    from services import app_update_service as aus
+    monkeypatch.setattr(aus.us, "setup_busy", lambda: False)
+    pcp.set_pin("123456")
+
+    def refused(quiet):
+        raise ConflictError("no")
+    monkeypatch.setattr(aus, "_apply", refused)
+    with pytest.raises(ConflictError):
+        aus.apply()
+    pcp.reset_state()
+    assert pcp.status()["guest"] is True
+
+    pcp.unlock("123456")
+    monkeypatch.setattr(aus, "_apply", lambda quiet: {"started": True})
+    aus.apply()
+    pcp.reset_state()
+    assert pcp.status()["guest"] is False
+
+
+def test_going_to_guest_cancels_a_pending_handoff():
+    pcp.set_pin("123456")
+    pcp.remember_for_restart()
+    pcp.lock()
+    pcp.reset_state()
+    assert pcp.status()["guest"] is True
+
+
+def test_a_far_future_deadline_from_an_edited_backup_is_refused():
+    pcp.set_pin("123456")
+    db.set_app_setting(pcp.RESUME_KEY, pcp.time.time() + 10 * 86400)
+    pcp.reset_state()
+    assert pcp.status()["guest"] is True
+    assert db.get_app_setting(pcp.RESUME_KEY) is None

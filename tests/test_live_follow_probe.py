@@ -9,7 +9,7 @@ import time
 import pytest
 
 from services import live_follow_poller as poller
-from services import settings_service, ytdlp_child
+from services import settings_service, url_media_service, ytdlp_child
 
 FAKE_YT_DLP = '''
 import json, os, sys, time
@@ -70,6 +70,7 @@ def child(tmp_path, monkeypatch, isolated_db):
         return result, (json.loads(seen.read_text()) if seen.exists() else None)
     yield run
     poller.reset_for_tests()
+    url_media_service.forget_youtube_bot_check()
 
 
 def test_live_metadata_only_through_the_proxy(child):
@@ -84,9 +85,13 @@ def test_live_metadata_only_through_the_proxy(child):
     assert poller.classify(result)["state"] == "live"
 
 
-def test_cookies_only_for_the_pc_owners_follow(child):
+def test_the_saved_login_goes_only_after_a_refusal_and_only_to_the_pc_owners_follow(child):
     _, seen = child("live", pc_owner=1)
+    assert seen["browser"] == []
+    _, seen = child("sign_in", pc_owner=1)
     assert seen["browser"] == ["firefox"]
+    _, seen = child("sign_in", pc_owner=0)
+    assert seen["browser"] == []
 
 
 def test_upcoming_returns_its_start_time(child):

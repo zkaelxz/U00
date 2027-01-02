@@ -319,6 +319,14 @@ def earlier_episode_summaries(drama_id: int) -> list:
             if (r[1] or "").strip() and r[0] != previous_number]
 
 
+def hidden_series_sql(alias: str, mode: str) -> str:
+    """WHERE fragment for the Library's hidden-series view. "exclude": titles of a series switched
+    to hidden are left out; "only": just those; anything else: no filter.
+    `alias` is a trusted literal, never user input."""
+    hidden = (f"COALESCE((SELECT s.hidden_from_library FROM series s WHERE s.id = {alias}.series_id), 0)")
+    return {"exclude": f"{hidden} = 0", "only": f"{hidden} = 1"}.get(mode, "1")
+
+
 def drama_visible_sql(alias: str, visible_to: int):
     """(sql, params): a WHERE fragment true when the drama row `alias` is
     visible to user `visible_to`. Same rule as
@@ -363,14 +371,16 @@ _TITLE_SEARCH_COLUMNS = (
 
 def list_dramas(search: str = "", studio: str = "", author: str = "",
                  voice_actor: str = "", status: str = "", source_language: str = "",
-                 media_type: str = "", visible_to: int | None = None):
-    """`visible_to`: a non-admin user id; when set, only
+                 media_type: str = "", visible_to: int | None = None, hidden_series: str = "include"):
+    """`hidden_series`: "exclude" or "only" applies the Library's hidden-series view
+    (`hidden_series_sql`); the default leaves every title in, for internal callers.
+    `visible_to`: a non-admin user id; when set, only
     dramas that user may see are returned (any drama in a series they own;
     otherwise, outside a private series, their own or non-private ones).
     None = unfiltered. The rule itself lives in
     services/ownership_service.py; admins/local owner pass None."""
     with contextlib.closing(db.get_conn()) as conn:
-        query = f"{_DRAMA_SELECT} WHERE 1=1"
+        query = f"{_DRAMA_SELECT} WHERE 1=1 AND {db.hidden_series_sql('dramas', hidden_series)}"
         params = []
         if visible_to is not None:
             clause, extra = db.drama_visible_sql("dramas", visible_to)
@@ -460,13 +470,16 @@ def list_dramas_by_series_ids(series_ids) -> dict:
     return {sid: _order_series_dramas(ds) for sid, ds in grouped.items()}
 
 
-def get_library_stats(visible_to: int | None = None):
+def get_library_stats(visible_to: int | None = None, hidden_series: str = "include"):
     """`visible_to` (auth B2): count only the dramas (and their lines) that
-    user may see; None = the whole library."""
-    where, params = "", []
+    user may see; None = the whole library. `hidden_series`: see `list_dramas`."""
+    clauses, params = [], []
     if visible_to is not None:
         clause, params = db.drama_visible_sql("d", visible_to)
-        where = " WHERE " + clause
+        clauses.append(clause)
+    if hidden_series in ("exclude", "only"):
+        clauses.append(db.hidden_series_sql("d", hidden_series))
+    where = " WHERE " + " AND ".join(clauses) if clauses else ""
     lines_from = ("FROM lines JOIN dramas d ON d.id = lines.drama_id" + where) if where \
         else "FROM lines"
     lines_where = " AND " if where else " WHERE "
@@ -489,11 +502,14 @@ def get_library_stats(visible_to: int | None = None):
     }
 
 
-def list_dramas_recently_active(n: int = 10, visible_to: int | None = None):
-    where, params = "", []
+def list_dramas_recently_active(n: int = 10, visible_to: int | None = None, hidden_series: str = "include"):
+    clauses, params = [], []
     if visible_to is not None:
         clause, params = db.drama_visible_sql("dramas", visible_to)
-        where = " WHERE " + clause
+        clauses.append(clause)
+    if hidden_series in ("exclude", "only"):
+        clauses.append(db.hidden_series_sql("dramas", hidden_series))
+    where = " WHERE " + " AND ".join(clauses) if clauses else ""
     with contextlib.closing(db.get_conn()) as conn:
         rows = conn.execute(f"SELECT * FROM dramas{where} ORDER BY updated_at DESC LIMIT ?",
                             params + [n]).fetchall()

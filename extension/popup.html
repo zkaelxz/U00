@@ -75,7 +75,7 @@
       <div class="switches">
         <input type="checkbox" id="store" checked hidden>
         <label class="switch"><input type="checkbox" role="switch" id="overlay" checked><span>Draw over page</span></label>
-        <div class="row"><label class="switch"><input type="checkbox" role="switch" id="typeset"><span>Clean and typeset pages</span></label><span class="help"><button type="button" class="help-btn" aria-label="Help: Clean and typeset pages" aria-describedby="help-typeset" aria-expanded="false">i</button><span id="help-typeset" role="tooltip" class="help-text" hidden>Off: pages are saved with their text and the preview is drawn over the page. On: Baihe also erases the original lettering and puts the English in, in saved pages too, so Typeset is already on when you open the title. It adds a few seconds per page on the PC running Baihe.</span></span></div>
+        <div class="row"><label class="switch"><input type="checkbox" role="switch" id="typeset"><span>Clean and typeset pages</span></label><span class="help"><button type="button" class="help-btn" aria-label="Help: Clean and typeset pages" aria-describedby="help-typeset" aria-expanded="false">i</button><span id="help-typeset" role="tooltip" class="help-text" hidden>On (the default): Baihe erases the original lettering and puts the English in, in saved pages too, so Typeset is already on when you open the title. Off: pages are saved with their text and a preview is drawn over the page. It adds a few seconds per page on the PC running Baihe.</span></span></div>
       </div>
       <button id="openLettering" type="button" class="nav-row"><span>Lettering</span><span aria-hidden="true">›</span></button>
     </div>
@@ -152,7 +152,7 @@
       <div class="switches">
         <label class="switch"><input type="checkbox" role="switch" id="autoCreate" checked><span>Create a new title when none matches</span></label>
         <label class="switch"><input type="checkbox" role="switch" id="autoFill" checked><span>Fill blank details (name, link, author, summary, cover) from the page</span></label>
-        <label class="switch"><input type="checkbox" role="switch" id="autoSeries" checked><span>Put the title in a series</span></label>
+        <label class="switch"><input type="checkbox" role="switch" id="autoSeries"><span>Add the title to a series I already have with its name</span></label>
       </div>
       <div class="switches">
         <div class="row"><label class="switch"><input type="checkbox" role="switch" id="screenshot"><span>Use a screenshot when a page can't be read</span></label><span class="help"><button type="button" class="help-btn" aria-label="Help: screenshot capture" aria-describedby="help-screenshot" aria-expanded="false">i</button><span id="help-screenshot" role="tooltip" class="help-text" hidden>For readers that draw pages so the browser blocks reading them. It captures the visible window one page at a time, so each page must fit the window's width (zoom out if needed); tall pages are taken in pieces, and capture is slower. Off by default.</span></span></div>
@@ -183,7 +183,7 @@
         </select>
         <label for="typesetFont">Font</label>
         <select id="typesetFont">
-          <option value="default">Default (Anime Ace)</option>
+          <option value="default">Default</option>
           <option value="bangers">Bangers</option>
           <option value="anime_ace">Anime Ace</option>
           <option value="wild_words">CC Wild Words</option>

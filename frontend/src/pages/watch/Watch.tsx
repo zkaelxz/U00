@@ -62,7 +62,7 @@ import { useEarMarks } from './useEarMarks'
 import { useLockScreen } from './useLockScreen'
 import { useWatchMarks } from './useWatchMarks'
 import {
-  attentionIndex, checkStep, currentLine, fixIsDirty, focusAfterFix, followPaused, followScroll, isReadOnlyKind, lineToFix, linesToCheck, loopLineAt, openFix,
+  attentionIndex, captionShown, checkStep, currentLine, fixIsDirty, focusAfterFix, followPaused, followScroll, isReadOnlyKind, lineToFix, linesToCheck, loopLineAt, openFix,
   freshServerPlace, newerPlace, ownScrollUntil, parkedOutcome, parkFix, quietSkip, readParkedFix, resumePoint, rowMeta, saveFix, SAVE_EVERY_MS, SERVER_SAVE_EVERY_MS, serverSeenKey, setParkedAside, speakerSlots, spokenOrder, takeParked,
   stepIndex, titleKindAndLanguages, unparkedFix, watchKey, watchVerb, type LineFix,
 } from './watchLogic'
@@ -81,23 +81,27 @@ const RESTORE_GONE = 'An unsaved edit could not be brought back: its line no lon
 // The player stays as it is while the fix box is typed in; every prop it gets here is stable.
 const StillPlayer = memo(Player)
 
-/** Whether YouTube refused to play this title's picture; asked again for every title. */
+/** Why this title's kept picture is off: the site's player refused it, or the person chose the sound; asked again for every title. */
+type YoutubeOff = 'refused' | 'chosen' | null
+
 function useYoutubeFailed(id: number) {
-  const [failed, setFailed] = useState(false)
-  useEffect(() => setFailed(false), [id])
-  return [failed, setFailed] as const
+  const [off, setOff] = useState<YoutubeOff>(null)
+  useEffect(() => setOff(null), [id])
+  return [off, setOff] as const
 }
 
 /** The title's picture: YouTube's player when the video stays there, else the page's own sound or video player. */
-function WatchPicture({ id, youtubeId, unplayable, original, player, youtubeClock, caption, onUnplayable, onRetry, still }: {
+function WatchPicture({ id, youtubeId, off, original, player, youtubeClock, caption, onUnplayable, onUseSound, onRetry, still }: {
   id: number
   youtubeId: string | null
-  unplayable: boolean
+  /** Why a title with a kept picture is playing its sound instead; null when it isn't. */
+  off: YoutubeOff
   original: 'video' | 'audio' | null
   player: RefObject<PlayerHandle | null>
   youtubeClock: RefObject<HTMLMediaElement | null>
   caption: string
   onUnplayable: () => void
+  onUseSound: () => void
   onRetry: () => void
   still: { lines: ReviewLine[]; captionVersion: number; englishAbsent: boolean; sourceStage: string | undefined; lineAt: ComponentProps<typeof Player>['loopLineAt'] }
 }) {
@@ -105,17 +109,23 @@ function WatchPicture({ id, youtubeId, unplayable, original, player, youtubeCloc
     <>
       {youtubeId ? (
         <YouTubeWatchPlayer key={youtubeId} ref={player} videoId={youtubeId} clockRef={youtubeClock} caption={caption} onUnplayable={onUnplayable}
-          onUseSound={original ? onUnplayable : undefined} />
+          onUseSound={original ? onUseSound : undefined} />
       ) : (
         <StillPlayer
           ref={player} dramaId={id} kind={original ?? 'audio'} lines={still.lines} captionVersion={still.captionVersion}
           englishAbsent={still.englishAbsent} sourceStage={still.sourceStage} alwaysOpen lineShownByPage loopLineAt={still.lineAt}
         />
       )}
-      {unplayable && (
+      {off === 'refused' && (
         <p className="muted" role="status" data-testid="yt-unplayable">
           The picture from YouTube isn't playing here (it may be removed, private, behind a sign-in check, or set not to play outside YouTube). The sound and the lines still work.{' '}
           <button type="button" onClick={onRetry}>Try the YouTube picture again</button>
+        </p>
+      )}
+      {off === 'chosen' && (
+        <p className="muted" role="status" data-testid="yt-sound-chosen">
+          Playing the downloaded sound instead of the picture.{' '}
+          <button type="button" onClick={onRetry}>Back to the picture</button>
         </p>
       )}
     </>
@@ -206,7 +216,7 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
   const player = useRef<PlayerHandle | null>(null)
   const list = useRef<HTMLOListElement | null>(null)
   const youtubeClock = useRef<HTMLMediaElement | null>(null)
-  const { playerBoxRef, mediaRef, currentId, showCurrent, lineAt, resumedAt, clearResumed, skipTo } = useWatchClock(id, playable, ordered, player, drama, youtubeClock)
+  const { playerBoxRef, mediaRef, currentId, captionOn, showCurrent, lineAt, resumedAt, clearResumed, skipTo } = useWatchClock(id, playable, ordered, player, drama, youtubeClock)
   const bookmarks = useBookmarks(id, mediaRef)
   const { resume: backToSound, scrollHandlers } = useFollow(list, currentId)
   // Every move of the playhead by the person also ends "Back where you stopped", which would name a place left behind.
@@ -398,9 +408,9 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
             {media === undefined || mediaError ? null : original || youtubeId ? (
               <div className="card watch-player" ref={playerBoxRef} {...seekedByHand}>
                 <WatchPicture
-                  id={id} youtubeId={youtubeId} unplayable={Boolean(media?.external_video) && youtubeFailed} original={original}
-                  player={player} youtubeClock={youtubeClock} caption={current ? (current.en.trim() || current.zh) : ''}
-                  onUnplayable={() => setYoutubeFailed(true)} onRetry={() => setYoutubeFailed(false)} still={{ lines: ordered, captionVersion, englishAbsent, sourceStage, lineAt }}
+                  id={id} youtubeId={youtubeId} off={media?.external_video ? youtubeFailed : null} original={original}
+                  player={player} youtubeClock={youtubeClock} caption={current && captionOn ? (current.en.trim() || current.zh) : ''}
+                  onUnplayable={() => setYoutubeFailed('refused')} onUseSound={() => setYoutubeFailed('chosen')} onRetry={() => setYoutubeFailed(null)} still={{ lines: ordered, captionVersion, englishAbsent, sourceStage, lineAt }}
                 />
                 {notes.text && <div className="watch-note-overlay" data-testid="watch-note-overlay">{notes.text}</div>}
                 {swipeNote && <div className="watch-swipe-note" role="status">{swipeNote}</div>}
@@ -474,7 +484,7 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
             )}
             {/* Below the line card, so on a phone the line being spoken stays on the first screen. */}
             {original && <BookmarkButton bookmarks={bookmarks} canEdit={canEdit} />}
-            {original && <SleepTimerCard key={id} boxRef={playerBoxRef} />}
+            {original && <SleepTimerCard key={id} boxRef={playerBoxRef} youtubeClock={youtubeClock} />}
           </div>
           <div className="watch-side">
             {original && <TopicChapterList dramaId={id} at={current?.start ?? null} onPick={playFrom} />}
@@ -539,6 +549,8 @@ function useWatchClock(id: number, playable: 'video' | 'audio' | null, ordered: 
   // Read by the clock's listeners, which are attached once per media element.
   const orderedRef = useRef(ordered)
   const currentRef = useRef<number | null>(null)
+  const captionRef = useRef(false)
+  const [captionOn, setCaptionOn] = useState(false)
   // Until the clock is first read (a play, a pause, a seek), the card asks for play rather than naming line 1.
   const clockRead = useRef(false)
 
@@ -550,7 +562,13 @@ function useWatchClock(id: number, playable: 'video' | 'audio' | null, ordered: 
       skipRef.current = skip
       setSkipTo(skip)
     }
-    const next = currentLine(orderedRef.current, time)?.id ?? null
+    const line = currentLine(orderedRef.current, time)
+    const on = captionShown(line, time)
+    if (on !== captionRef.current) {
+      captionRef.current = on
+      setCaptionOn(on)
+    }
+    const next = line?.id ?? null
     if (next === currentRef.current) return
     currentRef.current = next
     setCurrentId(next)
@@ -666,7 +684,7 @@ function useWatchClock(id: number, playable: 'video' | 'audio' | null, ordered: 
   // The line Loop line repeats, by the card's own rule, so the line repeated is the line the card shows.
   const lineAt = useCallback((time: number) => loopLineAt(orderedRef.current, time), [])
   useLockScreen(mediaRef, id, playable, { title: drama ? titleOf(drama) : '', artist: drama?.studio || drama?.author || '', artwork: drama?.has_cover_art ? coverUrl(id) : undefined })
-  return { playerBoxRef, mediaRef, currentId, showCurrent, lineAt, resumedAt, clearResumed, skipTo }
+  return { playerBoxRef, mediaRef, currentId, captionOn, showCurrent, lineAt, resumedAt, clearResumed, skipTo }
 }
 
 /**

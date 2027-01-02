@@ -1,7 +1,7 @@
 import { useCallback, useState, type ReactNode } from 'react'
 
 import {
-  copyTerms, deleteSeries, getCopyTermsPreview, getSeriesDeletePreview, getSeriesPage, listAllSeries, renameSeries, setSeriesStreamer,
+  copyTerms, deleteSeries, getCopyTermsPreview, getSeriesDeletePreview, getSeriesPage, listAllSeries, renameSeries, setSeriesHidden, setSeriesStreamer,
   type SeriesCopyTermsPreview, type SeriesDeletePreview, type SeriesPageData,
 } from '../../api/series'
 import { Breadcrumbs } from '../../nav/BreadcrumbNav'
@@ -13,6 +13,7 @@ import { ErrorBanner } from '../../components/ErrorBanner'
 import { Field } from '../../components/Field'
 import { PageShell } from '../../components/PageShell'
 import { Tabs } from '../../components/Tabs'
+import { Toggle } from '../../components/Toggle'
 import { TypedConfirm } from '../../components/TypedConfirm'
 import { dramaName, workspaceHref } from '../../components/libraryView'
 import { nameLang } from '../../hanScript'
@@ -242,6 +243,35 @@ function RenameCard({ data, onRenamed }: { data: SeriesPageData; onRenamed: () =
 }
 
 // The streamer name files the series under that streamer's folder in the Library's Series list.
+// For test and benchmark titles: they stay out of the Library's lists, counts and shelves, and stay reachable here and by search.
+export function HiddenCard({ data, onSaved }: { data: SeriesPageData; onSaved: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const on = !!data.hidden_from_library
+  return (
+    <Card title="Library">
+      <div className="toggle-row">
+        <Toggle
+          id="series-hidden" checked={on} disabled={busy || !data.can_edit}
+          onChange={(next) => {
+            setBusy(true)
+            setSeriesHidden(data.id, next).then(
+              () => { setBusy(false); setError(null); onSaved() },
+              (err: unknown) => { setBusy(false); setError(err) },
+            )
+          }}
+        />
+        <label htmlFor="series-hidden">Keep out of the main Library</label>
+      </div>
+      <p className="muted">
+        Its titles leave All titles, the counts, Continue and recent. Search still finds them, and the Library's
+        "Hidden" filter lists them. Jobs, files and who can open them don't change.
+      </p>
+      <ErrorBanner error={error} />
+    </Card>
+  )
+}
+
 function StreamerCard({ data, onSaved }: { data: SeriesPageData; onSaved: () => void }) {
   const all = useLoad(listAllSeries, 0)
   const [name, setName] = useState(data.streamer ?? '')
@@ -399,6 +429,7 @@ export default function SeriesPage({ id, tab: initialTab }: { id: number; tab?: 
           {data.glossary_term_count === 1 ? '1 glossary term' : `${data.glossary_term_count} glossary terms`} ·{' '}
           {data.character_count === 1 ? '1 series character' : `${data.character_count} series characters`}
           {data.is_private && <> <Badge>Private</Badge></>}
+          {data.hidden_from_library && <> <Badge>Hidden from Library</Badge></>}
         </p>
       )}
       tabs={data && <Tabs label="Series" idPrefix="series" tabs={SERIES_TABS} active={tab} onSelect={select} />}
@@ -413,6 +444,7 @@ export default function SeriesPage({ id, tab: initialTab }: { id: number; tab?: 
             <>
               <DefaultsCards data={shown} />
               <RenameCard key={shown.name} data={shown} onRenamed={reload} />
+              <HiddenCard key={`hidden-${shown.hidden_from_library ?? false}`} data={shown} onSaved={reload} />
               <StreamerCard key={`streamer-${shown.streamer ?? ''}`} data={shown} onSaved={reload} />
               <DeleteCard data={shown} />
             </>

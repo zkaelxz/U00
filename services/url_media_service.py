@@ -96,6 +96,7 @@ from services import (
     ownership_service,
     settings_service,
     site_captions_service,
+    source_link_service,
     ytdlp_child,
 )
 from lib.errors import (ConflictError, DependencyUnavailableError, ForbiddenError,
@@ -484,7 +485,24 @@ _bot_blocked_until = float("-inf")
 
 
 def _bot_block_active(url: str) -> bool:
-    return _is_youtube(url) and _clock() < _bot_blocked_until
+    return _is_youtube(url) and youtube_bot_check_remembered()
+
+
+def youtube_bot_check_remembered() -> bool:
+    """Whether YouTube answered a login-free try with its bot check within BOT_MEMORY_SECONDS.
+    Downloads and followed-channel checks share it: one refusal means the connection is blocked for both."""
+    return _clock() < _bot_blocked_until
+
+
+def remember_youtube_bot_check() -> None:
+    global _bot_blocked_until
+    _bot_blocked_until = _clock() + BOT_MEMORY_SECONDS
+
+
+def forget_youtube_bot_check() -> None:
+    """After a login-free try that YouTube answered normally."""
+    global _bot_blocked_until
+    _bot_blocked_until = float("-inf")
 
 
 def _note_bot_check(url: str, result: dict) -> None:
@@ -536,11 +554,14 @@ def _first_try_login(job_id: str, url: str, options: dict, saved: dict, spec: di
     """(login given to the first try, whether it may go to the site only once), putting it into `spec`.
     The login goes once per download, except where it goes from the start anyway (_LOGIN_FIRST_HOSTS)."""
     cookies = _apply_remembered_bot_check(job_id, url, options, spec)
+    if cookies:
+        options["login_used"] = True
     if cookies or not _login_from_the_start(url, options, saved):
         return cookies, bool(cookies)
     applog.get_logger().info("URL download %s: this site gives lower quality without a login; "
                              "starting with the saved login.", job_id)
     spec.update(saved, login_first=True)
+    options["login_used"] = True
     return {k: saved[k] for k in ("cookies_browser", "cookies_file") if k in saved}, False
 
 
@@ -636,6 +657,8 @@ def _login_run(job_id: str, url: str, tmp: str, spec: dict, options: dict, cooki
             return None
         applog.get_logger().info("URL download %s: refused without the login; retrying once with the "
                                  "saved login.", job_id)
+        options["login_used"] = True  # _run_download_job says so in the finished job's text
+        background_jobs.update_progress(job_id, 0.02, "The site asked to sign in. Trying once with your saved login...")
         return saved, _run_child(job_id, tmp, {**spec, **saved}, wall, watch)
     if not _login_retry_wanted(url, spec, result, end, state, job_id, options, cookies):
         return None
@@ -1255,10 +1278,12 @@ def _run_download_job(job_id: str, drama_id: int, url: str, audio_only: bool, op
             drama_id, os.path.join(tmp, ytdlp_child.THUMBNAIL_NAME))
         site_cover_stamp = cover_art_service.cover_stamp(drama_id) if site_cover else None
         try:
+            # Every download states it: a later normal download brings its own picture back, and a
+            # part is never a picture that the site's player could show.
             media_upload_service.install_media(drama_id, new_files, transcribe_new_audio=True,
                                                 origin_link=origin,
                                                 discard_replaced=not drama.get("keep_original"),
-                                                **fields)
+                                                external_video_id=options.get("external_video_id"), **fields)
         except BaseException as exc:
             if site_cover_stamp:  # a title that got no media must not keep this job's picture
                 with contextlib.suppress(Exception):
@@ -1267,10 +1292,6 @@ def _run_download_job(job_id: str, drama_id: int, url: str, audio_only: bool, op
                 raise RuntimeError(_SAVE_FAILED) from None
             raise
         drama_service.set_source_url_once(drama_id, url)
-        # Every download states it: a later normal download brings its own picture back, and a
-        # part is never a picture that YouTube's player could show.
-        if (drama.get("external_video_id") or None) != options.get("external_video_id"):
-            db.update_drama(drama_id, external_video_id=options.get("external_video_id"))
         filled = link_details_service.fill_after_download(drama_id, link) if link is not None else []
         captions = _keep_site_captions(drama_id, captions_file, bool(options.get("use_site_captions")))
         background_jobs.set_result(job_id, {"kind": "url_media", "audio_only": bool(audio_only),
@@ -1282,6 +1303,9 @@ def _run_download_job(job_id: str, drama_id: int, url: str, audio_only: bool, op
         if (options.get("use_saved_cookies", True) and _quality_needs_login(url)
                 and not any(settings_service.get_cookie_settings().values())):
             done = f"{done} {_BILIBILI_NO_LOGIN}"
+        # Away from the PC the owner's login is never named to the member it may have been lent to.
+        if options.get("login_used") and options.get("use_saved_cookies", True):
+            done = f"{done} Your saved login was used."
         background_jobs.update_progress(job_id, 1.0, done)
 
 
@@ -1337,7 +1361,7 @@ def _keep_on_site_id(url, keep_video_on_site, keep_lines, part_start, part_end, 
 
 def _title_link(drama_id) -> str:
     drama = ownership_service.require_drama(drama_id)
-    return (drama.get("source_url_full") or drama.get("source_url") or "").strip()
+    return source_link_service.best_link(drama)
 
 
 def start_url_download(drama_id, url, audio_only, confirm_replace_audio=False, allow_long=False,

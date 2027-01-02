@@ -84,6 +84,7 @@ def test_small_floating_text_is_set_larger_on_the_paper_round_it_but_not_that_of
     assert floating["size"] > balloon["size"]
 
 
+@pytest.mark.comic_face
 def test_tiny_floating_text_on_art_goes_across_its_whole_box(monkeypatch):
     page = np.random.default_rng(0).integers(0, 255, (220, 300)).astype(np.uint8)
     box = dict(BOX, w=110)
@@ -196,6 +197,7 @@ def test_a_balloon_moved_to_its_letters_is_not_left_standing_in_its_old_box(tmp_
     assert found.standing == [beside]
 
 
+@pytest.mark.comic_face
 def test_text_in_an_outline_guessed_from_the_picture_goes_into_the_free_half(monkeypatch):
     page, box = _paper((300, 300)), dict(BOX, y=20, w=60, h=220)
     page[130:, ::4] = page[130::4] = 0
@@ -237,6 +239,7 @@ def _column_between(left_edge: int, right_edge: int):
     return page, {"x": left_edge + 1, "y": 60, "w": right_edge - left_edge - 2, "h": 90, "kind": "bubble"}
 
 
+@pytest.mark.comic_face
 def test_speech_without_a_balloon_is_set_larger_on_the_paper_round_it(monkeypatch):
     box = {"x": 130, "y": 50, "w": 25, "h": 100, "kind": "bubble"}
     on_paper = _drawn_box(_paper(), box, "Something extraordinary", None, monkeypatch)
@@ -288,6 +291,7 @@ def _caption_room(page, room, text="*hesitates*", others=()):
     return scanlate_render._roomier_caption(img, gray, room, text, {"fill": (20, 20, 30), "glow": None}, None, list(others))
 
 
+@pytest.mark.comic_face
 def test_a_caption_that_would_come_out_tiny_gets_the_blank_ground_round_it():
     page = np.full((300, 400), 230, np.uint8)
     room = {"x": 150, "y": 100, "w": 108, "h": 87}
@@ -295,6 +299,7 @@ def test_a_caption_that_would_come_out_tiny_gets_the_blank_ground_round_it():
     assert wider["w"] > 1.5 * room["w"]
 
 
+@pytest.mark.comic_face
 def test_it_stops_short_of_a_drawing_and_of_another_text():
     page = np.full((300, 400), 230, np.uint8)
     page[80:200, 90:110] = 60                        # a face to the left

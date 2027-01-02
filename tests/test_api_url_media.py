@@ -194,7 +194,7 @@ def test_audio_only_download(client, env):
     ddir = db.drama_dir(did)
     assert os.path.exists(os.path.join(ddir, "source.flac"))
     assert env.writes == [{"audio_filename": "source.flac", "source_video_filename": None,
-                           "transcript_mode": "whisper", "title_zh": "Clip Title"}]
+                           "transcript_mode": "whisper", "external_video_id": None, "title_zh": "Clip Title"}]
     # The link is stored cleaned; the raw one (it needs ?v=) only in the PC-only column.
     stored = db.get_drama(did)
     assert stored["source_url"] == "https://video.example/watch"
@@ -279,7 +279,7 @@ def test_video_download_extracts_audio_and_keeps_title(client, env):
     assert os.path.exists(os.path.join(ddir, "source.mp4"))
     assert os.path.exists(os.path.join(ddir, "audio.flac"))
     assert env.writes == [{"audio_filename": "audio.flac", "source_video_filename": "source.mp4",
-                           "transcript_mode": "whisper"}]
+                           "transcript_mode": "whisper", "external_video_id": None}]
     assert db.get_drama(did)["source_url"] == "https://video.example/watch"
     assert db.get_drama(did)["title_en"] == "Mine" and not db.get_drama(did)["title_zh"]
     cmd = env.ffmpeg[0]
@@ -619,7 +619,7 @@ def test_direct_audio_link_skips_ytdlp(client, env, direct, monkeypatch):
     assert cmd[i - 4:i] == video_export.local_input()
     assert os.path.exists(os.path.join(db.drama_dir(did), "source.flac"))
     assert env.writes == [{"audio_filename": "source.flac", "source_video_filename": None,
-                           "transcript_mode": "whisper"}]
+                           "transcript_mode": "whisper", "external_video_id": None}]
     assert db.get_drama(did)["source_url"] == "https://cdn.example/media/ep1.mp3"
     assert db.get_drama(did)["source_url_full"] == DIRECT
     _no_tmp(did)
@@ -632,7 +632,7 @@ def test_direct_audio_link_with_audio_only_off_still_installs_audio_only(client,
     assert r.status_code == 200, r.text
     assert wait_for_job(f"urlmedia_{did}", missing_ok=True)["status"] == "done"
     assert env.writes == [{"audio_filename": "source.flac", "source_video_filename": None,
-                           "transcript_mode": "whisper"}]
+                           "transcript_mode": "whisper", "external_video_id": None}]
     assert db.get_drama(did)["source_url"] == "https://cdn.example/media/ep1.mp3"
 
 
@@ -2448,3 +2448,30 @@ def test_other_sites_still_start_without_the_login_and_say_nothing_of_bilibili(c
     svc.start_url_download(did, URL, True, use_saved_cookies=True)
     st = wait_for_job(f"urlmedia_{did}", missing_ok=True)
     assert st["status"] == "done" and "Bilibili" not in st["message"]
+
+
+def test_a_pc_download_says_the_saved_login_was_used_only_when_it_was(client, env, monkeypatch):
+    tries = _bot_check_without_login(monkeypatch)
+    did = _drama()
+    svc.start_url_download(did, YOUTUBE, True)
+    st = wait_for_job(f"urlmedia_{did}", missing_ok=True)
+    assert st["status"] == "done", st
+    assert [t["login"] for t in tries] == [False, True]
+    assert st["message"] == "Downloaded. Your saved login was used."
+
+
+def test_a_pc_download_that_needed_no_login_does_not_mention_one(client, env, monkeypatch):
+    monkeypatch.setattr(svc.settings_service, "get_cookie_settings", lambda: SAVED)
+    did = _drama()
+    svc.start_url_download(did, YOUTUBE, True)
+    st = wait_for_job(f"urlmedia_{did}", missing_ok=True)
+    assert st["status"] == "done", st
+    assert st["message"] == "Downloaded."
+
+
+def test_an_away_download_never_names_the_owners_login(client, env, monkeypatch):
+    _bot_check_without_login(monkeypatch)
+    did = _drama()
+    st = _away_download(did)
+    assert st["status"] == "done", st
+    assert st["message"] == "Downloaded."

@@ -301,7 +301,7 @@ class TestFolderMove:
         assert out["enabled"] is True and out["frequency"] == "weekly"
         abs_.set_settings(include_media=True)
         assert abt_.get_settings() == {"enabled": True, "frequency": "weekly",
-                                       "include_media": True, "folder": ""}
+                                       "include_media": True, "folder": "", "keep_copies": 0}
 
 
 class _Crash(BaseException):

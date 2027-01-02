@@ -8,7 +8,7 @@ export const GAPS = [
 
 const report = {
   audio_seconds: 600, speech_seconds: 200, covered_seconds: 150, covered_percent: 75, vad_threshold: 0.3,
-  min_gap_seconds: 2, raw_available: true, gaps_total: GAPS.length, gaps: GAPS, failed_reason: null, detail: null,
+  min_gap_seconds: 2, raw_available: true, gaps_total: GAPS.length, gaps: GAPS, sparse_lines_total: 0, sparse_lines: [], failed_reason: null, detail: null,
 }
 
 // The drama has audio; the check starts on POST and is "done" on the next read.

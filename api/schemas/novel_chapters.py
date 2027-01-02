@@ -9,7 +9,8 @@ from pydantic import BaseModel, Field
 
 __all__ = ["NovelChapterRow", "NovelChapterList", "NovelChapterText", "NovelLineChapterRow",
            "NovelLineChapters", "NovelChapterRenameRequest",
-           "NovelChapterRenamed", "NovelChapterMoveRequest", "NovelChapterMoved"]
+           "NovelChapterRenamed", "NovelChapterMoveRequest", "NovelChapterMoved",
+           "NovelChapterDeleteRequest", "NovelChapterDeleted"]
 
 
 class NovelChapterRow(BaseModel):
@@ -107,3 +108,20 @@ class NovelChapterMoved(BaseModel):
     lines_moved: int
     translation_text_updated: bool = False
     translation_text_stale: bool = False
+
+
+class NovelChapterDeleteRequest(BaseModel):
+    confirm: bool = False
+    # The chapter's name as the list showed it; a different one now means the list is stale.
+    title: str = Field(default="", max_length=400)
+
+
+class NovelChapterDeleted(BaseModel):
+    drama_id: int
+    number: int
+    title: str
+    lines_deleted: int
+    snapshot: str
+    translation_text_updated: bool = False
+    translation_text_stale: bool = False
+    warnings: List[str]

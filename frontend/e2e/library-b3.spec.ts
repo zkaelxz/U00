@@ -99,8 +99,9 @@ const series = {
   ],
 }
 
-test('Series view: every series with a title, types, shared counts, Open (L05)', async ({ page }) => {
+test('Series view: one row per series with its counts, opening the series page (L05)', async ({ page }) => {
   await page.route((u) => u.pathname === '/api/library/series', (r) => r.fulfill({ json: series }))
+  await page.route(/\/api\/dramas\/\d+\/cover/, (r) => r.fulfill({ status: 404, json: { error: { code: 'not_found', message: 'No cover.' } } }))
   await page.goto('/#/library-tools')
   const tools = page.getByRole('region', { name: 'Library tools' })
   const panel = tools.getByRole('region', { name: 'Series' })
@@ -108,12 +109,13 @@ test('Series view: every series with a title, types, shared counts, Open (L05)',
   // A one-title series is listed too, so the fold counts series the way the Library and the Series page do.
   await expect(panel).toContainText('Lonely Series')
   await expect(tools.locator('summary', { hasText: /^Series/ }).locator('.section-count')).toHaveText('2')
-  await expect(panel).toContainText('Audio drama 1 · Manhua 1')
-  await expect(panel).toContainText('14 shared characters · 1 glossary term')
-  const dramas = panel.getByRole('list', { name: 'Titles in Mo Dao Zu Shi' }).getByRole('listitem')
-  await expect(dramas).toHaveCount(2)
-  await expect(dramas.nth(1)).toContainText('Transcribed')
-  await expect(panel.getByRole('link', { name: 'Open MDZS (manhua)' })).toHaveAttribute('href', '#/drama/4')
+  const rows = panel.getByRole('list', { name: 'Series list' }).getByRole('listitem')
+  await expect(rows).toHaveCount(2)
+  // The series with several titles comes first, and its titles are not listed.
+  await expect(rows.first()).toContainText('2 titles · 1 translated · 14 shared characters · 1 glossary term')
+  await expect(rows.nth(1)).toContainText('1 title · 3 shared characters · 5 glossary terms')
+  await expect(panel.getByText('MDZS (manhua)')).toHaveCount(0)
+  await expect(rows.first().getByRole('link')).toHaveAttribute('href', '#/series/1')
 })
 
 test('Series fold is hidden when there is no series (L05)', async ({ page }) => {

@@ -28,8 +28,8 @@ chrome.runtime.onInstalled.addListener(() => {
   chrome.storage.local.remove("port");
 });
 
-// The popup's "Auto" choices for a page sent with no drama picked; all on, so a first send just works.
-const AUTO_TITLE_DEFAULTS = { create: true, fill: true, series: true };
+// The popup's "Auto" choices for a page sent with no drama picked; series is off so an import never fills the series list.
+const AUTO_TITLE_DEFAULTS = { create: true, fill: true, series: false };
 
 // The look of the redrawn page: "auto" alignment, no minimum size and no outline are the app's plain render.
 const TYPESET_STYLE_DEFAULTS = { align: "auto", minFont: 0, stroke: false, eraseGrow: 1, bubbleFill: 0, font: "default" };
@@ -43,8 +43,8 @@ async function settings() {
     serverUrl: stored.serverUrl || "",
     dramaBySite: stored.dramaBySite || {},
     overlay: stored.overlay !== false,
-    // Off by default: clean-and-typeset costs seconds per page, so a person turns it on.
-    typeset: stored.typeset === true,
+    // On by default: the cleaned and typeset page reads better than the preview boxes. A stored false stays.
+    typeset: stored.typeset !== false,
     typesetStyle: { ...TYPESET_STYLE_DEFAULTS, ...(stored.typesetStyle || {}) },
     // Off by default: a screenshot is only for pages the browser will not let the script read.
     screenshot: stored.screenshot === true,

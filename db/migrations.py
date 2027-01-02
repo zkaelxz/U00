@@ -286,6 +286,10 @@ def _migrate_series_columns(conn):
     if "streamer" not in series_cols:
         # The Library's Streamer level groups series by it; NULL: "No streamer".
         db._safe_alter(conn, "ALTER TABLE series ADD COLUMN streamer TEXT")
+    if "hidden_from_library" not in series_cols:
+        # 1: the series' titles stay out of the main Library lists, counts and shelves (test and
+        # benchmark titles). Only a display filter; access and every job are unaffected.
+        db._safe_alter(conn, "ALTER TABLE series ADD COLUMN hidden_from_library INTEGER DEFAULT 0")
 
 
 def _migrate_series_and_character_columns(conn):

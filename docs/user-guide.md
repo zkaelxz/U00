@@ -155,10 +155,10 @@ matches stay below; if no engine is available it says so and search still works.
   the PC only People and Activity log show. A link such as `#/admin?card=remote` opens the part it names. **People
   and access > PC profiles** (at the PC): set a PIN and the PC window opens on a "Who's using Baihe?" screen.
   Guest leaves out every title and series marked private (the Sharing list too); Owner needs the PIN, and **Switch profile** in the
-  header goes back to Guest (this switches the whole PC, so a window you left on Owner asks for the PIN again when you return to it, and the Library says when it is showing Guest). Turning it on can mark all your current titles private in the same step (a
+  header goes back to Guest (this switches the whole PC, so a window you left on Owner asks for the PIN again when you return to it, and the Library says when it is showing Guest). An app update you start yourself while on Owner keeps Owner through its restart (for 10 minutes); switching to Guest cancels that, and an automatic overnight update, a reboot or any other restart comes up on Guest. Turning it on can mark all your current titles private in the same step (a
   switch, off by default, sent with the PIN; it sets the same private flag household members see, and turning
   profiles off does not undo it). The PIN is 6 to 12 digits; five wrong PINs pause attempts for a minute (a
-  restart does not reset the pause), a restart always comes back to Guest, and a restore keeps this PC's PIN.
+  restart does not reset the pause), any other restart comes back to Guest, and a restore keeps this PC's PIN.
   A lost PIN is cleared with `python -m api clear-pc-pin`. This hides titles from view in the app; it does not
   lock the files; Guest keeps every owner power (Settings, backups, People and so on), someone who knows a
   title's direct address can still open it, and it works only for the PC window with sign-in off, which is how
@@ -262,7 +262,7 @@ matches stay below; if no engine is available it says so and search still works.
   only if the site refuses without it (a bot check, or a members-only, age-restricted or private video). Once
   YouTube has answered with its bot check, YouTube links use the login straight away for an hour, and a
   link that may not use the login (a guest's, or a part) says "YouTube is asking this connection to sign in"
-  instead of trying (the site's captions are not fetched with those downloads). It ends after the hour, and the next login-free success clears it.
+  instead of trying (the site's captions are not fetched with those downloads). It ends after the hour, and the next login-free success clears it. A download that used the login says so in its finished text ("Your saved login was used.").
 - **Bilibili links started at the PC** use the saved cookie login from the first try, because Bilibili gives a
   signed-out download lower quality instead of refusing it. With no login saved, the finished download says so.
 - **A YouTube link from a phone or another device**: it is fetched without the PC's saved cookie login. If
@@ -280,9 +280,11 @@ matches stay below; if no engine is available it says so and search still works.
   on the Add page), only the sound is downloaded, which is far smaller and faster. The title's Watch page then plays
   the picture from YouTube's own player with your lines beside it, and full screen keeps them in a strip under a
   slightly smaller picture. It needs internet, the picture is gone if YouTube removes the video, and a members-only,
-  age-restricted or embedding-off video plays the sound instead. Exporting the video, reading burned-in subtitles and
-  offline watching don't work for that title. Not for a part or **Download again**. The normal download stays the
-  default.
+  age-restricted or embedding-off video plays the sound instead. **Use the sound instead** under the picture switches
+  to the sound by choice (**Back to the picture** returns). Opening the title at its saved place doesn't
+  start the picture, and the Sleep timer pauses it. Uploading or downloading other sound for the title drops the
+  kept picture. Exporting the video, reading burned-in subtitles and offline watching don't work for that title.
+  Not for a part or **Download again**. The normal download stays the default.
 - **Site captions**: a download from a video site (YouTube, Bilibili and others yt-dlp supports) also saves
   the site's own captions in your title's language when it has any (the person-made track first, else the
   site's machine-made one). They are hints: Whisper's name prompt starts with the first words of them, and the

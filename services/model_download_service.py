@@ -299,6 +299,31 @@ def _fetch_hisam(report, cancelled) -> None:
                allow_patterns=[scanlate_text_mask.TEXT_MASK_FILE])
 
 
+def _hayai_repo() -> str:
+    from image_ocr import ocr
+    return ocr.HAYAI_OCR_REPO
+
+
+def _hayai_files() -> list:
+    from image_ocr import ocr
+    return list(ocr.HAYAI_OCR_FILES)
+
+
+def _hayai_ready() -> bool:
+    from image_ocr import ocr
+    return ocr.hayai_weights_on_disk()
+
+
+def _fusealign_ready() -> bool:
+    import fuse_retime
+    return fuse_retime.weights_cached()
+
+
+def _fetch_fusealign(report, cancelled) -> None:
+    import fuse_retime
+    _fetch_hub([fuse_retime.REPO], report, cancelled, allow_patterns=[fuse_retime.WEIGHTS_FILE])
+
+
 def _koharu_ready() -> bool:
     from scanlate import scanlate_koharu
     return scanlate_koharu.weights_cached()
@@ -398,6 +423,17 @@ CATALOG = {
         "ready": lambda: readiness.ocr_ready("manga_ocr_ar", ""),
         "fetch": lambda report, cancelled: _fetch_hub(
             [_manga_ocr_ar_repo()], report, cancelled, allow_patterns=list(_manga_ocr_ar_files())),
+    },
+    "hayai_ocr": {
+        "label": "Hayai text reader (comic balloons, Japanese and Korean, about 0.6 GB)",
+        "ready": _hayai_ready,
+        "fetch": lambda report, cancelled: _fetch_hub(
+            [_hayai_repo()], report, cancelled, allow_patterns=_hayai_files()),
+    },
+    "fusealign": {
+        "label": "FuseAlign (Chinese line timing, about 1.3 GB)",
+        "ready": _fusealign_ready,
+        "fetch": _fetch_fusealign,
     },
     "nemotron_diarization": {
         "label": "Nemotron-3-Diarization (speaker detection)",

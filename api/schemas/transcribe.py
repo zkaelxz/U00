@@ -60,6 +60,7 @@ __all__ = [
     "SpeechCoverageRunRequest",
     "SpeechCoverageRunResult",
     "SpeechCoverageGap",
+    "SpeechCoverageSparseLine",
     "SpeechCoverageReport",
     "SpeechCoverageStatus",
     "RetranscribeLineRequest",
@@ -956,6 +957,17 @@ class SpeechCoverageGap(BaseModel):
     before_line_id: Optional[int] = None
 
 
+class SpeechCoverageSparseLine(BaseModel):
+    """A line of 6 s or more with under 1.5 characters per second over detected speech:
+    probably one line stretched over speech that was missed, which the gaps do not list."""
+    start: float
+    end: float
+    seconds: float
+    chars: int
+    text: str = ""
+    line_id: Optional[int] = None
+
+
 class SpeechCoverageReport(BaseModel):
     audio_seconds: Optional[float] = None
     speech_seconds: Optional[float] = None
@@ -966,6 +978,8 @@ class SpeechCoverageReport(BaseModel):
     raw_available: bool = False
     gaps_total: int = 0
     gaps: List[SpeechCoverageGap] = []
+    sparse_lines_total: int = 0
+    sparse_lines: List[SpeechCoverageSparseLine] = []
     failed_reason: Optional[str] = None
     detail: Optional[str] = None
 

@@ -14,6 +14,7 @@ import { isComicType } from '../comic/comicLogic'
 import { safeHref } from '../../safeHref'
 import { SourceLink } from '../../components/ExternalLink'
 import { AddSourceLink } from './AddSourceLink'
+import { readVerb } from '../../components/libraryView'
 
 const ROW = buttonClass('secondary', 'md', 'ws-menu-row')
 
@@ -28,7 +29,7 @@ function RowText({ label, hint, hintId }: { label: string; hint: string; hintId:
   )
 }
 
-/** Every title has Read (or Start reading), so the list is never empty, also from another device in a pop-out. */
+/** Every title has Read (or Start reading), plus Watch or Listen where there is something to play, so the list is never empty, also from another device in a pop-out. */
 export function TitleActionRows({ id, drama }: { id: number; drama: DramaDetail }) {
   const ids = useId()
   const hintId = (row: string) => `${ids}-${row}`
@@ -36,8 +37,15 @@ export function TitleActionRows({ id, drama }: { id: number; drama: DramaDetail 
   const read = comic
     ? { label: 'Start reading', hint: 'Open the pages in the reader' }
     : { label: 'Read', hint: "Read the title's lines from the start" }
+  const verb = readVerb(drama)
+  const play = verb === 'Read' || !drama.original_media ? null : { label: verb, hint: verb === 'Watch' ? 'Play the video with its lines' : 'Play the sound with its lines' }
   return (
     <div className="ws-actions">
+      {play && (
+        <ButtonLink href={routeHref({ name: 'watch', id })} className="ws-menu-row ws-watch" aria-describedby={hintId('watch')}>
+          <RowText {...play} hintId={hintId('watch')} />
+        </ButtonLink>
+      )}
       <ButtonLink
         href={routeHref({ name: comic ? 'comic' : 'read', id, page: null })}
         className="ws-menu-row ws-read"

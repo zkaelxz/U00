@@ -11,28 +11,34 @@ blocking `sqlite3`, and FastAPI runs a sync handler in its threadpool
 instead of on the event loop.
 """
 
-from typing import Any, List, Optional
+from typing import Any, List, Literal, Optional
 
 from fastapi import APIRouter, File, Form, Path, Query, Request, UploadFile
 
-from engine_backends import shared
 from api.auth import local_only, require_permission
 from api.schemas import (
     CaptureNoteList, DramaDetail, DramaListResponse, DramaSummary, LibraryCostResponse,
     LibraryContinueResponse, LibraryDashboard, LibraryRecap, LibraryFilterOptions, LibraryHistoryResponse, LibraryPreset, LibraryPresetsResponse,
     LibraryRecentResponse, LibraryRename, LibraryVoiceDetails, LibraryVoicePrivate, LibrarySearchResponse, LibrarySeriesResponse,
     LibraryVoice, LibraryVoiceBankResponse, error_responses)
-from services import library_service, novel_files_service, recap_service, voice_clone_service
+from services import library_service, novel_files_service, recap_service, source_link_service, voice_clone_service
 
 router = APIRouter(prefix="/api/library", tags=["library"])
 
 _SUMMARY_FIELDS = tuple(f for f in DramaSummary.model_fields
-                        if f not in ("custom_tags", "is_private", "owned_by_me", "made_by_me", "has_cover_art", "line_count", "translated_count", "page_count",
+                        if f not in ("custom_tags", "is_private", "owned_by_me", "made_by_me", "has_cover_art", "original_media", "line_count", "translated_count", "page_count",
                                     "pages_translated", "new_chapters", "followed", "read_percent", "unread_chapters"))
 _DETAIL_FIELDS = tuple(f for f in DramaDetail.model_fields
                        if f not in ("custom_tags", "is_private", "owned_by_me", "made_by_me", "has_audio", "has_novel_reference",
-                                    "has_cover_art", "source_url", "keep_original", "line_count", "translated_count", "page_count",
-                                    "pages_translated", "new_chapters", "followed", "read_percent", "unread_chapters"))
+                                    "has_cover_art", "original_media", "source_url", "keep_original", "series_glossary_only", "line_count", "translated_count", "page_count",
+                                    "pages_translated", "new_chapters", "followed", "read_percent", "unread_chapters", "names_fixed"))
+
+
+def _original_media(drama: dict) -> Literal["video", "audio"] | None:
+    # Column checks only (no file stat), so a long Library list stays cheap; the Watch page confirms the file itself.
+    if drama.get("source_video_filename") or drama.get("external_video_id"):
+        return "video"
+    return "audio" if drama.get("audio_filename") else None
 
 
 def _to_summary(drama: dict) -> DramaSummary:
@@ -43,6 +49,7 @@ def _to_summary(drama: dict) -> DramaSummary:
                         owned_by_me=drama.get("sharing_owned"),
                         made_by_me=drama.get("sharing_made"),
                         has_cover_art=bool(drama.get("cover_art_filename")),
+                       original_media=_original_media(drama),
                         line_count=drama.get("line_count") or 0,
                         translated_count=drama.get("translated_count") or 0,
                         page_count=drama.get("page_count") or 0,
@@ -57,13 +64,16 @@ def _to_summary(drama: dict) -> DramaSummary:
 def to_detail(drama: dict) -> DramaDetail:
     fields: dict[str, Any] = {f: drama.get(f) for f in _DETAIL_FIELDS}
     return DramaDetail(**fields,
+                       names_fixed=drama.get("names_fixed") or 0,
                        custom_tags=library_service.split_custom_tags(drama),
                        # Never the query: a pasted download link can carry a token.
-                       source_url=shared.display_url(drama.get("source_url")) or None,
+                       source_url=source_link_service.shown_link(drama) or None,
                        has_audio=bool(drama.get("audio_filename")),
                        has_novel_reference=novel_files_service.has_reference(drama["id"], drama),
                        has_cover_art=bool(drama.get("cover_art_filename")),
-                       keep_original=bool(drama.get("keep_original")))
+                       original_media=_original_media(drama),
+                       keep_original=bool(drama.get("keep_original")),
+                       series_glossary_only=library_service.is_own_glossary_series(drama.get("series_id")))
 
 
 @router.get("/dramas", dependencies=[require_permission("library.read")], response_model=DramaListResponse,
@@ -82,6 +92,8 @@ def list_dramas(
             None, description="One of: Favorite, On Hold, Plan to Translate."),
         reading_state: str = Query("", max_length=20, description="One of: not_started, reading, finished (this account's reading progress)."),
         tag: List[str] = Query([], description="Repeatable; a drama must carry every tag."),
+        view: str = Query("", max_length=10, description="main: the Library's own list, without titles of series "
+                          "hidden from it (a typed search still finds them); hidden: only those; empty: every title."),
         progress: bool = Query(True, description="False skips the per-title line counts "
                                "(line_count and translated_count come back 0) for a caller "
                                "that only needs names.")):
@@ -89,9 +101,10 @@ def list_dramas(
         search=search, studio=studio, author=author, voice_actor=voice_actor, status=status,
         source_language=source_language, media_type=media_type,
         quick_filter=quick_filter, custom_tags=tag, principal=request.state.principal,
-        with_progress=progress, reading_state=reading_state)
+        with_progress=progress, reading_state=reading_state, view=view)
     items = [_to_summary(d) for d in dramas]
-    return DramaListResponse(items=items, count=len(items))
+    hidden = library_service.count_hidden_titles(principal=request.state.principal) if view else 0
+    return DramaListResponse(items=items, count=len(items), hidden_count=hidden)
 
 
 @router.get("/dramas/{drama_id}", dependencies=[require_permission("library.read")], response_model=DramaDetail, summary="One drama's details",

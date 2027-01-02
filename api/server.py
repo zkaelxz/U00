@@ -171,6 +171,12 @@ def _startup_sweeps() -> list:
     from jobs import gpu_slots
     from services import jobs_service, usage_counts_service
     log = logging.getLogger(__name__)
+    # First: the older app folder that still holds the faces is pruned at the next update.
+    try:
+        from scanlate import scanlate_fonts
+        scanlate_fonts.adopt_older_fonts_at_startup()
+    except Exception:
+        log.warning("Carrying the comic lettering faces over failed", exc_info=True)
     cut_off = []
     try:
         cut_off = jobs_service.sweep_at_startup()
@@ -238,7 +244,9 @@ async def _lifespan(app: FastAPI):
     job_store.register_exit_flush()
     import applog
     applog.enable_crash_dump("app")
-    applog.get_logger().info(f"Baihe {portable.installed_app_version() or portable.SOURCE_VERSION} started, pid {os.getpid()}")
+    # An app-only update leaves the install manifest on the old version until its first start has passed.
+    running = portable.app_update_version() or portable.installed_app_version() or portable.SOURCE_VERSION
+    applog.get_logger().info(f"Baihe {running} started, pid {os.getpid()}")
     started_at = time.time()
     # Before anything below writes: followed series, the watch folder and the extension
     # save things with no window open, which a step back would take out again.

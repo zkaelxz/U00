@@ -26,6 +26,7 @@ import threading
 from typing import TypeGuard
 
 import db
+from services import source_link_service
 from lib.errors import (ConflictError, DependencyUnavailableError, InvalidInputError,
                                      NotFoundError)
 
@@ -511,7 +512,7 @@ def refresh_site_cover(drama_id: int, client=None, only_first_page: bool = False
     the title has no stored link. `allow_video_read` False skips the yt-dlp read (a caller away
     from the PC without media.import_url), leaving only the page's own picture tag."""
     drama = _require_drama(drama_id)
-    link = (drama.get("source_url_full") or drama.get("source_url") or "").strip()
+    link = source_link_service.best_link(drama)
     if not link.startswith(("http://", "https://")):
         return "no_link"
     comic = (drama.get("media_type") or "").lower() in ("manga", "manhwa", "manhua")

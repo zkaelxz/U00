@@ -823,12 +823,15 @@ def _compiled_routes_shared_between_apps():
         return {f.name: getattr(include_context, f.name) for f in dataclasses.fields(include_context)
                 if f.name != "dependency_overrides_provider"}
 
-    def from_api_route(cls, *, original_route, include_context):
-        how = included_as(include_context)
+    def from_api_route(cls, *, original_route, include_context, **route_keywords):
+        # FastAPI 0.170 passes a precompiled path as well; it belongs to the key because a route
+        # included under another prefix compiles to another path.
+        how = included_as(include_context) | route_keywords
         # The entry holds the route, so its id can't be reused by another one.
         entry = compiled.get(id(original_route))
         if entry is None or entry[1] != how:
-            context = original.__func__(cls, original_route=original_route, include_context=include_context)
+            context = original.__func__(cls, original_route=original_route,
+                                        include_context=include_context, **route_keywords)
             compiled[id(original_route)] = (context, how)
             return context
         context = copy.copy(entry[0])
@@ -908,3 +911,38 @@ def _no_follow_avatar_fetch():
     live_follow_service._schedule_avatar_fetch = lambda follow_id, channel_url: None
     yield
     live_follow_service._schedule_avatar_fetch = real
+
+
+# A fixed text: tools/check_pytest_skips.py names it, so a different skip in CI still fails the job.
+COMIC_FACE_SKIP_REASON = "Anime Ace is not installed here; these layout tests run on the server before each release"
+
+
+@pytest.fixture(autouse=True)
+def _pinned_comic_lettering_face(request):
+    """The comic faces the layout tests were tuned on are not in the repo (no licence to share them).
+    Tests marked `comic_face` need the real Anime Ace files from the PC's own fonts folder and are
+    skipped without them, as on GitHub; BAIHE_REQUIRE_COMIC_FACE=1 fails them instead, which the release
+    check uses on the server so a skip can't pass unnoticed. Every other scanlate test letters with
+    DejaVu Sans where it exists, so sizes do not depend on what else is installed."""
+    if not request.node.module.__name__.rsplit(".", 1)[-1].startswith("test_scanlate"):
+        return
+    # Asked for here, not in the signature: an autouse fixture that takes monkeypatch reorders every
+    # test's teardown, and tests that patch os functions then fail while their temp folders are removed.
+    monkeypatch = request.getfixturevalue("monkeypatch")
+    from scanlate import scanlate_fonts
+    if request.node.get_closest_marker("comic_face"):
+        # conftest points BAIHE_DATA_DIR at a temp folder, so the real fonts folder is beside the real library.
+        real = os.environ.get("BAIHE_TEST_FONTS_DIR") or os.path.join(os.path.dirname(REAL_LIBRARY_DIR), "fonts")
+        missing = [n for n in ("AnimeAce-Regular.ttf", "AnimeAce-Bold.ttf") if not os.path.exists(os.path.join(real, n))]
+        if missing:
+            reason = COMIC_FACE_SKIP_REASON
+            if os.environ.get("BAIHE_REQUIRE_COMIC_FACE") == "1":
+                pytest.fail(reason)
+            pytest.skip(reason)
+        monkeypatch.setattr(scanlate_fonts, "user_fonts_dir", lambda: real)
+        return
+    folder = "/usr/share/fonts/truetype/dejavu"
+    if os.path.exists(os.path.join(folder, "DejaVuSans.ttf")):
+        monkeypatch.setattr(scanlate_fonts, "_SYSTEM_FONT_CANDIDATES", {
+            "regular": [os.path.join(folder, "DejaVuSans.ttf")],
+            "bold": [os.path.join(folder, "DejaVuSans-Bold.ttf")], "handwritten": []})

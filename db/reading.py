@@ -216,6 +216,18 @@ def remap_last_pages(drama_id: int, new_page, conn=None) -> None:
             c.commit()
 
 
+def shift_last_lines(drama_id: int, first: int, count: int, total: int) -> None:
+    """Every reader's resume line after lines `first`..`first+count-1` were removed: one past the
+    removed lines moves up by `count`, one inside them lands on the line that took their place;
+    `total` is the lines left, so nobody is left past the last one (the last chapter was removed)."""
+    with contextlib.closing(db.get_conn()) as conn:
+        conn.execute(
+            "UPDATE progress SET last_line_idx = MAX(0, MIN(?, CASE WHEN last_line_idx >= ? "
+            "THEN last_line_idx - ? ELSE ? END)) WHERE drama_id = ? AND last_line_idx >= ?",
+            (total - 1, first + count, count, first, drama_id, first))
+        conn.commit()
+
+
 def get_progress(drama_id: int, profile_id: int | None = None, user_id: int = 0):
     with contextlib.closing(db.get_conn()) as conn:
         profile_id = _profile_id(conn, profile_id, user_id, create=False)
@@ -233,7 +245,8 @@ def get_progress(drama_id: int, profile_id: int | None = None, user_id: int = 0)
     return d
 
 
-def list_continue_reading(limit: int = 8, profile_id: int | None = None, visible_to: int | None = None, user_id: int = 0):
+def list_continue_reading(limit: int = 8, profile_id: int | None = None, visible_to: int | None = None, user_id: int = 0,
+                          hidden_series: str = "include"):
     """Dramas with partial progress, most recently touched first -- the
     'Continue' shelf. Excludes anything finished (>=99%) or untouched.
     `limit` stays the first positional parameter (profile_id was added
@@ -243,6 +256,8 @@ def list_continue_reading(limit: int = 8, profile_id: int | None = None, visible
     if visible_to is not None:
         clause, vparams = db.drama_visible_sql("d", visible_to)
         visible = " AND " + clause
+    if hidden_series in ("exclude", "only"):
+        visible += " AND " + db.hidden_series_sql("d", hidden_series)
     with contextlib.closing(db.get_conn()) as conn:
         profile_id = _profile_id(conn, profile_id, user_id, create=False)
         rows = conn.execute("""

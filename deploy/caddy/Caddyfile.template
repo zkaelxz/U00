@@ -147,6 +147,8 @@
 		path /api/dramas/*/link-details/probe /api/dramas/*/link-details/apply
 		# Merging titles and moving chapters rewrite files on the PC.
 		path /api/dramas/*/restructure /api/dramas/*/restructure/preview
+		# Reordering and deleting single comic chapters move picture files on the PC.
+		path /api/dramas/*/chapters/reorder /api/dramas/*/chapters/delete
 		path /api/docs /api/docs/* /api/openapi.json /docs/*
 		# Household members may send a bug report from their own device.
 		not {
@@ -203,6 +205,8 @@
 		path /api/novel/dramas/*/attach-from-sources /api/novel/dramas/*/add-chapters-from-sources /api/novel/dramas/*/ocr-chapter
 		path /api/novel/dramas/*/lncrawl
 		path /api/novel/dramas/*/raw-novel/remove
+		# Deleting one saved chapter rewrites the raw text on the PC.
+		path /api/novel/dramas/*/raw-novel/chapters/*/delete
 		path /api/novel/dramas/*/reference/remove
 		path /api/review-extras/dramas/*/style/reset /api/review-extras/dramas/*/style/restore
 		path /api/review/dramas/*/versions/*/delete

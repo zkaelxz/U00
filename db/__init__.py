@@ -765,7 +765,7 @@ from db.upgrade_snapshot import (  # noqa: E402,F401
 # ---------------------------------------------------------------------------
 
 from db.dramas import (  # noqa: E402,F401
-    count_dramas_owned_by, create_drama, delete_drama, drama_has_translated_lines, drama_visible_sql, earlier_episode_summaries,
+    count_dramas_owned_by, create_drama, delete_drama, drama_has_translated_lines, drama_visible_sql, hidden_series_sql, earlier_episode_summaries,
     get_drama, has_at_least_dramas, series_title_stats,
     get_library_stats, line_progress_by_drama, list_dramas, list_dramas_by_series, list_dramas_by_series_ids,
     list_dramas_recently_active,
@@ -842,6 +842,8 @@ from db.comic_pages import (  # noqa: F401
     page_filenames_by_drama,
     get_page,
     move_pages,
+    reorder_pages,
+    delete_pages,
     BUBBLE_EDIT_FIELDS,
     update_bubble_fields,
     update_bubbles_together,
@@ -878,7 +880,7 @@ from db.glossary import (  # noqa: E402,F401
 from db.misheard import add_misheard_keep, clear_misheard_keeps, list_misheard_keeps  # noqa: E402,F401
 
 from db.title_glossary import (  # noqa: E402,F401
-    get_title_glossary_series, link_existing_private_series, link_title_glossary, list_run_glossary_terms,
+    get_title_glossary_series, glossary_only_series_ids, link_existing_private_series, link_title_glossary, list_run_glossary_terms,
     make_title_series, title_only_terms)
 
 from db.shared_glossary import (  # noqa: E402,F401
@@ -909,7 +911,7 @@ from db.reading import (  # noqa: E402,F401
     clear_reading_history, get_chapter_marks, get_personal_notes,
     get_progress, list_continue_reading, list_reading_history, month_recap,
     get_view_prefs, reading_marks_by_drama, save_personal_notes, save_progress, save_view_prefs,
-    remap_last_pages, set_chapter_marks, list_watch_bookmarks, add_watch_bookmark, set_watch_bookmark_note, delete_watch_bookmark)
+    remap_last_pages, shift_last_lines, set_chapter_marks, list_watch_bookmarks, add_watch_bookmark, set_watch_bookmark_note, delete_watch_bookmark)
 
 
 # ---------------------------------------------------------------------------
@@ -1146,7 +1148,7 @@ from db.auth import (  # noqa: F401
     rename_series, series_content_counts, delete_series, copy_series_terms, TERM_COLUMNS,
     update_series_instructions, set_series_defaults,
     get_series_auto_pipeline, set_series_auto_pipeline, list_series_auto_pipelines, set_series_speaker_mode, get_series_speaker_mode,
-    set_series_streamer,
+    set_series_streamer, set_series_hidden,
     apply_series_settings, get_series_speaker_colours, set_series_speaker_colours,
     list_item_sharing,
     auth_get_user,

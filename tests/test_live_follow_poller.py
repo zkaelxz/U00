@@ -728,3 +728,110 @@ def test_auto_start_uses_the_follows_captions_choice(env, starts):
     env["answers"][fid] = live()
     _check(fid)
     assert (starts[0]["segment_seconds"], starts[0]["overlap_seconds"]) == (8, 3)
+
+
+# --- the saved login on a check ------------------------------------------------
+
+SAVED_LOGIN = {"cookies_browser": None, "cookies_file": "cookies.txt"}
+BOT_CHECK = {"error": "ERROR: [youtube:tab] @name: Sign in to confirm you're not a bot"}
+MEMBERS_ONLY = {"error": "ERROR: [youtube:tab] @name: Join this channel to get access to members-only content"}
+
+
+@pytest.fixture
+def real_probe(monkeypatch, tmp_path):
+    """The real probe() with a fake yt-dlp child; `answers` maps "login"/"no login" to the child's answer
+    and `tries` records what each run was given."""
+    import contextlib
+    import storage
+    from services import egress_proxy, settings_service, url_media_service, ytdlp_child
+
+    real = poller.probe
+    tries, answers = [], {"no login": NOT_LIVE, "login": live()}
+
+    class FakeProxy:
+        url = "http://127.0.0.1:1"
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+    def fake_child(tmp, spec, timeout, cancel, max_chars, mode="live_status"):
+        key = "login" if spec.get("cookies_file") else "no login"
+        tries.append(key)
+        yield {"event": answers[key]}
+        yield {}
+
+    monkeypatch.setattr(ytdlp_child, "run_live_probe", fake_child)
+    monkeypatch.setattr(egress_proxy, "GuardedProxy", FakeProxy)
+    monkeypatch.setattr(storage, "new_workdir", lambda name: str(tmp_path))
+    monkeypatch.setattr(storage, "holding", lambda path: contextlib.nullcontext())
+    monkeypatch.setattr(settings_service, "get_cookie_settings", lambda: SAVED_LOGIN)
+    url_media_service.forget_youtube_bot_check()
+    yield real, tries, answers
+    url_media_service.forget_youtube_bot_check()
+
+
+def _row(pc_owner=1, url="https://www.youtube.com/@name/live"):
+    return {"id": 1, "channel_url": url, "pc_owner": pc_owner}
+
+
+def test_a_check_that_needs_no_login_is_made_without_it(real_probe):
+    probe, tries, answers = real_probe
+    assert probe(_row()) == NOT_LIVE
+    assert tries == ["no login"]
+
+
+@pytest.mark.parametrize("refusal", [BOT_CHECK, MEMBERS_ONLY])
+def test_a_refusal_the_login_can_fix_gets_one_retry_with_it(real_probe, refusal):
+    probe, tries, answers = real_probe
+    answers["no login"] = refusal
+    assert probe(_row()) == live()
+    assert tries == ["no login", "login"]
+
+
+def test_an_error_the_login_cannot_fix_is_not_retried(real_probe):
+    probe, tries, answers = real_probe
+    answers["no login"] = NOT_LIVE_ERROR
+    assert probe(_row()) == NOT_LIVE_ERROR
+    assert tries == ["no login"]
+
+
+def test_a_follow_that_is_not_the_owners_never_gets_the_login(real_probe):
+    probe, tries, answers = real_probe
+    answers["no login"] = BOT_CHECK
+    assert probe(_row(pc_owner=0)) == BOT_CHECK
+    assert tries == ["no login"]
+    from services import url_media_service
+    assert not url_media_service.youtube_bot_check_remembered()
+
+
+def test_a_remembered_bot_check_sends_the_login_at_once_and_a_check_does_not_clear_it(real_probe):
+    from services import url_media_service
+    probe, tries, answers = real_probe
+    answers["no login"] = BOT_CHECK
+    probe(_row())
+    assert url_media_service.youtube_bot_check_remembered()
+    tries.clear()
+    probe(_row())
+    assert tries == ["login"]
+    # A channel page read that says "not live" does not end it: only downloads' video requests can tell.
+    answers["login"] = NOT_LIVE
+    probe(_row())
+    assert url_media_service.youtube_bot_check_remembered()
+
+
+def test_the_downloads_memory_reaches_a_check_and_a_twitch_check_never_uses_it(real_probe):
+    from services import url_media_service
+    probe, tries, answers = real_probe
+    url_media_service.remember_youtube_bot_check()
+    probe(_row())
+    assert tries == ["login"]
+    tries.clear()
+    answers["no login"] = BOT_CHECK
+    probe(_row(url="https://www.twitch.tv/somename"))
+    assert tries == ["no login", "login"]
+
+
+def test_a_channel_name_that_says_private_is_not_a_refusal(real_probe):
+    probe, tries, answers = real_probe
+    answers["no login"] = {"error": "ERROR: [youtube:tab] @privateclub: The channel is not currently live"}
+    probe(_row(url="https://www.youtube.com/@privateclub/live"))
+    assert tries == ["no login"]

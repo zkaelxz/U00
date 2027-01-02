@@ -33,14 +33,14 @@ def test_page_facts_skip_blank_and_repeated_titles_and_cap_the_length():
     assert all(len(t) <= 300 for t in facts["many"]["titles"])
 
 
-def test_the_worker_posts_the_page_to_title_with_the_three_options_on_by_default():
+def test_the_worker_posts_the_page_to_title_with_series_off_by_default():
     out = _node("worker_title")
     assert out["path"] == "/title"
     assert out["body"] == {"url": "https://www.twmanga.com/c/1?x=1", "titles": ["一人之下"],
                            "language": "zh", "kind": "comic",
-                           "chapter_links": [], "create": True, "fill": True, "series": True}
+                           "chapter_links": [], "create": True, "fill": True, "series": False}
     assert out["reply"]["ok"] is True and out["reply"]["data"]["drama_id"] == 9
-    assert out["settings"] == {"create": True, "fill": True, "series": True}
+    assert out["settings"] == {"create": True, "fill": True, "series": False}
 
 
 def test_the_saved_options_are_sent_and_a_lan_page_address_is_dropped():
@@ -84,9 +84,10 @@ def test_a_token_the_app_refuses_is_not_reported_as_the_app_being_down():
     assert "Browser extension" not in out["downRemoteLine"] and "address in the extension's options" in out["downRemoteLine"]
 
 
-def test_typeset_is_off_by_default_and_always_sent_so_a_saved_page_is_not_drawn_unasked():
+def test_typeset_is_on_by_default_a_stored_off_stays_and_the_choice_is_always_sent():
     out = _node("worker_typeset")
     assert out["offBody"]["typeset"] is False
+    assert out["defaultBody"]["typeset"] is True
     assert out["onBody"]["typeset"] is True
     assert out["notSaved"]["typeset"] is True
     assert out["saved"] == [{"typeset": True}] and out["settings"] is True

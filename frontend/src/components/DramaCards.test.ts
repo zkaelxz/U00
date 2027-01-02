@@ -41,12 +41,12 @@ describe('DramaCards', () => {
     expect(html([drama({ media_type: 'novel' })])).toContain('href="#/read/7" aria-label="Read Moonlit" class="btn btn-ghost btn-sm drama-card-read">Read<')
   })
 
-  it('says Continue instead of Listen, Watch or Read for a title with a saved reading position', () => {
+  it('says Continue instead of Read for a text title with a saved reading position, and keeps Watch or Listen on the rest', () => {
     const out = renderToStaticMarkup(createElement(DramaCards, {
-      items: [drama({}), drama({ id: 8, title_en: 'Other', media_type: 'novel' })], selectedId: null, onSelect: () => {}, continuing: new Set([7]),
+      items: [drama({}), drama({ id: 8, title_en: 'Other', media_type: 'novel' })], selectedId: null, onSelect: () => {}, continuing: new Set([7, 8]),
     }))
-    expect(out).toContain('href="#/read/7" aria-label="Continue Moonlit"')
-    expect(out).toContain('href="#/read/8" aria-label="Read Other"')
+    expect(out).toContain('href="#/watch/7" aria-label="Listen Moonlit"')
+    expect(out).toContain('href="#/read/8" aria-label="Continue Other"')
   })
 
   it('shows humanized badges, the type and the tile character', () => {
