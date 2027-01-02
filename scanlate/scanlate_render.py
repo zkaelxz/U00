@@ -1432,7 +1432,7 @@ def _flat_erase_dark_balloon(page, gray, b: dict) -> bool:
     tone = float(np.median(area[dark]))
     if tone > t.CLASSIFY_OUTLINE_MAX_TONE and b.get("kind_rule") == "detector" and one_tone(area[dark]):
         return _erase_from_tinted(page[y0:y0 + inside.shape[0], x0:x0 + inside.shape[1]], area, kept, tone)
-    lettering = (area > tone + t.DARK_BALLOON_LETTERING_ABOVE) & kept
+    lettering = (area > _row_ground(area, kept) + t.DARK_BALLOON_LETTERING_ABOVE) & kept
     glow = cv2.dilate(lettering.astype(np.uint8), np.ones((2 * t.DARK_BALLOON_GLOW_PX + 1,) * 2, np.uint8)) > 0
     erase = glow & kept
     ground = page[y0:y0 + inside.shape[0], x0:x0 + inside.shape[1]]
@@ -1446,10 +1446,30 @@ def _flat_erase_dark_balloon(page, gray, b: dict) -> bool:
         return False
     clean_rows = np.flatnonzero(clean.any(axis=1))
     row_tone = np.array([np.median(ground[r][clean[r]], axis=0) for r in clean_rows])
+    tones = row_tone[np.abs(np.arange(ground.shape[0])[:, None] - clean_rows[None]).argmin(axis=1)]
+    # A coloured halo round the lettering fades out over more pixels than the glow margin, and a fade that the
+    # row tone follows leaves nothing but the halo off it.
+    reach = cv2.dilate(lettering.astype(np.uint8), np.ones((2 * t.TINTED_BALLOON_GLOW_PX + 1,) * 2, np.uint8)) > 0
+    off_tone = np.abs(ground.astype(np.int16) - tones[:, None, :]).max(axis=2) > t.DARK_BALLOON_HALO_OFF_TONE
+    erase |= reach & kept & off_tone
     for r in np.flatnonzero(erase.any(axis=1)):
-        nearest = clean_rows[np.abs(clean_rows - r).argmin()]
-        ground[r][erase[r]] = row_tone[np.searchsorted(clean_rows, nearest)].astype(page.dtype)
+        ground[r][erase[r]] = tones[r].astype(page.dtype)
     return True
+
+
+def _row_ground(area, kept):
+    """Per row of `area`, the tone of the balloon's own ground there: the lower quartile of its `kept` pixels, so the
+    lettering (light, and at most about half a row) doesn't lift it. One tone for the whole balloon took the light
+    end of a fade, a see-through balloon that is dark at the top and pale at the bottom, for lettering and painted
+    it over."""
+    ground = np.zeros(area.shape, np.float32)
+    for r in range(area.shape[0]):
+        if kept[r].any():
+            ground[r] = np.percentile(area[r][kept[r]], 25)
+    rows = np.flatnonzero(kept.any(axis=1))
+    for r in np.flatnonzero(~kept.any(axis=1)):
+        ground[r] = ground[rows[np.abs(rows - r).argmin()]]
+    return ground[:, :1]
 
 
 def _erase_from_tinted(ground, area, kept, tone: float) -> bool:
