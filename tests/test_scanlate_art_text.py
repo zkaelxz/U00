@@ -1189,13 +1189,3 @@ def test_mid_tone_caption_on_plain_paper_gets_no_outline():
     drawn = np.asarray(art.draw_caption(Image.fromarray(busy), box, "COCO...", {"fill": (112, 105, 146), "glow": None}))
     assert (drawn.sum(axis=2) < 150).any()  # over art the outline stays
 
-
-def test_plain_lettering_on_a_flat_dark_balloon_is_not_outlined_for_a_rim():
-    from PIL import Image
-    from scanlate import scanlate_render as R
-    page = Image.new("RGB", (200, 100), (95, 85, 70))
-    box = {"x": 20, "y": 20, "w": 150, "h": 50, "own_rim": True}
-    assert not R._keeps_its_edge(box, (255, 255, 255), page)
-    assert R._keeps_its_edge(box, (255, 255, 255))  # no page to judge: unchanged
-    busy = Image.fromarray(np.random.default_rng(2).integers(0, 255, (100, 200, 3), dtype=np.uint8))
-    assert R._keeps_its_edge(box, (255, 255, 255), busy)

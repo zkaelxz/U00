@@ -978,30 +978,17 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
                     and sum(_text_fill(pil_img, b, ink)[:3]) / 3 > 127:
                 _draw_with_rim_glow(pil_img, b, m, size, draw_here, ink, rim)
             else:
-                draw_here(pil_img, b, m, size, ink, outlined=_keeps_its_edge(b, _text_fill(pil_img, b, ink), pil_img))
+                draw_here(pil_img, b, m, size, ink, outlined=_keeps_its_edge(b, _text_fill(pil_img, b, ink)))
         if fade:
             faded = pil_img.crop(region)
             _fade_lettering(before, faded, *fade)
             pil_img.paste(faded, region[:2])
 
 
-def _keeps_its_edge(b: dict, fill, page=None) -> bool:
+def _keeps_its_edge(b: dict, fill) -> bool:
     """Whether the English on `b` is outlined because the original lettering was: in either shade where it had a
-    rim, which stood on dark and pale art alike. Not on flat ground the fill stands out from on its own: the
-    "rim" found there is the balloon's paper or a soft shadow, and the outline made plain lettering heavy."""
-    if not ((bool(b.get("own_rim")) and b.get("outline") != "off") or _keeps_dark_edge(b, fill)):
-        return False
-    return page is None or not _stands_out_on_flat_ground(page, b, fill)
-
-
-def _stands_out_on_flat_ground(page, b: dict, fill) -> bool:
-    x0, y0 = max(0, int(b["x"])), max(0, int(b["y"]))
-    x1, y1 = min(page.width, int(b["x"] + b["w"])), min(page.height, int(b["y"] + b["h"]))
-    if x1 - x0 < 4 or y1 - y0 < 4:
-        return False
-    ground = np.asarray(page.crop((x0, y0, x1, y1)).convert("L"), float)
-    return (float(ground.std()) < scanlate_tuning.HALO_MIN_TEXTURE
-            and abs(float(np.median(ground)) - sum(fill[:3]) / 3) >= scanlate_tuning.PLAIN_GROUND_CONTRAST)
+    rim, which stood on dark and pale art alike."""
+    return (bool(b.get("own_rim")) and b.get("outline") != "off") or _keeps_dark_edge(b, fill)
 
 
 def _keeps_dark_edge(b: dict, fill) -> bool:
@@ -1137,7 +1124,7 @@ def _letter_turned_or_effected(pil_img, gray, b, m, size, ink, angle, line, repo
     if outlined and style.halo and _floats(b, m, pil_img) \
             and scanlate_halo.over_art(pil_img, _lettering_box(gray, b) if b.get("kind") == "sfx" else b):
         box_style = box_style.outlined()
-    if _keeps_its_edge(b, fill, pil_img) and not box_style.stroke:
+    if _keeps_its_edge(b, fill) and not box_style.stroke:
         box_style = box_style.outlined()
     turned = bool(angle or line)
 
