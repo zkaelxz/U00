@@ -23,7 +23,7 @@ def paper_colour(img, b):
         return None
 
 
-def regions_for_response(bubbles, data: bytes = None):
+def regions_for_response(bubbles, data: bytes | None = None):
     """Boxes exactly as the pipeline produced them: `x/y/w/h` in absolute
     pixels of the image that was sent, top-left origin. The extension
     maps them to screen coordinates itself by the element's own scale,
