@@ -45,7 +45,9 @@ _BUNDLED_FONTS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__
 # Channel spread (max minus min) from which a fill counts as a colour, not grey.
 _COLOURED_SPREAD = 30
 # Below this font size white letters in a thin coloured outline read as bold coloured ones, so they stay plain.
-_WHITE_FILL_MIN_SIZE = 20
+_WHITE_FILL_MIN_SIZE = 24
+# Letters and outline closer in brightness than this merge into a blob, so the line keeps its plain outline.
+_MIN_EDGE_LUMA_GAP = 90
 # Near-black colours (navy, dark brown) stay plain: white letters in a dark outline only look heavy.
 _MIN_WHITE_FILL_LUMA = 80
 _UNBUNDLED_FACES = ("AnimeAce-Regular.ttf", "AnimeAce-Bold.ttf", "CCWildWords-Regular.ttf", "CCWildWords-Bold.ttf")
@@ -248,12 +250,13 @@ class TypesetStyle:
             shade = 255 if self.ground_luma >= 127 else round(self.ground_luma * 0.5)
             edge = (shade, shade, shade)
         width = max(1, round(getattr(font, "size", 14) / 14))
-        if self.edge_colour is not None:
+        if self.edge_colour is not None and _contrasts(fill, self.edge_colour):
             edge = self.edge_colour
-        elif self._coloured_on_paper(fill) and getattr(font, "size", 14) >= _WHITE_FILL_MIN_SIZE:
+        elif (self.edge_colour is None and self._coloured_on_paper(fill)
+              and getattr(font, "size", 14) >= _WHITE_FILL_MIN_SIZE and _contrasts((255, 255, 255), fill)):
             # Coloured lettering on light paper: white letters outlined in the original's colour, a thicker edge
             # than the plain one because the outline now carries the letter shapes.
-            fill, edge, width = (255, 255, 255), tuple(fill[:3]), max(2, round(getattr(font, "size", 14) / 12))
+            fill, edge, width = (255, 255, 255), tuple(fill[:3]), max(2, round(getattr(font, "size", 14) / 16))
         draw.text(xy, text, font=font, fill=fill, stroke_width=width, stroke_fill=edge)
 
     def _coloured_on_paper(self, fill) -> bool:
@@ -261,6 +264,17 @@ class TypesetStyle:
         a white balloon and white text on dark ground keep their own outline."""
         return (self.ground_luma is not None and self.ground_luma >= 127 and isinstance(fill, tuple)
                 and max(fill[:3]) - min(fill[:3]) >= _COLOURED_SPREAD and _MIN_WHITE_FILL_LUMA <= sum(fill[:3]) / 3 < 200)
+
+
+def _luma(colour) -> float:
+    r, g, b = colour[:3]
+    return 0.299 * r + 0.587 * g + 0.114 * b
+
+
+def _contrasts(fill, edge) -> bool:
+    """Whether letters of `fill` stay readable inside an outline of `edge`: close shades merge into one blob, so
+    the line is then left with its plain outline."""
+    return isinstance(fill, tuple) and abs(_luma(fill) - _luma(edge)) >= _MIN_EDGE_LUMA_GAP
 
 
 _PLAIN = TypesetStyle()

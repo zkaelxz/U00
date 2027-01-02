@@ -328,3 +328,22 @@ def test_original_edge_colour_is_read_from_white_letters_ringed_by_one_colour():
     paper = np.full((140, 200, 3), 250, np.uint8)
     cv2.putText(paper, "NOW", (15, 100), cv2.FONT_HERSHEY_SIMPLEX, 2.2, (170, 107, 118), 5)  # plain purple
     assert sampled_edge_colour(paper, box) is None
+
+
+def _stroke_fill_pixels(fill, edge_colour=None, size=40):
+    from PIL import Image, ImageDraw, ImageFont
+    font = ImageFont.load_default(size)
+    img = Image.new("RGB", (200, 80), (255, 255, 255))
+    style = TypesetStyle(stroke=True).on_ground(250, edge_colour)
+    style.draw_text(ImageDraw.Draw(img), (5, 5), "HI", font, fill)
+    return set(img.getdata())
+
+
+def test_letters_and_outline_of_close_brightness_keep_the_plain_outline():
+    """Blue letters in a blue outline merge into a blob, so the original's edge colour is ignored."""
+    assert (40, 40, 200) not in _stroke_fill_pixels((60, 60, 190), (40, 40, 200))
+
+
+def test_coloured_lettering_keeps_its_fill_when_white_would_not_contrast_with_its_colour():
+    pixels = _stroke_fill_pixels((170, 170, 230))
+    assert (255, 255, 255) in pixels and (170, 170, 230) in pixels
