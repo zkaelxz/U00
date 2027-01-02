@@ -85,6 +85,21 @@ test.describe('Library tools', () => {
     await expect(page.locator('.tools-panel:not([hidden]) [data-testid=tools-empty]')).toContainText('No translation costs yet')
   })
 
+  test('the Series fold is one row per series, opens the series page and expands past five', async ({ page }) => {
+    await mockEmptyLibrary(page)
+    const dramas = (id: number, n: number) => Array.from({ length: n }, (_, i) => ({ id: id * 100 + i, title_en: `Title ${id}-${i}`, title_zh: null, status: i === 0 ? 'translated' : null, updated_at: null, media_type: 'audio_drama' }))
+    const items = Array.from({ length: 7 }, (_, i) => ({ id: i + 1, name: `Example Series ${i + 1}`, is_private: false, owned_by_me: true, character_count: 2, glossary_term_count: 3, dramas: dramas(i + 1, i % 2 ? 1 : 4) }))
+    await page.route('**/api/library/series?*', (r) => r.fulfill({ json: { items } }))
+    await page.goto('/#/library-tools?tab=organize')
+    const rows = page.getByRole('list', { name: 'Series list' }).getByRole('listitem')
+    await expect(rows).toHaveCount(5)
+    await expect(page.getByText('Title 1-1')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Show all 7 series' }).click()
+    await expect(rows).toHaveCount(7)
+    await rows.first().getByRole('link').click()
+    await expect(page).toHaveURL(/#\/series\/1$/)
+  })
+
   test('an empty section stays hidden while another has content, and that one starts open', async ({ page }) => {
     await mockEmptyLibrary(page)
     await page.route('**/api/library/presets', (r) => r.fulfill({ json: { items: [{ id: 7, name: 'My preset', translation_engine: null }] } }))
