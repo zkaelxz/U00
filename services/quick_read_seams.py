@@ -53,6 +53,27 @@ def _text_on_edge(result: dict, top: bool) -> list:
             and (r["y"] <= reach if top else r["y"] + r["h"] >= height - reach)]
 
 
+def _boxes_on_edge(result: dict, top: bool) -> list:
+    """Every box touching the edge, read or not: a half whose text the reader missed (or a box left alone) is still
+    the other half of a balloon whose neighbour read it, and the window reads it across the cut."""
+    height = result.get("height") or 0
+    reach = page_capture_checks.CUT_EDGE_REACH_PX
+    return [r for r in result.get("regions") or []
+            if (r["y"] <= reach if top else r["y"] + r["h"] >= height - reach)]
+
+
+def _cut_pair(up: dict, low: dict):
+    """(boxes of `up` on the cut, boxes of `low` on it): the edge boxes that share width with one on the other side,
+    when at least one of them has text the reader read; else None."""
+    ups, lows = _boxes_on_edge(up, top=False), _boxes_on_edge(low, top=True)
+    cut_up = [a for a in ups if any(_shared(a, b) for b in lows)]
+    cut_low = [b for b in lows if any(_shared(a, b) for a in ups)]
+    read = _text_on_edge(up, top=False) + _text_on_edge(low, top=True)
+    if not cut_up or not cut_low or not any(r in cut_up or r in cut_low for r in read):
+        return None
+    return cut_up, cut_low
+
+
 def _shared(a: dict, b: dict) -> bool:
     overlap = min(a["x"] + a["w"], b["x"] + b["w"]) - max(a["x"], b["x"])
     return overlap >= MIN_SHARED_WIDTH * min(a["w"], b["w"])
@@ -134,9 +155,10 @@ def merge(upper: dict, lower: dict, read_window) -> bool:
     if not width or abs((low.get("width") or 0) - width) > WIDTH_TOLERANCE_PX:
         return False
     rows = min(WINDOW_ROWS, u_height, l_height)
-    cut_up, cut_low = _text_on_edge(up, top=False), _text_on_edge(low, top=True)
-    if rows < 40 or not cut_up or not cut_low:
+    cut = _cut_pair(up, low)
+    if rows < 40 or cut is None:
         return False
+    cut_up, cut_low = cut
     answer = read_window(_window(upper["content"], lower["content"], rows))
     picture, top_pic, low_pic = (_decode(answer or {}), _decode(up), _decode(low))
     if picture is None or top_pic is None or low_pic is None:
@@ -207,8 +229,8 @@ class _Held:
         if span is None:
             raise ValueError("a held picture needs chapter positions")
         self.first, self.last = span
-        self.top = bool(_text_on_edge(result, top=True))
-        self.bottom = bool(_text_on_edge(result, top=False))
+        self.top = bool(_boxes_on_edge(result, top=True))
+        self.bottom = bool(_boxes_on_edge(result, top=False))
         self.waiting = {side for side, open_ in (("top", self.top), ("bottom", self.bottom)) if open_}
         self.done = False
         self.emitted = False
@@ -231,7 +253,7 @@ def submit(run_id: str, image: dict, result: dict, emit, token, read_window) -> 
         _entries[(run_id, held.first)] = held
         below, above = _entry_at(run_id, held.last + 1, "first"), _entry_at(run_id, held.first - 1, "last")
         if below is not None:
-            if held.bottom and below.top and "top" in below.waiting:
+            if held.bottom and below.top and "top" in below.waiting and _cut_pair(held.result, below.result):
                 pairs.append((held, below))
             else:
                 held.waiting.discard("bottom")
@@ -240,10 +262,12 @@ def submit(run_id: str, image: dict, result: dict, emit, token, read_window) -> 
                 if below.top:
                     below.waiting.discard("top")    # this picture has nothing on the seam to join
         if above is not None:
-            if held.top and above.bottom and "bottom" in above.waiting:
+            if held.top and above.bottom and "bottom" in above.waiting and _cut_pair(above.result, held.result):
                 pairs.append((above, held))
             else:
                 held.waiting.discard("top")
+                if held.top or above.bottom:
+                    get_logger().info("seam p%s|p%s: nothing to join, a side has no text on the cut", above.last, held.first)
                 if above.bottom:
                     above.waiting.discard("bottom")
         for upper, lower in pairs:

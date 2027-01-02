@@ -200,3 +200,47 @@ def test_a_box_repeating_the_joined_source_is_taken_over_even_if_worded_differen
     seams.submit("run-i", lower_image, lower, sent.append, token, _window_reader(seen))
     seams.wait(token)
     assert not any(r.get("translated_text") == "Other wording" for r in lower["regions"])
+
+
+def _emptied(result, at_top):
+    """The cut half the reader found no text in, as the detector boxes it."""
+    for r in result["regions"]:
+        if (r["y"] == 0) == at_top:
+            r["source_text"], r["translated_text"] = "", ""
+
+
+def test_a_cut_half_with_no_text_read_is_joined_when_the_other_half_was_read():
+    for empty_side in ("upper", "lower"):
+        sent, seen, token = [], [], object()
+        upper_image, upper = _picture("p60", region_at_bottom=True)
+        lower_image, lower = _picture("p61", region_at_top=True)
+        _emptied(lower if empty_side == "lower" else upper, at_top=empty_side == "lower")
+        seams.submit("run-m-" + empty_side, upper_image, upper, sent.append, token, _window_reader(seen))
+        seams.submit("run-m-" + empty_side, lower_image, lower, sent.append, token, _window_reader(seen))
+        seams.wait(token)
+        assert len(seen) == 1 and len(sent) == 2, empty_side
+        assert any(r.get("seam_joined") for r in upper["regions"]) and any(r.get("seam_joined") for r in lower["regions"])
+
+
+def test_two_cut_boxes_with_no_text_read_on_either_side_are_not_joined():
+    sent, seen, token = [], [], object()
+    upper_image, upper = _picture("p62", region_at_bottom=True)
+    lower_image, lower = _picture("p63", region_at_top=True)
+    _emptied(upper, at_top=False)
+    _emptied(lower, at_top=True)
+    seams.submit("run-n", upper_image, upper, sent.append, token, _window_reader(seen))
+    seams.submit("run-n", lower_image, lower, sent.append, token, _window_reader(seen))
+    seams.wait(token)
+    assert seen == [] and len(sent) == 2
+
+
+def test_an_empty_box_at_the_edge_that_shares_no_width_with_the_other_side_is_not_joined():
+    sent, seen, token = [], [], object()
+    upper_image, upper = _picture("p64", region_at_bottom=True)
+    lower_image, lower = _picture("p65", region_at_top=True)
+    _emptied(lower, at_top=True)
+    lower["regions"][0]["x"] = 2000      # art at the page's edge elsewhere, not the other half of the balloon
+    seams.submit("run-o", upper_image, upper, sent.append, token, _window_reader(seen))
+    seams.submit("run-o", lower_image, lower, sent.append, token, _window_reader(seen))
+    seams.wait(token)
+    assert seen == [] and len(sent) == 2
