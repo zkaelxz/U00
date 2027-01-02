@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { PendingInstallPlan, PendingInstallStatus } from '../../types/pendingInstall'
 import { ApiError } from '../../api/client'
-import { needsPlanPanel, pendingKeys, planCheckUnavailable, planPanelKey } from './installPlan'
+import { installState, needsPlanPanel, pendingKeys, planCheckUnavailable, planPanelKey, rereadAfterRefusal } from './installPlan'
 import { InstallPlanPanel, PendingInstallBanner } from './PendingInstall'
 
 const plan = (o: Partial<PendingInstallPlan> = {}): PendingInstallPlan => ({
@@ -269,5 +269,57 @@ describe('planPanelKey', () => {
     expect(planPanelKey(['numpy'])).not.toBe(planPanelKey(['paddleocr']))
     expect(planPanelKey(['a', 'b'])).not.toBe(planPanelKey(['ab']))
     expect(planPanelKey(['a', 'b'])).toBe(planPanelKey(['a', 'b']))
+  })
+})
+
+describe('one install state at a time', () => {
+  const failedCheck = { at: 100, ok: false, text: 'Baihe is back up, but the install of pypdf did not work.', packages: [{ name: 'pypdf', version: '1.0' }] }
+  const okRestart = { outcome: 'ok', downtime_seconds: 90, restored: 0, at: 200, install_status: 'ok', packages: 9, restore_failed: 0 }
+
+  it('shows only the newest result: today\'s success replaces an old failed check', () => {
+    const s = status({ last_check: failedCheck, last_restart: okRestart })
+    expect(installState(s)).toEqual({ kind: 'done', latest: 'restart' })
+    const html = banner(s)
+    expect(html).toContain('restarted itself to install 9 packages')
+    expect(html).not.toContain('Check install')
+    expect(html).not.toContain('did not work')
+  })
+
+  it('shows the newer failure over an older success', () => {
+    const s = status({ last_check: { ...failedCheck, at: 300 }, last_restart: okRestart })
+    expect(installState(s)).toEqual({ kind: 'failed', latest: 'check' })
+    expect(banner(s)).not.toContain('restarted itself to install 9 packages')
+  })
+
+  it('shows the queue alone while something is queued, with no old result and no Windows-service leftovers', () => {
+    const s = status({ packages: ['pypdf'], last_check: failedCheck, last_restart: okRestart })
+    expect(installState(s)).toEqual({ kind: 'queued' })
+    const html = banner(s)
+    expect(html).toContain('pending install (restart)')
+    expect(html).not.toContain('Check install')
+    expect(html).not.toContain('restarted itself')
+  })
+
+  it('says an install is running, and shows no queue chip or confirm button', () => {
+    const s = status({ applying: true, packages: ['pypdf'] })
+    expect(installState(s)).toEqual({ kind: 'installing' })
+    const html = banner(s)
+    expect(html).toContain('An install is running')
+    expect(html).not.toContain('pending install (restart)')
+    expect(html).not.toContain('Confirm: restart and update')
+  })
+
+  it('is idle with nothing queued and nothing to report', () => {
+    expect(installState(status())).toEqual({ kind: 'idle' })
+    expect(banner(status())).not.toContain('Dismiss')
+  })
+
+  it('reads the status again after a refused press, and only then', () => {
+    const reread = vi.fn()
+    rereadAfterRefusal(new ApiError(409, { code: 'conflict', message: 'Nothing is waiting to be installed.' }), reread)
+    expect(reread).toHaveBeenCalledTimes(1)
+    rereadAfterRefusal(new ApiError(500, { code: 'server_error', message: 'boom' }), reread)
+    rereadAfterRefusal(new Error('offline'), reread)
+    expect(reread).toHaveBeenCalledTimes(1)
   })
 })

@@ -125,15 +125,17 @@ def test_two_new_titles_at_once_cannot_both_pass_a_cap_with_room_for_one(token, 
 
 
 def test_the_series_is_named_with_the_english_title(token, ai):
+    existing = db.create_series("My Husband Hid the Child", is_private=True)
     h = _resolve(token)
-    assert db.get_series_id_by_name("My Husband Hid the Child") == h.payload["series_id"]
+    assert h.payload["series_id"] == existing
     assert db.get_series_id_by_name("남편이 아이를 숨겼다") is None
 
 
 def test_the_series_keeps_the_raw_name_when_translation_fails(token, ai, monkeypatch):
     monkeypatch.setattr(llm_tasks, "call_llm_json", lambda *a, **k: "sorry, no")
+    existing = db.create_series("남편이 아이를 숨겼다", is_private=True)
     h = _resolve(token)
-    assert db.get_series_id_by_name("남편이 아이를 숨겼다") == h.payload["series_id"]
+    assert h.payload["series_id"] == existing
 
 
 def test_an_existing_raw_named_series_is_joined_not_duplicated(token, ai):
@@ -162,7 +164,7 @@ def test_a_capture_arriving_during_the_translation_leaves_the_series_to_the_firs
     t.join(5)
     assert db.get_series_id_by_name("남편이 아이를 숨겼다") is None
     assert db.get_drama(first[0].payload["drama_id"])["series_id"] == first[0].payload["series_id"]
-    assert len(db.list_series()) == 1
+    assert db.list_series() == [] and first[0].payload["series_id"] is None
 
 
 def _other_site(token, **body):
@@ -173,9 +175,10 @@ def _other_site(token, **body):
 def test_the_same_work_from_two_sites_with_different_translations_is_one_series(token, ai, monkeypatch):
     replies = iter(['{"title": "The Outcast"}', '{"title": "Under One Person"}'])
     monkeypatch.setattr(llm_tasks, "call_llm_json", lambda *a, **k: next(replies))
+    existing = db.create_series("The Outcast", is_private=True)
     first, second = _resolve(token), _other_site(token)
     assert first.payload["drama_id"] != second.payload["drama_id"]
-    assert first.payload["series_id"] is not None and second.payload["series_id"] == first.payload["series_id"]
+    assert first.payload["series_id"] == existing and second.payload["series_id"] == existing
     assert len(db.list_series()) == 1
 
 

@@ -5,7 +5,7 @@ import type { AdminUser } from '../../types/adminUsers'
 import {
   activeAdminCount, ADD_PRESETS, addPersonLabel, addPersonRequest, ADMIN_PC_ONLY, adminTargetBlock, auditActionLabel, auditActor,
   auditTime, canChangeUsers, MAX_PAID_LIMIT_USD, paidSpendText, parsePaidLimit, canViewUsers, deactivateBlock, holds, revokeAdminBlock, revokeBlock, rowBlocks,
-  rightAbout, rightName, sessionsText, showDeleteUser, showRevokeAdmin, showRights, userName,
+  showSignInOffNotice, rightAbout, rightName, sessionsText, showDeleteUser, showRevokeAdmin, showRights, userName,
   jobsTodayText, lastSeenText, parseJobLimit, matchesPerson, personShortName, personStatus, readDisplayName, readJobLimit, readPaidLimit,
 } from './adminUsers'
 
@@ -280,5 +280,18 @@ describe('add a person', () => {
   it('the button names the person once a name is typed', () => {
     expect(addPersonLabel('  Kim   Example ')).toBe('Add Kim Example')
     expect(addPersonLabel(' ')).toBe('Add person')
+  })
+})
+
+describe('showSignInOffNotice', () => {
+  it('warns only when sign-in is off here and remote access is off too', () => {
+    expect(showSignInOffNotice(true, 'off')).toBe(true)
+  })
+  it('stays quiet on the PC window while the household address runs', () => {
+    for (const state of ['ok', 'warn', 'critical', 'unknown']) expect(showSignInOffNotice(true, state)).toBe(false)
+  })
+  it('stays quiet until the remote state is known, and when sign-in is on here', () => {
+    expect(showSignInOffNotice(true, null)).toBe(false)
+    expect(showSignInOffNotice(false, 'off')).toBe(false)
   })
 })

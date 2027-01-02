@@ -58,6 +58,8 @@ export interface DramaSummary {
   line_count?: number
   translated_count?: number
   has_cover_art?: boolean
+  // What the title has to play: a video (file or one kept on YouTube) or sound; null for neither.
+  original_media?: 'video' | 'audio' | null
   // Library list only: new chapters found by a source check and not yet dismissed.
   new_chapters?: number
   followed?: boolean
@@ -92,6 +94,8 @@ export interface DramaDetail extends DramaSummary {
 export interface DramaListResponse {
   items: DramaSummary[]
   count: number
+  // Titles in series hidden from the Library (counted when a `view` was asked for).
+  hidden_count?: number
 }
 
 export interface DramaFilters {
@@ -104,6 +108,8 @@ export interface DramaFilters {
   media_type?: string
   quick_filter?: string
   reading_state?: string
+  // main: the Library's own list (hidden series left out unless searching); hidden: only those; unset: every title.
+  view?: 'main' | 'hidden'
   tag?: string[]
   // 'false' skips the per-title line counts, which scan every line in the library.
   progress?: 'false'

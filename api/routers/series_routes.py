@@ -48,7 +48,7 @@ from api.schemas import (SeriesAutoRunCeiling, SeriesAutoRunOn, SeriesAutoRunSta
                          SeriesListResponse, SeriesPage, SeriesRenameRequest, SeriesRenameResult,
                          SeriesSharedGlossary, SeriesSharedGlossaryRequest, SeriesTidyPreview, SeriesTidyRequest, SeriesTidyResult,
                          SeriesSpeakerModeRequest, SeriesSpeakerModeResult,
-                         SeriesStreamerRequest, SeriesStreamerResult,
+                         SeriesStreamerRequest, SeriesStreamerResult, SeriesHiddenRequest, SeriesHiddenResult,
                          SeriesTmxImportRequest, SeriesTmxImportResult, error_responses)
 from lib.capped_request import BodyTooLarge, capped, check_content_length
 from lib.errors import InvalidInputError
@@ -124,6 +124,13 @@ def set_speaker_mode(body: SeriesSpeakerModeRequest, request: Request, series_id
              summary="File a series under a streamer in the Library (empty name clears it)")
 def set_streamer(body: SeriesStreamerRequest, request: Request, series_id: int = _id()):
     return svc.set_streamer(request.state.principal, series_id, body.streamer)
+
+
+@router.post("/{series_id}/hidden", dependencies=[require_permission("lines.edit")],
+             response_model=SeriesHiddenResult, responses=_ERRS,
+             summary="Keep a series' titles out of the main Library, or put them back")
+def set_hidden(body: SeriesHiddenRequest, request: Request, series_id: int = _id()):
+    return svc.set_hidden(request.state.principal, series_id, body.hidden)
 
 
 @router.get("/{series_id}/delete-preview", dependencies=[require_permission("library.read")],

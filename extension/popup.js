@@ -67,7 +67,7 @@ const dramaTitles = new Map();
 const dramaMedia = new Map();
 
 // The worker's saved "Automatic title options"; its defaults all on.
-let auto = { create: true, fill: true, series: true };
+let auto = { create: true, fill: true, series: false };
 
 function autoPickLabel(createEnabled) {
   return createEnabled ? "Auto: create or reuse from this page" : "Auto: reuse a matching title only";

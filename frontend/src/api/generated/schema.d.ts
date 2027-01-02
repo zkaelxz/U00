@@ -6152,6 +6152,11 @@ export interface components {
              */
             new_chapters: number;
             /**
+             * Original Media
+             * @description What the title has to play: video (a video file, or a picture kept on YouTube) or audio; null when it has neither. Only set in the Library list and a title's detail.
+             */
+            original_media: ("video" | "audio") | null;
+            /**
              * Owned By Me
              * @description The signed-in viewer may change its sharing: they created it, or they are an admin and it was made at the PC (or they are at the PC). Only set in the Library list.
              */
@@ -6338,6 +6343,11 @@ export interface components {
              */
             new_chapters: number;
             /**
+             * Original Media
+             * @description What the title has to play: video (a video file, or a picture kept on YouTube) or audio; null when it has neither. Only set in the Library list and a title's detail.
+             */
+            original_media: ("video" | "audio") | null;
+            /**
              * Owned By Me
              * @description The signed-in viewer may change its sharing: they created it, or they are an admin and it was made at the PC (or they are at the PC). Only set in the Library list.
              */
@@ -6442,6 +6452,12 @@ export interface components {
         DramaListResponse: {
             /** Count */
             count: number;
+            /**
+             * Hidden Count
+             * @description Titles in series hidden from the Library that this account may see (only counted when a `view` is asked for).
+             * @default 0
+             */
+            hidden_count: number;
             /** Items */
             items: components["schemas"]["DramaSummary"][];
         };
@@ -6616,6 +6632,11 @@ export interface components {
              * @default 0
              */
             new_chapters: number;
+            /**
+             * Original Media
+             * @description What the title has to play: video (a video file, or a picture kept on YouTube) or audio; null when it has neither. Only set in the Library list and a title's detail.
+             */
+            original_media: ("video" | "audio") | null;
             /**
              * Owned By Me
              * @description The signed-in viewer may change its sharing: they created it, or they are an admin and it was made at the PC (or they are at the PC). Only set in the Library list.
@@ -9390,6 +9411,11 @@ export interface components {
             dramas: components["schemas"]["LibraryDramaRef"][];
             /** Glossary Term Count */
             glossary_term_count: number;
+            /**
+             * Hidden From Library
+             * @default false
+             */
+            hidden_from_library: boolean;
             /** Id */
             id: number;
             /** Is Private */
@@ -17004,6 +17030,18 @@ export interface components {
             /** Titles Kept */
             titles_kept: number;
         };
+        /** SeriesHiddenRequest */
+        SeriesHiddenRequest: {
+            /** Hidden */
+            hidden: boolean;
+        };
+        /** SeriesHiddenResult */
+        SeriesHiddenResult: {
+            /** Hidden */
+            hidden: boolean;
+            /** Series Id */
+            series_id: number;
+        };
         /** SeriesListItem */
         SeriesListItem: {
             /**
@@ -17013,6 +17051,11 @@ export interface components {
             cover_title_id: number | null;
             /** Glossary Term Count */
             glossary_term_count: number;
+            /**
+             * Hidden From Library
+             * @default false
+             */
+            hidden_from_library: boolean;
             /** Id */
             id: number;
             /** Is Private */
@@ -17050,6 +17093,11 @@ export interface components {
             glossary_term_count: number;
             /** Has Instructions */
             has_instructions: boolean;
+            /**
+             * Hidden From Library
+             * @default false
+             */
+            hidden_from_library: boolean;
             /** Id */
             id: number;
             /** Is Private */
@@ -20170,6 +20218,16 @@ export interface components {
              * @default false
              */
             raw_available: boolean;
+            /**
+             * Sparse Lines
+             * @default []
+             */
+            sparse_lines: components["schemas"]["SpeechCoverageSparseLine"][];
+            /**
+             * Sparse Lines Total
+             * @default 0
+             */
+            sparse_lines_total: number;
             /** Speech Seconds */
             speech_seconds: number | null;
             /** Vad Threshold */
@@ -20187,6 +20245,28 @@ export interface components {
         SpeechCoverageRunResult: {
             /** Job Id */
             job_id: string;
+        };
+        /**
+         * SpeechCoverageSparseLine
+         * @description A line of 6 s or more with under 1.5 characters per second over detected speech:
+         *     probably one line stretched over speech that was missed, which the gaps do not list.
+         */
+        SpeechCoverageSparseLine: {
+            /** Chars */
+            chars: number;
+            /** End */
+            end: number;
+            /** Line Id */
+            line_id: number | null;
+            /** Seconds */
+            seconds: number;
+            /** Start */
+            start: number;
+            /**
+             * Text
+             * @default
+             */
+            text: string;
         };
         /**
          * SpeechCoverageStatus

@@ -168,7 +168,7 @@ test('Settings: the defaults head the tab; save title settings, preview and appl
   await expect(page.getByRole('tab', { name: 'Settings' })).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('tab')).toHaveText(['Titles', 'Glossary tools', 'Settings'])
   const headings = page.getByRole('tabpanel').locator('.card-title, .section-title')
-  await expect(headings).toHaveText(['Run new episodes automatically', 'Speakers', 'Default title settings', 'Apply to all titles in this series', 'Rename series', 'Streamer', 'Delete series'])
+  await expect(headings).toHaveText(['Run new episodes automatically', 'Speakers', 'Default title settings', 'Apply to all titles in this series', 'Rename series', 'Library', 'Streamer', 'Delete series'])
   const card = page.locator('.series-defaults-card')
   await expect(card.locator('details.section')).not.toHaveAttribute('open', '')
   await expect(card.locator('.section-summary')).toHaveText('1 default set')

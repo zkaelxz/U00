@@ -74,7 +74,7 @@ test.describe('member without admin.library', () => {
 
   test('an empty library points to Sources, not the Add box', async ({ page }) => {
     await mockLibrarySharing(page, ME.signedIn)
-    await page.route('**/api/library/dramas', (r) => r.fulfill({ json: { items: [], count: 0 } }))
+    await page.route((u) => u.pathname === '/api/library/dramas', (r) => r.fulfill({ json: { items: [], count: 0 } }))
     await page.route('**/api/library/stats', (r) => r.fulfill({ json: {
       total_dramas: 0, by_status: {}, by_media_type: {}, total_lines: 0, translated_lines: 0,
       usage: { input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, estimated_cost_usd: 0, call_count: 0 },

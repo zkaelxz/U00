@@ -28,8 +28,8 @@ chrome.runtime.onInstalled.addListener(() => {
   chrome.storage.local.remove("port");
 });
 
-// The popup's "Auto" choices for a page sent with no drama picked; all on, so a first send just works.
-const AUTO_TITLE_DEFAULTS = { create: true, fill: true, series: true };
+// The popup's "Auto" choices for a page sent with no drama picked; series is off so an import never fills the series list.
+const AUTO_TITLE_DEFAULTS = { create: true, fill: true, series: false };
 
 // The look of the redrawn page: "auto" alignment, no minimum size and no outline are the app's plain render.
 const TYPESET_STYLE_DEFAULTS = { align: "auto", minFont: 0, stroke: false, eraseGrow: 1, bubbleFill: 0, font: "default" };
