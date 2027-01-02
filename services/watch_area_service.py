@@ -87,7 +87,8 @@ def translate_area(drama_id: int, at: float, raw_box, principal=None, source_lan
         raise InvalidInputError("The time must be a number of seconds from the start.")
     box = _box(raw_box)
     data, (left, top, scale, fw, fh) = cropped_read_picture(drama_id, float(at), box)
-    payload = {"screen": True, "source_language": source_language}
+    # `store` false is a Quick read; `screen` also drops its run record and cache entry where the app knows it.
+    payload = {"screen": True, "store": False, "source_language": source_language}
     image = {"key": "area", "data": base64.b64encode(data).decode("ascii"), "content_type": "image/png"}
     try:
         extension_bridge_service.validate_image_batch(True, [image])

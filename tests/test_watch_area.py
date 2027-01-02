@@ -37,6 +37,6 @@ def test_regions_come_back_as_fractions_of_the_whole_frame(monkeypatch):
             {"x": 0, "y": 0, "w": 10, "h": 10, "translated_text": "Sign", "left_alone": True}]}]}
     monkeypatch.setattr(svc.extension_bridge_service, "run_images", fake_run)
     out = svc.translate_area(1, 5.0, {"x": 0.2, "y": 0.4, "w": 0.3, "h": 0.3})
-    assert seen["payload"]["screen"] is True  # nothing is kept
+    assert seen["payload"]["screen"] is True and seen["payload"]["store"] is False  # nothing is kept
     assert out["regions"] == [{"english": "Hello", "x": pytest.approx(0.21), "y": pytest.approx(0.41),
                                "w": pytest.approx(0.05), "h": pytest.approx(0.04)}]
