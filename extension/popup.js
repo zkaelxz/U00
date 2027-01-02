@@ -433,7 +433,7 @@ async function load() {
   else if (Number.isInteger(data.app_port)) APP_URL = `http://127.0.0.1:${data.app_port}`;
   els.drama.length = 1;
   auto = { ...auto, ...(settings.autoTitle || {}) };
-  els.typeset.checked = settings.typeset === true;
+  els.typeset.checked = settings.typeset !== false;
   const look = settings.typesetStyle || {};
   els.typesetAlign.value = look.align || "auto";
   els.typesetMinFont.value = String(look.minFont || 0);

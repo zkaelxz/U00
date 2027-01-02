@@ -84,9 +84,10 @@ def test_a_token_the_app_refuses_is_not_reported_as_the_app_being_down():
     assert "Browser extension" not in out["downRemoteLine"] and "address in the extension's options" in out["downRemoteLine"]
 
 
-def test_typeset_is_off_by_default_and_always_sent_so_a_saved_page_is_not_drawn_unasked():
+def test_typeset_is_on_by_default_a_stored_off_stays_and_the_choice_is_always_sent():
     out = _node("worker_typeset")
     assert out["offBody"]["typeset"] is False
+    assert out["defaultBody"]["typeset"] is True
     assert out["onBody"]["typeset"] is True
     assert out["notSaved"]["typeset"] is True
     assert out["saved"] == [{"typeset": True}] and out["settings"] is True

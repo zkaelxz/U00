@@ -6,13 +6,39 @@ import os
 from typing import IO
 
 import en_cleanup
-from scanlate import scanlate_regions
-def regions_for_response(bubbles):
+from scanlate import scanlate_regions, scanlate_render
+def paper_colour(img, b):
+    """The balloon's paper colour as "#rrggbb": the median of its centre, where lettering is the
+    minority of pixels. None when the box cannot be read, so the overlay keeps its white."""
+    try:
+        x, y, w, h = (int(b.get(k, 0)) for k in ("x", "y", "w", "h"))
+        if w < 4 or h < 4:
+            return None
+        crop = img.crop((x + w // 6, y + h // 6, x + w - w // 6, y + h - h // 6)).convert("RGB").resize((16, 16))
+        pixels = list(crop.getdata())
+        mid = len(pixels) // 2
+        r, g, bl = (sorted(p[i] for p in pixels)[mid] for i in range(3))
+        return f"#{r:02x}{g:02x}{bl:02x}"
+    except Exception:
+        return None
+
+
+def regions_for_response(bubbles, data: bytes = None):
     """Boxes exactly as the pipeline produced them: `x/y/w/h` in absolute
     pixels of the image that was sent, top-left origin. The extension
     maps them to screen coordinates itself by the element's own scale,
     so nothing here is normalised or rounded to a different basis."""
     regions = []
+    img = None
+    if data:
+        try:
+            import io
+
+            from PIL import Image
+            img = Image.open(io.BytesIO(data))
+            img.load()
+        except Exception:
+            img = None
     for b in bubbles:
         translated = (b.get("translated_text") or "").strip()
         regions.append({
@@ -23,8 +49,12 @@ def regions_for_response(bubbles):
             "kind": b.get("kind") or "bubble",
             "font_category": b.get("font_category") or "regular",
             "reading_order": int(b.get("reading_order", 0)),
+            # The preview sets the English in capitals where the typeset page does.
+            "caps": scanlate_render.sets_in_capitals(b),
             # Lettering Scanlate leaves alone (a sound effect, a hand-skipped region): the
             # preview must not paint over what the typeset page would keep.
+            # Lets the overlay cover the lettering with the balloon's own colour, not white.
+            **({"paper": c} if img is not None and (c := paper_colour(img, b)) else {}),
             "left_alone": bool(b.get("skip")) or scanlate_regions.region_excluded_from_auto(b),
             # No English came back, or the model left source-script letters in it.
             "untranslated": (not translated and bool((b.get("source_text") or "").strip()))
@@ -83,7 +113,7 @@ def save_read_bubbles(page_id: int, bubbles, newly_stored: bool, reused_rev: int
 def reused_page_response(data: bytes, saved, notes, drama_id: int, page_id: int,
                          untranslated_lines: int) -> dict:
     width, height = image_size(data)
-    return {"width": width, "height": height, "regions": regions_for_response(saved),
+    return {"width": width, "height": height, "regions": regions_for_response(saved, data),
             "notes": notes, "drama_id": drama_id, "page_id": page_id,
             "stored": True, "already_stored": True, "untranslated_lines": untranslated_lines}
 

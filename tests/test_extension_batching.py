@@ -167,7 +167,7 @@ def test_a_page_heard_early_is_drawn_before_its_batch_answers():
                          capture_output=True, text=True, timeout=60)
     assert out.returncode == 0, out.stderr
     got = json.loads(out.stdout.strip().splitlines()[-1])
-    assert got == {"ok": True, "sends": 1, "drawnWhileOut": ["draw baihe-layer"]}
+    assert got == {"ok": True, "sends": 1, "drawnWhileOut": ["draw baihe-layer notranslate"]}
 
 
 @pytest.mark.parametrize("scenario,ending", [
