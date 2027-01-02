@@ -1489,7 +1489,8 @@ class TestEnglishIsLetteredInAFewSizes:
             scanlate_render._letter_balloons(img, str(page), regions, np.asarray(img.convert("L")), None, None,
                                              [None] * 3, placed=placed)
             return [p["size"] for p in placed]
-        assert drawn(boxes) == [23, 23, 18]
+        # A lone word whose start is far above the big step (the 60) now starts above it and is cut to what fits.
+        assert drawn(boxes) == [23, 32, 18]
         assert drawn([boxes[0], {**boxes[1], "size_by_hand": 1}, {**boxes[2], "size_by_hand": 1}]) == [23, 60, 12]
 
 
@@ -1624,3 +1625,13 @@ def test_a_failed_crop_save_leaves_no_temp_file(monkeypatch, tmp_path):
     with pytest.raises(OSError):
         scanlate._save_temp_png(Crop())
     assert list(tmp_path.iterdir()) == []
+
+
+def test_a_lone_word_lettered_huge_in_a_balloon_starts_above_the_big_step():
+    boxes = [{"font_size": 38, "translated_text": "A full line of speech here."},
+             {"font_size": 29, "translated_text": "Another line of speech."},
+             {"font_size": 50, "translated_text": "Now."},
+             {"font_size": 50, "translated_text": "A whole sentence at the same size."}]
+    starts, steps, _ = scanlate_render._starts_on_steps(boxes, 760)
+    assert starts[2] == round(steps[0] * 1.4) > steps[0]
+    assert starts[3] <= steps[0]

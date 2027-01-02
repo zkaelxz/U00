@@ -491,6 +491,11 @@ TYPESET_STEP_LAST = 0.8
 TYPESET_STEP_SMALL_BELOW = 0.75
 TYPESET_STEP_BIG_ABOVE = 1.4
 TYPESET_STEP_JOINED_GAP = 0.25
+# A text of at most SHOUT_MAX_WORDS words whose start is SHOUT_ABOVE times the big step or more (a lone word
+# lettered huge in a big balloon) is set at SHOUT times the big step, its one size above the ladder.
+TYPESET_STEP_SHOUT = 1.4
+TYPESET_STEP_SHOUT_ABOVE = 1.4
+TYPESET_SHOUT_MAX_WORDS = 2
 TYPESET_LINE_GAP_PX = 4
 TYPESET_OUTLINE_MARGIN_PX = 2
 # A drawing in a balloon is at least this big and solid; smaller or thinner marks are what an erase left.

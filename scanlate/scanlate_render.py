@@ -997,6 +997,14 @@ def _keeps_dark_edge(b: dict, fill) -> bool:
     return bool(b.get("dark_edge")) and b.get("outline") != "off" and sum(fill[:3]) / 3 > 127
 
 
+def _is_shout(b: dict, start: int, big: int) -> bool:
+    """A word or two whose source lettering is far larger than the big step: set at the big step beside a
+    full-size Korean or Japanese word it reads as a whisper in a roomy balloon. It does not fit the step
+    ladder, so a shout that does not fit still comes down to the next step."""
+    t = scanlate_tuning
+    return start >= t.TYPESET_STEP_SHOUT_ABOVE * big and len((b.get("translated_text") or "").split()) <= t.TYPESET_SHOUT_MAX_WORDS
+
+
 def _starts_on_steps(boxes: list, page_width: int) -> tuple:
     """(the size each box's text starts at, the page's size steps, which boxes keep to them). A sound effect
     keeps its own size, drawn as large as the original, and so does a text whose size was typed by hand."""
@@ -1007,7 +1015,10 @@ def _starts_on_steps(boxes: list, page_width: int) -> tuple:
         # Lettering drawn on the art that is already larger than the big step keeps it, whatever size the
         # balloons around it have: against their median a 41 px caption would drop to half its size.
         floating = boxes[i].get("kind") in ("sign", "caption")
-        starts[i] = steps[0] if floating and starts[i] > steps[0] else step
+        wanted = starts[i]
+        starts[i] = steps[0] if floating and wanted > steps[0] else step
+        if not floating and _is_shout(boxes[i], wanted, steps[0]):
+            starts[i] = round(steps[0] * scanlate_tuning.TYPESET_STEP_SHOUT)
     return starts, steps, stepped
 
 
