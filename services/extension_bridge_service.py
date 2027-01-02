@@ -1218,7 +1218,7 @@ def _read_seam_window(job: dict):
                 content, "image/png", drama_id=job["drama_id"], source_url=job["source_url"],
                 source_language=job["source_language"], store=False, member=job["member"], typeset=job["typeset"],
                 typeset_style=job["typeset_style"], turn=order.turn(0), typeset_max_width=job["typeset_max_width"],
-                cover=False, cut_edges=(), cover_confirmed=False)
+                cover=False, cut_edges=(), cover_confirmed=False, name_memory=_name_memory(job))
         finally:
             order.finish(0)
         result.pop("_kept_read", None)
