@@ -100,6 +100,7 @@ def list_series(principal=None) -> list:
                     "title_count": title_count,
                     "glossary_term_count": term_counts.get(s["id"], 0),
                     "streamer": s.get("streamer") or None,
+                    "hidden_from_library": bool(s.get("hidden_from_library")),
                     "cover_title_id": cover_title_id})
     return out
 
@@ -126,7 +127,19 @@ def get_series_page(principal, series_id) -> dict:
             "character_count": counts["characters"],
             "speaker_mode": row.get("speaker_mode") or "auto",
             "streamer": row.get("streamer") or None,
+            "hidden_from_library": bool(row.get("hidden_from_library")),
             "titles": titles}
+
+
+def set_hidden(principal, series_id, hidden) -> dict:
+    """Keeps a series' titles out of the main Library (or puts them back). A display filter only:
+    who may see or change the titles is not touched, so it needs the same right as a rename."""
+    ownership_service.require_editable(principal, "series", series_id)
+    if not isinstance(hidden, bool):
+        raise InvalidInputError("hidden must be true or false.")
+    if not db.set_series_hidden(series_id, hidden):
+        raise NotFoundError("Series not found.")
+    return {"series_id": series_id, "hidden": hidden}
 
 
 SPEAKER_MODES = ("auto", "solo")

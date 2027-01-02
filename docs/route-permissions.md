@@ -709,6 +709,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/series/{series_id}/defaults/apply-preview` | library.read |
 | `POST /api/series/{series_id}/delete` | local_only() |
 | `GET /api/series/{series_id}/delete-preview` | library.read |
+| `POST /api/series/{series_id}/hidden` | lines.edit |
 | `POST /api/series/{series_id}/rename` | lines.edit |
 | `GET /api/series/{series_id}/shared-glossary` | library.read |
 | `POST /api/series/{series_id}/shared-glossary` | lines.edit |

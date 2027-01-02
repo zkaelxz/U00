@@ -45,6 +45,8 @@ const STATUSES = ['', 'not started', 'aligned', 'translated', 'dubbed', 'exporte
 const QUICK_FILTERS = ['', 'Favorite']
 // Not a server filter: the page knows which titles have unseen chapters, so the list narrows to them here.
 const NEW_CHAPTERS = 'New chapters'
+// Titles of series switched to "Keep out of the main Library"; the chip shows only when there are some.
+const HIDDEN = 'Hidden'
 const READING_STATES: [string, string][] = [['', 'Any reading state'], ['not_started', 'Not started'], ['reading', 'In progress'], ['finished', 'Finished']]
 
 type Scope = 'titles' | 'lines'
@@ -148,6 +150,7 @@ export function LibraryList({
   const phone = useMediaQuery('(max-width: 640px)')
   // A phone's Filters and View open as sheets.
   const [sheet, setSheet] = useState<'filters' | 'view' | null>(null)
+  const [hiddenCount, setHiddenCount] = useState(0)
   const onItemsRef = useLatest(onItems)
   const onLoadErrorRef = useLatest(onLoadError)
   const onVisibleRef = useLatest(onVisible)
@@ -167,10 +170,14 @@ export function LibraryList({
     const timer = setTimeout(() => {
       lastReload.current = reloadKey
       api
-        .listDramas(listQuery(titleSearch, status, quickFilter === NEW_CHAPTERS ? '' : quickFilter, more))
+        .listDramas({
+          ...listQuery(titleSearch, status, quickFilter === NEW_CHAPTERS || quickFilter === HIDDEN ? '' : quickFilter, more),
+          view: quickFilter === HIDDEN ? 'hidden' : 'main',
+        })
         .then((resp) => {
           if (!cancelled) {
             setItems(resp.items)
+            setHiddenCount(resp.hidden_count ?? 0)
             setError(null)
             onLoadErrorRef.current(null)
             onItemsRef.current?.(resp.items)
@@ -393,7 +400,7 @@ export function LibraryList({
         )}
       </form>
       {scope === 'titles' && !emptyLibrary && (
-        <QuickChips filter={quickFilter} onFilter={setQuickFilter} withNew={!!newTitleIds && newTitleIds.size > 0} />
+        <QuickChips filter={quickFilter} onFilter={setQuickFilter} withNew={!!newTitleIds && newTitleIds.size > 0} hidden={hiddenCount} />
       )}
       {scope === 'titles' && !emptyLibrary && filtersOn > 0 && (
         <p className="muted filters-on" data-testid="filters-on">
@@ -560,12 +567,12 @@ function SkeletonGrid() {
   )
 }
 
-function QuickChips({ filter, onFilter, withNew }: { filter: string; withNew: boolean; onFilter: (next: string) => void }) {
+function QuickChips({ filter, onFilter, withNew, hidden }: { filter: string; withNew: boolean; hidden: number; onFilter: (next: string) => void }) {
   return (
     <div className="quick-chips" role="group" aria-label="Quick filters">
-      {[...QUICK_FILTERS, ...(withNew || filter === NEW_CHAPTERS ? [NEW_CHAPTERS] : [])].map((q) => (
+      {[...QUICK_FILTERS, ...(withNew || filter === NEW_CHAPTERS ? [NEW_CHAPTERS] : []), ...(hidden > 0 || filter === HIDDEN ? [HIDDEN] : [])].map((q) => (
         <button key={q} type="button" className="quick-chip" aria-pressed={filter === q} onClick={() => onFilter(q)}>
-          {q === NEW_CHAPTERS ? q : q ? tagLabel(q) : 'All titles'}
+          {q === NEW_CHAPTERS ? q : q === HIDDEN ? `Hidden (${hidden})` : q ? tagLabel(q) : 'All titles'}
         </button>
       ))}
     </div>

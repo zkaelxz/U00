@@ -233,7 +233,8 @@ def get_progress(drama_id: int, profile_id: int | None = None, user_id: int = 0)
     return d
 
 
-def list_continue_reading(limit: int = 8, profile_id: int | None = None, visible_to: int | None = None, user_id: int = 0):
+def list_continue_reading(limit: int = 8, profile_id: int | None = None, visible_to: int | None = None, user_id: int = 0,
+                          hidden_series: str = "include"):
     """Dramas with partial progress, most recently touched first -- the
     'Continue' shelf. Excludes anything finished (>=99%) or untouched.
     `limit` stays the first positional parameter (profile_id was added
@@ -243,6 +244,8 @@ def list_continue_reading(limit: int = 8, profile_id: int | None = None, visible
     if visible_to is not None:
         clause, vparams = db.drama_visible_sql("d", visible_to)
         visible = " AND " + clause
+    if hidden_series in ("exclude", "only"):
+        visible += " AND " + db.hidden_series_sql("d", hidden_series)
     with contextlib.closing(db.get_conn()) as conn:
         profile_id = _profile_id(conn, profile_id, user_id, create=False)
         rows = conn.execute("""

@@ -91,6 +91,8 @@ export interface DramaDetail extends DramaSummary {
 export interface DramaListResponse {
   items: DramaSummary[]
   count: number
+  // Titles in series hidden from the Library (counted when a `view` was asked for).
+  hidden_count?: number
 }
 
 export interface DramaFilters {
@@ -103,6 +105,8 @@ export interface DramaFilters {
   media_type?: string
   quick_filter?: string
   reading_state?: string
+  // main: the Library's own list (hidden series left out unless searching); hidden: only those; unset: every title.
+  view?: 'main' | 'hidden'
   tag?: string[]
   // 'false' skips the per-title line counts, which scan every line in the library.
   progress?: 'false'
