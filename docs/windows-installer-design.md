@@ -993,7 +993,7 @@ so. Uninstall removes both services, then Caddy's folders and `app-logs`
 and tells the owner the command to delete a rule they added.
 
 *Reproducible Caddy build.* The same `go build -trimpath -buildvcs=false`
-gives `6485a645...` (`CADDY_SHA256`) on Linux and on Windows only from the
+gives `bdaa7adf...` (`CADDY_SHA256`) on Linux and on Windows only from the
 same source bytes: CRLF line endings in `installer/caddy/main.go` (what a
 Windows checkout gives without `.gitattributes`) give a different hash
 (`d37ffe33...` when last tried; no test pins that value). `.gitattributes` pins
