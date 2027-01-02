@@ -267,7 +267,7 @@ public class ScreenTranslateService extends Service {
         byte[] jpeg = null;
         try {
             jpeg = grabFrame();
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | OutOfMemoryError e) {
             // Reported below.
         } finally {
             main.post(() -> {
@@ -281,6 +281,7 @@ public class ScreenTranslateService extends Service {
         main.post(() -> {
             if (button != null) button.setText("…");
         });
+        if (destroyed) return;
         BaiheClient client = new BaiheClient(server, token);
         client.readTimeoutMs = READ_TIMEOUT_MS;
         this.client = client;
@@ -290,6 +291,8 @@ public class ScreenTranslateService extends Service {
             finishRead(boxes, boxes.isEmpty() ? "No text found on this screen." : null);
         } catch (BaiheClient.BridgeException e) {
             finishRead(null, e.status == 0 ? "Could not reach the PC. Try again when it is on." : e.getMessage());
+        } catch (RuntimeException e) {
+            finishRead(null, "The PC's answer could not be read. Try again.");
         } finally {
             // The bytes are dropped here; nothing was written anywhere.
             jpeg = null;
