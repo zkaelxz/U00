@@ -882,6 +882,7 @@ class _LiveRun(ChunkCaptioner):
         self.state = {"last": -1, "context": "", "prev_tail": None, "jump": 0.0}
         self.proc: SegmentCapture | None = None
         self.player: live_player.PlayerRecorders | None = None
+        self._player_start: tuple | None = None
         self.capture_stopped = False
         self.capture_started = None
         # A break is only reconnected once this session has captioned a chunk:
@@ -1050,7 +1051,7 @@ class _LiveRun(ChunkCaptioner):
                 # The lead-in puts every chunk's audio that much later in the file's clock.
                 self.state["jump"] -= lead_in
                 self.capture_started = _timeline_clock()
-                self._start_player()
+                self._start_player_soon()
                 finishing = self._capture_loop(control, worker)
                 if self.outage is not None:
                     self._end_outage()
@@ -1088,6 +1089,7 @@ class _LiveRun(ChunkCaptioner):
             if self.time_up():
                 self._ended("Stopped: time limit reached.", "max-minutes")
                 return True
+            self._adopt_started_player()
             watched = live_player.watch(self.player, self.note, self.out_dir)
             if watched is not self.player:
                 self._set_player(watched)
@@ -1264,17 +1266,60 @@ class _LiveRun(ChunkCaptioner):
             return "finish"
         return self._give_up()
 
-    def _start_player(self):
-        self._set_player(live_player.start_if_possible(
+    def _look_up_player(self):
+        return live_player.start_if_possible(
             self.delayed_player, self.url, self.source_url, self.out_dir, self.note,
             self.should_stop, self.stream_url_check, self.proxy,
-            self.cookies_browser, self.cookies_file))
+            self.cookies_browser, self.cookies_file)
+
+    def _start_player(self):
+        self._set_player(self._look_up_player())
+
+    def _start_player_soon(self):
+        """Looks the picture up on a helper thread, because the captions do not need it and the
+        lookup (yt-dlp, several tries when the format is missing) took 5 to 13 s of the wait for
+        the first English in the saved logs. The recorder starts when the lookup ends, as before,
+        so the copy is no later against the stream; the caption loop adopts it."""
+        if self._player_start is not None:
+            return
+        if not self.delayed_player:
+            self._start_player()
+            return
+        outcome: dict = {}
+
+        def look_up():
+            try:
+                outcome["player"] = self._look_up_player()
+            except BaseException as exc:
+                outcome["error"] = exc
+        thread = threading.Thread(target=look_up, daemon=True, name="live-player-start")
+        self._player_start = (thread, outcome)
+        thread.start()
+
+    def _adopt_started_player(self, wait: bool = False):
+        """Hands the helper thread's player to the session once the lookup is over (waiting for it
+        with `wait`). Only this thread sets self.player, so watch() and the stops never see it change."""
+        if self._player_start is None:
+            return
+        thread, outcome = self._player_start
+        if wait:
+            thread.join()
+        elif thread.is_alive():
+            return
+        self._player_start = None
+        error = outcome.get("error")
+        if isinstance(error, background_jobs.JobCancelled):
+            raise error
+        if error is not None:
+            live_whisper.log_failure("delayed player start", error)
+        self._set_player(outcome.get("player"))
 
     def _restart_player(self):
         """The recorders fetch the same expiring stream URLs as the capture, so
         after a reconnect they are started again on the newly resolved ones. The
         old copy is cleared first, so the page waits for the new one instead of
         playing a window that no longer grows."""
+        self._adopt_started_player(wait=True)
         if self.player is not None:
             self.player.stop(kill=True)
             self.player = None
@@ -1399,6 +1444,10 @@ class _LiveRun(ChunkCaptioner):
             self.board.mark_pending(self.board.cues, live_cue_feed.CANCELLED)
         # A cancel kills ffmpeg's tree at once; a stream that just ended
         # lets it flush its last segment.
+        try:
+            self._adopt_started_player(wait=True)
+        except background_jobs.JobCancelled:
+            pass
         if self.player:
             self.player.stop(kill=self.should_stop())
         if self.proc is not None and not self.capture_stopped:
