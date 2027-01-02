@@ -108,6 +108,8 @@ describe('episodeWindow', () => {
   const rows = Array.from({ length: 20 }, (_, i) => ({ id: i + 1 }))
   it('shows a short series whole', () => {
     expect(episodeWindow(rows.slice(0, 5), 2)).toEqual({ shown: rows.slice(0, 5), hidden: 0 })
+    expect(episodeWindow(rows.slice(0, 8), 2)).toEqual({ shown: rows.slice(0, 8), hidden: 0 })
+    expect(episodeWindow(rows.slice(0, 9), 2).hidden).toBe(3)
   })
   it('keeps the open title in view, one before it, and clamps at both ends', () => {
     expect(episodeWindow(rows, 10).shown.map((r) => r.id)).toEqual([9, 10, 11, 12, 13, 14])
