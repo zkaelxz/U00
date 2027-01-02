@@ -29,4 +29,9 @@ describe('SeriesRows', () => {
     const html = renderToStaticMarkup(<SeriesRows items={[quiet]} sharing={() => null} />)
     expect(html).toContain('>1 title<')
   })
+
+  it('badges a series hidden from the Library next to its name', () => {
+    const html = renderToStaticMarkup(<SeriesRows items={[{ ...row(4, 2), hidden_from_library: true }, row(5, 2)]} sharing={() => null} />)
+    expect(html.match(/Hidden from Library/g)).toHaveLength(1)
+  })
 })

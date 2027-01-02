@@ -39,6 +39,7 @@ import { useAdminJob } from './libraryAdmin/useAdminJob'
 import { RENAME_MAX, showFold, validateRename } from './libraryForm'
 import { costLabel, costMeta, sharedSeries } from './libraryParity/libraryParity'
 import { SeriesRows } from './libraryParity/SeriesRows'
+import { SeriesTidy } from './libraryParity/SeriesTidy'
 import './libraryParity/libraryParity.css'
 import { listSavedSeries } from '../api/savedComics'
 import { SavedSeriesRows } from './SavedManga'
@@ -483,6 +484,7 @@ export default function LibraryToolsPage() {
               <SharingControl kind="series" id={x.id} title={x.name} isPrivate={x.is_private} ownedByMe={x.owned_by_me} onChanged={onChanged} />
             )} />
           )}
+          {pc === 'local' && <SeriesTidy onChanged={onChanged} />}
         </ToolSection>
         <ToolSection card="presets" ready={organizeReady} first={firstOf(organizeShown) === 1} count={presets.data?.items.length} error={presets.error}>
           <ProfileTools
