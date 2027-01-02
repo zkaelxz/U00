@@ -913,6 +913,10 @@ def _no_follow_avatar_fetch():
     live_follow_service._schedule_avatar_fetch = real
 
 
+# A fixed text: tools/check_pytest_skips.py names it, so a different skip in CI still fails the job.
+COMIC_FACE_SKIP_REASON = "Anime Ace is not installed here; these layout tests run on the server before each release"
+
+
 @pytest.fixture(autouse=True)
 def _pinned_comic_lettering_face(request):
     """The comic faces the layout tests were tuned on are not in the repo (no licence to share them).
@@ -931,8 +935,7 @@ def _pinned_comic_lettering_face(request):
         real = os.environ.get("BAIHE_TEST_FONTS_DIR") or os.path.join(os.path.dirname(REAL_LIBRARY_DIR), "fonts")
         missing = [n for n in ("AnimeAce-Regular.ttf", "AnimeAce-Bold.ttf") if not os.path.exists(os.path.join(real, n))]
         if missing:
-            reason = ("Anime Ace is not installed here (%s); these layout tests run on the server before each release"
-                      % os.path.join(real, missing[0]))
+            reason = COMIC_FACE_SKIP_REASON
             if os.environ.get("BAIHE_REQUIRE_COMIC_FACE") == "1":
                 pytest.fail(reason)
             pytest.skip(reason)
