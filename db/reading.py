@@ -216,6 +216,17 @@ def remap_last_pages(drama_id: int, new_page, conn=None) -> None:
             c.commit()
 
 
+def shift_last_lines(drama_id: int, first: int, count: int) -> None:
+    """Every reader's resume line after lines `first`..`first+count-1` were removed: one past the
+    removed lines moves up by `count`, one inside them lands on the line that took their place."""
+    with contextlib.closing(db.get_conn()) as conn:
+        conn.execute(
+            "UPDATE progress SET last_line_idx = CASE WHEN last_line_idx >= ? THEN last_line_idx - ? "
+            "ELSE ? END WHERE drama_id = ? AND last_line_idx >= ?",
+            (first + count, count, first, drama_id, first))
+        conn.commit()
+
+
 def get_progress(drama_id: int, profile_id: int | None = None, user_id: int = 0):
     with contextlib.closing(db.get_conn()) as conn:
         profile_id = _profile_id(conn, profile_id, user_id, create=False)

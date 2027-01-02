@@ -12043,6 +12043,44 @@ export interface components {
             /** Text */
             text: string;
         };
+        /** NovelChapterDeleteRequest */
+        NovelChapterDeleteRequest: {
+            /**
+             * Confirm
+             * @default false
+             */
+            confirm?: boolean;
+            /**
+             * Title
+             * @default
+             */
+            title?: string;
+        };
+        /** NovelChapterDeleted */
+        NovelChapterDeleted: {
+            /** Drama Id */
+            drama_id: number;
+            /** Lines Deleted */
+            lines_deleted: number;
+            /** Number */
+            number: number;
+            /** Snapshot */
+            snapshot: string;
+            /** Title */
+            title: string;
+            /**
+             * Translation Text Stale
+             * @default false
+             */
+            translation_text_stale: boolean;
+            /**
+             * Translation Text Updated
+             * @default false
+             */
+            translation_text_updated: boolean;
+            /** Warnings */
+            warnings: string[];
+        };
         /** NovelChapterList */
         NovelChapterList: {
             /** Chapters */

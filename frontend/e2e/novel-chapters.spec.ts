@@ -90,6 +90,31 @@ test('moves a chapter one place later from its preview and reloads the list', as
   await expect(page.getByRole('status').filter({ hasText: 'not a copy of the saved chapters' })).toBeVisible()
 })
 
+test('deleting a chapter names it, asks first, and sends the name the list showed', async ({ page }) => {
+  const posted: unknown[] = []
+  await mockChapters(page, listBody([row(1), row(2)]), (number, offset) => ({
+    drama_id: 2, number, title: '第1章 标题', source: 'xbanxia', imported_at: '', unsplit: false, chars: 3000,
+    in_translation: false, offset, text: 'text', next_offset: null }))
+  await page.route('**/api/novel/dramas/2/raw-novel/chapters/1/delete', (route) => {
+    posted.push(route.request().postDataJSON())
+    return route.fulfill({ json: { drama_id: 2, number: 1, title: '第1章 标题', lines_deleted: 4, snapshot: '20270102-000000-000000001-delete-novel-2-chapter-1',
+      translation_text_updated: false, translation_text_stale: false, warnings: [] } })
+  })
+  await page.goto('/#/drama/2/source')
+  await openChapters(page)
+  await page.getByRole('button', { name: /第1章 标题/ }).click()
+  const preview = page.getByRole('region', { name: 'Chapter preview' })
+  await preview.getByRole('button', { name: 'Delete chapter' }).click()
+  const ask = preview.getByRole('alertdialog', { name: 'Confirm delete' })
+  await expect(ask).toContainText('Delete “第1章 标题”?')
+  await ask.getByRole('button', { name: 'Keep it' }).click()
+  expect(posted).toEqual([])
+  await preview.getByRole('button', { name: 'Delete chapter' }).click()
+  await ask.getByRole('button', { name: 'Delete this chapter' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Deleted “第1章 标题” and its 4 lines' })).toBeVisible()
+  expect(posted).toEqual([{ confirm: true, title: '第1章 标题' }])
+})
+
 test('opens a preview, loads the rest with Show all, and copies', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   const rows = [row(1, { chars: 120000 })]

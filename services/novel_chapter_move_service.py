@@ -307,6 +307,21 @@ def _in_order(rows: list, ids: list) -> list:
     return out
 
 
+def remaining_lines(rows: list, deleted_ids) -> list:
+    """The lines left after a chapter's lines (`deleted_ids`) are removed, renumbered from 0 like
+    a move does. Only untimed lines reach this (a delete refuses any others)."""
+    gone = set(deleted_ids)
+    out = []
+    for row in rows:
+        if row["id"] in gone:
+            continue
+        ln = line_from_row(row)
+        ln.idx = len(out)
+        ln.start, ln.end = float(ln.idx), float(ln.idx) + 1.0
+        out.append(ln)
+    return out
+
+
 def _recover(drama_id: int) -> bool:
     """Finishes or undoes a move a hard kill stopped, from its journal. The lines are saved
     before the text is swapped, so the text tells which side the move stopped on: the old text
@@ -325,14 +340,21 @@ def _recover(drama_id: int) -> bool:
     rows = db.load_lines(drama_id)
     ids = [r["id"] for r in rows]
     text = _sha256(raw) if os.path.isfile(raw) else None
-    if text == journal["old_sha256"] and ids in (journal["old_ids"], journal["moved_ids"]):
+    if text == journal["old_sha256"] and ids in (journal["old_ids"], journal["moved_ids"]) and not (
+            journal.get("deleted_ids") and ids == journal["moved_ids"]):
         if ids != journal["old_ids"]:
             db.save_lines(drama_id, _in_order(rows, journal["old_ids"]),
                           expect_unchanged=[line_from_row(r) for r in rows])
         # Only missing, never stale: the list is removed before the text is swapped.
         if not os.path.exists(man):
             _write_durably(man, journal["old_manifest"])
-    elif text == journal["new_sha256"] and ids == journal["moved_ids"]:
+    elif text == journal["new_sha256"] and (
+            ids == journal["moved_ids"] or (journal.get("deleted_ids") and ids == journal["old_ids"])):
+        if ids != journal["moved_ids"]:
+            # A chapter delete stopped after the text was swapped and before its lines were
+            # removed: the person asked for the delete, so it is finished, not undone.
+            db.save_lines(drama_id, remaining_lines(rows, journal["deleted_ids"]),
+                          expect_unchanged=[line_from_row(r) for r in rows])
         if not os.path.exists(man):
             _write_durably(man, journal["new_manifest"])
         narration = os.path.join(folder, novel_text.NOVEL_SOURCE_FILENAME)
