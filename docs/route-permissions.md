@@ -159,6 +159,8 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/data-usage/unused-voice-clips/to-trash` | local_only() |
 | `GET /api/developer-mode` | local_only() |
 | `POST /api/developer-mode` | local_only() |
+| `DELETE /api/developer-mode/live-keep` | local_only() |
+| `GET /api/developer-mode/live-keep` | local_only() |
 | `GET /api/diagnostics` | admin.diagnostics |
 | `GET /api/diagnostics/browser` | admin.diagnostics |
 | `POST /api/diagnostics/browser/install` | local_only() |

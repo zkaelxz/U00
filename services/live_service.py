@@ -40,6 +40,7 @@ import diagnostics_torch
 from live import live_chat
 from live import live_cue_feed
 from live import live_cue_translation
+from live import live_keep
 from live import live_language
 from live import live_pipeline
 from live import live_player
@@ -654,7 +655,8 @@ def start_session(url, source_language="zh", whisper_size="small", segment_secon
                                  use_gpu, use_saved_cookies, reply_without_thinking, term_hints,
                                  player_height if delayed_player else 0, chat_video, model,
                                  spend_limit_usd, glossary_target, auto_languages=auto_languages,
-                                 private_terms=bool(glossary_drama_id is not None or series_id is not None or own_terms))
+                                 private_terms=bool(glossary_drama_id is not None or series_id is not None or own_terms),
+                                 keep_captions=live_keep.wanted_for(principal))
 
 
 def _reads_saved_cookies(use_saved_cookies) -> bool:
@@ -668,7 +670,8 @@ def _start_registered(session_id, out_dir, url, source_language, whisper_size, s
                       use_saved_cookies, reply_without_thinking, term_hints=None,
                       player_height=0, chat_video=None, requested_model=None,
                       spend_limit_usd=live_spend_service.DEFAULT_SESSION_LIMIT_USD,
-                      glossary_target=None, private_terms=False, auto_languages=None):
+                      glossary_target=None, private_terms=False, auto_languages=None,
+                      keep_captions=False):
     private = _reads_saved_cookies(use_saved_cookies) or private_terms
     # Every session can take a name fixed mid-stream, glossary or not.
     term_hints = term_hints or live_translate.TermHints()
@@ -718,7 +721,7 @@ def _start_registered(session_id, out_dir, url, source_language, whisper_size, s
             use_gpu=bool(use_gpu), overlap_seconds=overlap_seconds,
             reply_without_thinking=bool(reply_without_thinking), term_hints=term_hints,
             delayed_player=player_height, max_seconds=None if max_minutes is None else max_minutes * 60,
-            spend_guard=spend_guard, auto_languages=auto_languages,
+            spend_guard=spend_guard, auto_languages=auto_languages, keep_captions=keep_captions,
             stream_url_check=check_stream_url,
             **(settings_service.get_cookie_settings() if use_saved_cookies else {}),
             run_settings=run_settings_service.build(

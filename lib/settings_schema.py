@@ -569,6 +569,9 @@ SETTINGS = (
     _own("quick_read_keep_pages", "bool", False, label="Keep Quick read pages for debugging",
          help="Keeps the original picture and what the reader found (before and after translation) for each Quick read page, the last 300 pages for 3 days, so a page that came out wrong can be reproduced exactly. Off by default; copies are only on this PC and are not part of any backup.",
          **_ASSISTANT),
+    _own("live_keep_captions", "bool", False, label="Keep Live captions for debugging",
+         help="Keeps each Live session you start on this PC as a text file: what was heard, the English, the times and the settings, for 7 days (40 sessions, 60 MB at most), so a caption that came out wrong can be found afterwards. Not the sound. Off by default; the files are only on this PC and are not part of any backup. Sessions started by other people are not kept.",
+         **_ASSISTANT),
     # Access, not a developer knob: its card is on People and access.
     _own("remote_uploads", "bool", False, label="Allow uploads from away", custom=True,
          tab="system", section="Uploads from away"),

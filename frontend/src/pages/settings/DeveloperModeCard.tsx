@@ -4,8 +4,9 @@
  */
 import { useEffect, useState } from 'react'
 
-import { getDeveloperModeSettings, saveDeveloperModeSettings, type DeveloperModeSettings, type DeveloperModeSettingsPatch } from '../../api/developerMode'
+import { clearLiveKeep, getDeveloperModeSettings, getLiveKeepUsage, saveDeveloperModeSettings, type DeveloperModeSettings, type DeveloperModeSettingsPatch } from '../../api/developerMode'
 import { getPcMode, loadPcMode } from '../../api/pcOnly'
+import { buttonClass } from '../../components/uiClasses'
 import { Card } from '../../components/Card'
 import { Field } from '../../components/Field'
 import { Toggle } from '../../components/Toggle'
@@ -17,6 +18,10 @@ const DEVELOPER_MODE_HELP =
   'Shows the developer pages and options: Benchmark Lab, the Advanced transcription card and extra options in Timing, Transcribe, Jobs, Sources and Live. Extra timing numbers you saved apply only while it is on. Off by default.'
 const KEEP_PAGES_HELP =
   'Keeps the original picture and what the reader found (before and after translation) for each Quick read page, the last 300 pages for 3 days, so a page that came out wrong can be reproduced exactly. Off by default; copies are only on this PC and are not part of any backup.'
+const KEEP_LIVE_HELP =
+  'Keeps each Live session you start on this PC as a text file: what was heard, the English, the times and the settings, for 7 days (40 sessions, 60 MB at most), so a caption that came out wrong can be found afterwards. Not the sound. Off by default; the files are only on this PC and are not part of any backup. Sessions started by other people are not kept.'
+
+const megabytes = (bytes: number) => (bytes / 1e6).toFixed(1)
 
 export function DeveloperModeCard() {
   // null: loading; 'hidden': another device.
@@ -24,6 +29,7 @@ export function DeveloperModeCard() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [settings, setSettings] = useState<DeveloperModeSettings | null>(null)
+  const [kept, setKept] = useState<{ sessions: number; bytes: number } | null>(null)
 
   useEffect(() => {
     let live = true
@@ -35,6 +41,7 @@ export function DeveloperModeCard() {
           if (!live) return
           setOn(s.developer_mode)
           setSettings(s)
+          if (s.developer_mode) void getLiveKeepUsage().then((u) => live && setKept(u), () => undefined)
         },
         (e: unknown) => {
           if (!live) return
@@ -68,6 +75,21 @@ export function DeveloperModeCard() {
     )
   }
 
+  const clearKept = () => {
+    setBusy(true)
+    setError(null)
+    clearLiveKeep().then(
+      () => {
+        setKept({ sessions: 0, bytes: 0 })
+        setBusy(false)
+      },
+      (e: unknown) => {
+        setError(pcOnlyErrorLine(e))
+        setBusy(false)
+      },
+    )
+  }
+
   return (
     <Card title={TITLE} aria-label={TITLE} meta={typeof on === 'boolean' ? (on ? 'On' : 'Off') : undefined}>
       {on === null ? (
@@ -80,6 +102,23 @@ export function DeveloperModeCard() {
           {on && settings && (
             <Field label="Keep Quick read pages for debugging" help={KEEP_PAGES_HELP}>
               <Toggle checked={settings.quick_read_keep_pages ?? false} disabled={busy} onChange={(next) => save({ quick_read_keep_pages: next })} />
+            </Field>
+          )}
+          {on && settings && (
+            <Field label="Keep Live captions for debugging" help={KEEP_LIVE_HELP}>
+              <div>
+              <Toggle checked={settings.live_keep_captions ?? false} disabled={busy} onChange={(next) => save({ live_keep_captions: next })} />
+              {kept !== null && (
+                <p className="muted">
+                  {kept.sessions === 0 ? 'Nothing kept.' : `${kept.sessions} kept, ${megabytes(kept.bytes)} MB.`}{' '}
+                  {kept.sessions > 0 && (
+                    <button type="button" className={buttonClass('secondary', 'sm')} disabled={busy} onClick={clearKept}>
+                      Delete kept Live captions
+                    </button>
+                  )}
+                </p>
+              )}
+              </div>
             </Field>
           )}
         </div>
