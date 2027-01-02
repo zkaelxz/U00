@@ -4,7 +4,11 @@ import { useEffect, useState, type RefObject } from 'react'
 import { buttonClass } from '../../components/uiClasses'
 import { SLEEP_MINUTES, sleepLeftText, sleepRemainingMs } from './sleepLogic'
 
-export function SleepTimerCard({ boxRef }: { boxRef: RefObject<HTMLElement | null> }) {
+export function SleepTimerCard({ boxRef, youtubeClock }: {
+  boxRef: RefObject<HTMLElement | null>
+  /** The clock of a picture playing in the video site's embedded player, which has no media element in the box to pause. */
+  youtubeClock?: RefObject<HTMLMediaElement | null>
+}) {
   const [chosen, setChosen] = useState<number | null>(null)
   const [endAt, setEndAt] = useState<number | null>(null)
   const [now, setNow] = useState(() => Date.now())
@@ -16,14 +20,15 @@ export function SleepTimerCard({ boxRef }: { boxRef: RefObject<HTMLElement | nul
       const t = Date.now()
       setNow(t)
       if (sleepRemainingMs(endAt, t) === 0) {
-        boxRef.current?.querySelector<HTMLMediaElement>('audio, video')?.pause()
+        const playing = youtubeClock?.current ?? boxRef.current?.querySelector<HTMLMediaElement>('audio, video')
+        playing?.pause()
         setEndAt(null)
         setChosen(null)
         setFired(true)
       }
     }, 1000)
     return () => window.clearInterval(timer)
-  }, [endAt, boxRef])
+  }, [endAt, boxRef, youtubeClock])
 
   const start = (minutes: number) => {
     const t = Date.now()

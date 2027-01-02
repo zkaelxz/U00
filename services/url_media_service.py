@@ -1255,10 +1255,12 @@ def _run_download_job(job_id: str, drama_id: int, url: str, audio_only: bool, op
             drama_id, os.path.join(tmp, ytdlp_child.THUMBNAIL_NAME))
         site_cover_stamp = cover_art_service.cover_stamp(drama_id) if site_cover else None
         try:
+            # Every download states it: a later normal download brings its own picture back, and a
+            # part is never a picture that the site's player could show.
             media_upload_service.install_media(drama_id, new_files, transcribe_new_audio=True,
                                                 origin_link=origin,
                                                 discard_replaced=not drama.get("keep_original"),
-                                                **fields)
+                                                external_video_id=options.get("external_video_id"), **fields)
         except BaseException as exc:
             if site_cover_stamp:  # a title that got no media must not keep this job's picture
                 with contextlib.suppress(Exception):
@@ -1267,10 +1269,6 @@ def _run_download_job(job_id: str, drama_id: int, url: str, audio_only: bool, op
                 raise RuntimeError(_SAVE_FAILED) from None
             raise
         drama_service.set_source_url_once(drama_id, url)
-        # Every download states it: a later normal download brings its own picture back, and a
-        # part is never a picture that YouTube's player could show.
-        if (drama.get("external_video_id") or None) != options.get("external_video_id"):
-            db.update_drama(drama_id, external_video_id=options.get("external_video_id"))
         filled = link_details_service.fill_after_download(drama_id, link) if link is not None else []
         captions = _keep_site_captions(drama_id, captions_file, bool(options.get("use_site_captions")))
         background_jobs.set_result(job_id, {"kind": "url_media", "audio_only": bool(audio_only),
