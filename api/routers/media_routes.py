@@ -13,15 +13,15 @@ import anyio
 from fastapi import APIRouter, File, Form, Path, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 
-from api.auth import is_at_pc, require_permission
+from api.auth import is_at_pc, require_engines_allowed, require_permission
 from api.error_handlers import error_body
 from api.llm_slots import caller_key
 from api.routers.transcribe_routes import check_run_allowed
-from pydantic import ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from api.schemas import (ErrorResponse, MediaPeaks, MediaShotChanges, MediaStatus, MediaUploadResult, MediaUrlDownloadRequest,
                          MediaUrlDownloadStarted, TranscribeRunRequest, UploadAndTranscribeResult, error_responses)
-from services import (ownership_service, shot_changes_service, media_peaks_service, media_playback_service, media_upload_service, url_media_service,
+from services import (extension_bridge_service, page_server, watch_area_service, ownership_service, shot_changes_service, media_peaks_service, media_playback_service, media_upload_service, url_media_service,
                       transcribe_options_service)
 from lib.errors import InvalidInputError
 from lib.storage_errors import require_readable
@@ -216,6 +216,52 @@ def get_audio(request: Request, drama_id: int = Path(ge=1)):
 def get_peaks(request: Request, drama_id: int = Path(ge=1), start: float = Query(ge=0),
               end: float = Query(gt=0), buckets: int = Query(500)):
     return media_peaks_service.get_peaks(drama_id, start, end, buckets, caller_key(request))
+
+
+class WatchAreaBox(BaseModel):
+    x: float
+    y: float
+    w: float
+    h: float
+
+
+class WatchAreaFollowRequest(BaseModel):
+    time: float = Field(ge=0)
+    box: WatchAreaBox
+    last_text: str = Field("", max_length=2000)
+    source_language: str = ""
+
+
+class WatchAreaRequest(BaseModel):
+    time: float = Field(ge=0)
+    box: WatchAreaBox
+    source_language: str = ""
+
+
+@router.post("/dramas/{drama_id}/translate-area", dependencies=[require_permission("media.stream", "jobs.start")],
+             summary="English for a dragged box of the title's own video at one moment; nothing is saved",
+             description="The frame is cut from the video file, so an embedded player never matters. The box is "
+                         "fractions of the frame. 404 when the title has no video on this PC.",
+             responses=error_responses(404, 422, 503))
+def post_translate_area(payload: WatchAreaRequest, request: Request, drama_id: int = Path(ge=1)):
+    require_engines_allowed(request, extension_bridge_service.engine_name_if_ready(),
+                            model=page_server.get_translation_config().get("model"))
+    return watch_area_service.translate_area(drama_id, payload.time, payload.box.model_dump(),
+                                             principal=getattr(request.state, "principal", None),
+                                             source_language=payload.source_language)
+
+
+@router.post("/dramas/{drama_id}/follow-area", dependencies=[require_permission("media.stream", "jobs.start")],
+             summary="Keep translating a box of burned-in text: English only when the text changed",
+             description="Reads the box with the caption reader; the translator is called only when the text is not "
+                         "`last_text`. Nothing is saved. 404 when the title has no video on this PC.",
+             responses=error_responses(404, 422, 503))
+def post_follow_area(payload: WatchAreaFollowRequest, request: Request, drama_id: int = Path(ge=1)):
+    require_engines_allowed(request, extension_bridge_service.engine_name_if_ready(),
+                            model=page_server.get_translation_config().get("model"))
+    return watch_area_service.follow_area(drama_id, payload.time, payload.box.model_dump(), payload.last_text,
+                                          principal=getattr(request.state, "principal", None),
+                                          source_language=payload.source_language)
 
 
 _SHOT_ERRS: dict[int | str, dict[str, Any]] = {**error_responses(404, 422, 429, 503)}

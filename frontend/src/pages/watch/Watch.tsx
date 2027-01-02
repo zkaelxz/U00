@@ -5,7 +5,7 @@
  */
 import {
   memo, useCallback, type ComponentProps, useEffect, useMemo, useRef, useState, type Dispatch, type KeyboardEvent as ReactKeyboardEvent,
-  type MouseEvent, type RefObject, type SetStateAction, type UIEvent,
+  type MouseEvent, type ReactNode, type RefObject, type SetStateAction, type UIEvent,
 } from 'react'
 
 import { api } from '../../api/client'
@@ -51,6 +51,8 @@ import '../workspace/stages/review/review.css'
 import { titleKind } from '../workspace/titleKind'
 import { NowCard } from './NowCard'
 import { YouTubeWatchPlayer } from './YouTubeWatchPlayer'
+import { AreaYoutubeNote } from './AreaCard'
+import { useAreaTool } from './useAreaTool'
 import { WatchParty } from './WatchParty'
 import { BookmarkButton, Bookmarks } from './Bookmarks'
 import { useBookmarks } from './useBookmarks'
@@ -103,7 +105,7 @@ function WatchPicture({ id, youtubeId, off, original, player, youtubeClock, capt
   onUnplayable: () => void
   onUseSound: () => void
   onRetry: () => void
-  still: { lines: ReviewLine[]; captionVersion: number; englishAbsent: boolean; sourceStage: string | undefined; lineAt: ComponentProps<typeof Player>['loopLineAt'] }
+  still: { lines: ReviewLine[]; captionVersion: number; englishAbsent: boolean; sourceStage: string | undefined; lineAt: ComponentProps<typeof Player>['loopLineAt']; extraTool?: ReactNode }
 }) {
   return (
     <>
@@ -113,9 +115,10 @@ function WatchPicture({ id, youtubeId, off, original, player, youtubeClock, capt
       ) : (
         <StillPlayer
           ref={player} dramaId={id} kind={original ?? 'audio'} lines={still.lines} captionVersion={still.captionVersion}
-          englishAbsent={still.englishAbsent} sourceStage={still.sourceStage} alwaysOpen lineShownByPage loopLineAt={still.lineAt}
+          englishAbsent={still.englishAbsent} sourceStage={still.sourceStage} extraTool={still.extraTool} alwaysOpen lineShownByPage loopLineAt={still.lineAt}
         />
       )}
+      {youtubeId && original === 'video' && <AreaYoutubeNote />}
       {off === 'refused' && (
         <p className="muted" role="status" data-testid="yt-unplayable">
           The picture from YouTube isn't playing here (it may be removed, private, behind a sign-in check, or set not to play outside YouTube). The sound and the lines still work.{' '}
@@ -217,6 +220,7 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
   const list = useRef<HTMLOListElement | null>(null)
   const youtubeClock = useRef<HTMLMediaElement | null>(null)
   const { playerBoxRef, mediaRef, currentId, captionOn, showCurrent, lineAt, resumedAt, clearResumed, skipTo } = useWatchClock(id, playable, ordered, player, drama, youtubeClock)
+  const areaTool = useAreaTool(id, playerBoxRef, original === 'video' && !youtubeId, holds(session, 'media.stream') && holds(session, 'jobs.start'))
   const bookmarks = useBookmarks(id, mediaRef)
   const { resume: backToSound, scrollHandlers } = useFollow(list, currentId)
   // Every move of the playhead by the person also ends "Back where you stopped", which would name a place left behind.
@@ -410,7 +414,7 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
                 <WatchPicture
                   id={id} youtubeId={youtubeId} off={media?.external_video ? youtubeFailed : null} original={original}
                   player={player} youtubeClock={youtubeClock} caption={current && captionOn ? (current.en.trim() || current.zh) : ''}
-                  onUnplayable={() => setYoutubeFailed('refused')} onUseSound={() => setYoutubeFailed('chosen')} onRetry={() => setYoutubeFailed(null)} still={{ lines: ordered, captionVersion, englishAbsent, sourceStage, lineAt }}
+                  onUnplayable={() => setYoutubeFailed('refused')} onUseSound={() => setYoutubeFailed('chosen')} onRetry={() => setYoutubeFailed(null)} still={{ lines: ordered, captionVersion, englishAbsent, sourceStage, lineAt, extraTool: areaTool }}
                 />
                 {notes.text && <div className="watch-note-overlay" data-testid="watch-note-overlay">{notes.text}</div>}
                 {swipeNote && <div className="watch-swipe-note" role="status">{swipeNote}</div>}

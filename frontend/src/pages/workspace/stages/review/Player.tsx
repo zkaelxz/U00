@@ -66,6 +66,8 @@ interface Props {
   englishAbsent?: boolean
   // Extra controls at the end of the strip.
   trailing?: ReactNode
+  // One more tool in the controls bar, which full screen keeps (the Watch page's Translate an area).
+  extraTool?: ReactNode
   // Review: where the less-used player controls go (its More menu), so the strip stays one row. With it, a sound-only
   // title's seek bar and speed join the strip and nothing is docked under it; a video keeps its own panel. Null while
   // the menu is closed (a phone's sheet draws nothing then).
@@ -156,7 +158,7 @@ function usePlayState(onFailed: (() => void) | undefined, media: RefObject<HTMLM
 // A player over the Range endpoint, with a seek bar, jump to time and
 // subtitles from the current lines (the Reader's caption route). Only rendered
 // when the drama has audio (or a source video); the element fetches the stream itself.
-export function Player({ dramaId, kind: wantedKind, hasAudio = false, ref, id, onFailed, lines = [], selected = null, captionVersion = 0, englishAbsent = false, trailing, menuHost, panelHost, sourceStage, alwaysOpen = false, lineShownByPage = false, loopLineAt }: Props) {
+export function Player({ dramaId, kind: wantedKind, hasAudio = false, ref, id, onFailed, lines = [], selected = null, captionVersion = 0, englishAbsent = false, trailing, extraTool, menuHost, panelHost, sourceStage, alwaysOpen = false, lineShownByPage = false, loopLineAt }: Props) {
   const stage = useContext(StageContext)
   const media = useRef<HTMLMediaElement | null>(null)
   const trackEl = useRef<HTMLTrackElement | null>(null)
@@ -619,6 +621,7 @@ export function Player({ dramaId, kind: wantedKind, hasAudio = false, ref, id, o
           {speed}
           {!volumeInStrip && <VolumeControl {...volume} />}
           {subtitles}
+          {extraTool}
           {canFullscreen && (
             <button
               type="button"
