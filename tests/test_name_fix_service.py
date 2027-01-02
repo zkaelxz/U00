@@ -152,3 +152,9 @@ def test_moving_a_title_into_a_series_reports_the_names_fixed(isolated_db):
     assert out["names_fixed"] == 1
     assert _texts(own) == ["ヤソが来た"]
     assert "names_fixed" not in drama_service.update_drama_metadata(own, genre="x")
+
+
+def test_a_new_title_answers_with_no_names_fixed(client):
+    r = client.post("/api/dramas", json={"source_language": "zh", "title_en": "New title"})
+    assert r.status_code == 201, r.text
+    assert r.json()["names_fixed"] == 0

@@ -32,7 +32,7 @@ _SUMMARY_FIELDS = tuple(f for f in DramaSummary.model_fields
 _DETAIL_FIELDS = tuple(f for f in DramaDetail.model_fields
                        if f not in ("custom_tags", "is_private", "owned_by_me", "made_by_me", "has_audio", "has_novel_reference",
                                     "has_cover_art", "original_media", "source_url", "keep_original", "line_count", "translated_count", "page_count",
-                                    "pages_translated", "new_chapters", "followed", "read_percent", "unread_chapters"))
+                                    "pages_translated", "new_chapters", "followed", "read_percent", "unread_chapters", "names_fixed"))
 
 
 def _original_media(drama: dict) -> Literal["video", "audio"] | None:
@@ -65,6 +65,7 @@ def _to_summary(drama: dict) -> DramaSummary:
 def to_detail(drama: dict) -> DramaDetail:
     fields: dict[str, Any] = {f: drama.get(f) for f in _DETAIL_FIELDS}
     return DramaDetail(**fields,
+                       names_fixed=drama.get("names_fixed") or 0,
                        custom_tags=library_service.split_custom_tags(drama),
                        # Never the query: a pasted download link can carry a token.
                        source_url=shared.display_url(drama.get("source_url")) or None,
