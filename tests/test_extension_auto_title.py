@@ -466,3 +466,15 @@ def test_a_picture_on_the_pages_own_host_gets_the_full_page_as_referer():
     assert cover_art_service.cover_referer("https://www.twmanga.com/c.jpg", PAGE) == PAGE
     assert cover_art_service.cover_referer("https://cdn.example/c.jpg", PAGE) == "https://www.twmanga.com/"
     assert cover_art_service.cover_referer("https://cdn.example/c.jpg", "") == ""
+
+
+@pytest.mark.parametrize("share", [False, True])
+def test_an_import_with_no_series_is_as_private_as_the_owners_setting(token, share):
+    """Before, an import joined a series made with the title's own privacy; without one the title's
+    own flag keeps it as hidden from (or shown to) the household as that series was."""
+    ownership_service.set_share_by_default(OWNER, share)
+    drama_id = _resolve(token).payload["drama_id"]
+    assert db.get_drama(drama_id)["series_id"] is None
+    member = {"user_id": 7, "is_local_owner": False}
+    assert ownership_service.can_see_drama(member, drama_id) is share
+    assert ownership_service.can_see_drama(OWNER, drama_id) is True
