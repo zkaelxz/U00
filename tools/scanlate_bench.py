@@ -1421,8 +1421,14 @@ def main(argv=None) -> int:
                     help="compare with a saved baseline; exit 1 when anything got worse than its margin")
     args = ap.parse_args(argv)
     from scanlate import scanlate
+    from scanlate import scanlate_fonts
     from scanlate import scanlate_tuning
     saved_tuning = {k: v for k, v in vars(scanlate_tuning).items() if k.isupper()}
+    # English lettering is measured in the one bundled face, so the committed baseline holds on every
+    # machine whatever comic or system faces it has (the comic faces are not in the repo).
+    saved_faces = scanlate_fonts._SYSTEM_FONT_CANDIDATES
+    bench_face = str(REPO_ROOT / "assets" / "fonts" / "Bangers-Regular.ttf")
+    scanlate_fonts._SYSTEM_FONT_CANDIDATES = {"regular": [bench_face], "bold": [bench_face], "handwritten": []}
     saved_ocr = scanlate.ocr_box_region
     try:
         try:
@@ -1457,6 +1463,7 @@ def main(argv=None) -> int:
         # The tests call main() in-process: overrides and the OCR stub must not outlive the run.
         vars(scanlate_tuning).update(saved_tuning)
         scanlate.ocr_box_region = saved_ocr
+        scanlate_fonts._SYSTEM_FONT_CANDIDATES = saved_faces
     summary = summarize(results)
     if args.skip_ocr:
         for row in summary.values():
