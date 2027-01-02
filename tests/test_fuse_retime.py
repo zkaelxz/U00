@@ -123,6 +123,7 @@ class TestRun:
         stub.decode_audio = lambda path, sampling_rate: np.zeros(60 * sampling_rate, dtype="float32")
         monkeypatch.setitem(sys.modules, "faster_whisper", stub)
         monkeypatch.setattr(fuse_retime, "weights_cached", lambda: True)
+        monkeypatch.setattr(fuse_retime, "missing_packages", lambda: [])
         self.stages, self.progress = [], []
 
     def _run(self, segs, **kw):
@@ -160,6 +161,15 @@ class TestRun:
         assert out is segs and stats is None
         assert note == "Line starts were not re-timed with FuseAlign (Couldn't download the FuseAlign timing model.)"
 
+    def test_missing_packages_keep_the_lines_before_any_download(self, monkeypatch):
+        monkeypatch.setattr(fuse_retime, "missing_packages", lambda: ["transformers", "safetensors"])
+        monkeypatch.setattr(fuse_retime, "load_aligner", lambda *a, **k: pytest.fail("nothing may be downloaded"))
+        released = []
+        segs = [_seg(10.0, 14.0)]
+        out, note, stats = self._run(segs, release=lambda: released.append(1))
+        assert out is segs and stats is None and self.stages == [] and released == []
+        assert "needs transformers, safetensors" in note and "Transcribe speech (Whisper)" in note
+
     def test_any_other_error_keeps_the_lines_and_names_the_kind(self, monkeypatch):
         monkeypatch.setattr(fuse_retime, "load_aligner", lambda *a, **k: (_ for _ in ()).throw(ValueError("bad tensor")))
         out, note, _ = self._run([_seg(10.0, 14.0)])
@@ -172,6 +182,18 @@ class TestRun:
         with pytest.raises(background_jobs.JobCancelled):
             self._run([_seg(10.0, 14.0)], release=lambda: released.append(1))
         assert len(released) == 2
+
+
+def test_missing_packages_names_each_module_the_pc_lacks(monkeypatch):
+    import importlib.util
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name: None if name != "torch" else object())
+    assert fuse_retime.missing_packages() == ["transformers", "safetensors"]
+
+
+def test_the_whisper_task_installs_what_fuse_align_needs():
+    import diagnostics
+    task = next(t for t in diagnostics.INSTALL_TASKS if t["id"] == "transcribe")
+    assert {"torch", "transformers", "safetensors"} <= set(task["packages"]) & set(task["recommended"])
 
 
 def test_the_weights_are_pinned_and_the_size_is_stated():
@@ -230,6 +252,16 @@ class TestPipelineStep:
             setattr(me, attr, True)
         transcribe_pipeline._PipelineRun._retime_starts(me)
         assert calls == [] and me.segments[0]["start"] == 10.0
+
+    def test_after_qwen3_asr_the_bar_does_not_fall_back_into_step_one(self, monkeypatch):
+        me, _ = _pipeline(monkeypatch)
+        me.audio_path, me.stage_max = "a.wav", transcribe_pipeline.QWEN_SPLIT
+        seen = []
+        me.rep.progress = lambda frac, text: seen.append(frac)
+        monkeypatch.setattr(fuse_retime, "run", lambda segs, path, progress, **k: (progress(0.0, "x"), progress(1.0, "x"),
+                                                                                   (segs, None, {"moved": 0}))[-1])
+        transcribe_pipeline._PipelineRun._retime_starts(me)
+        assert seen[0] > transcribe_pipeline.QWEN_SPLIT and seen[-1] == pytest.approx(transcribe_pipeline.RUNNING_MAX)
 
     def test_a_failure_note_reaches_the_job_notes_and_the_lines_stay(self, monkeypatch):
         me, _ = _pipeline(monkeypatch)

@@ -141,10 +141,13 @@ def test_presets_report_installed_state_sizes_and_what_to_install(monkeypatch):
     installed = {"numpy", "soundfile"}
     monkeypatch.setattr(diagnostics, "check_dependency", lambda imp: imp in installed)
     monkeypatch.setattr(diagnostics, "get_installed_version", lambda dist: None)
+    # No NVIDIA card: there torch would come from the GPU PyTorch setup instead of this list.
+    monkeypatch.setattr(packages_svc.shutil, "which", lambda cmd: None)
     out = packages_svc.get_install_presets()
     t = next(t for t in out["tasks"] if t["id"] == "transcribe")
+    # torch, transformers and safetensors are recommended: FuseAlign needs them for Chinese line starts.
     assert t["installed_count"] == 2 and t["to_install"] == [
-        "faster_whisper", "ctranslate2"]
+        "faster_whisper", "ctranslate2", "torch", "transformers", "safetensors"]
     assert t["approx_mb"] == sum(diagnostics.approx_download_mb(n) for n in t["to_install"])
     scan = next(t for t in out["tasks"] if t["id"] == "scanlate")
     assert "pypdf" in scan["packages"]
@@ -171,7 +174,7 @@ def test_on_a_fresh_nvidia_pc_a_task_sets_up_gpu_pytorch_before_its_packages(mon
     assert speakers["gpu_torch_first"] is nvidia
     assert ("torch" in speakers["to_install"]) is not nvidia
     assert "pyannote.audio" in speakers["to_install"]
-    assert transcribe["gpu_torch_first"] is False
+    assert transcribe["gpu_torch_first"] is nvidia
 
 
 def test_a_missing_torchaudio_beside_an_installed_torch_also_comes_from_the_gpu_setup(monkeypatch):

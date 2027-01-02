@@ -494,3 +494,21 @@ class TestFolderNotWritable:
         assert str(model_home.parent) not in str(err.value)
         assert (model_home / "model.bin").read_bytes() == b"older install"
         assert [n for n in os.listdir(model_home.parent) if n.endswith(".partial")] == []
+
+    def test_a_file_in_use_says_so_and_not_to_change_rights(self, monkeypatch, model_home):
+        FakeHub(monkeypatch)
+        model_home.mkdir()
+        (model_home / "model.bin").write_bytes(b"older install")
+        real_replace = os.replace
+
+        def in_use(src, dst):
+            if str(src) == str(model_home):
+                err = PermissionError(13, "The process cannot access the file", str(src))
+                err.winerror = 32    # what Windows sets for a sharing violation
+                raise err
+            return real_replace(src, dst)
+        monkeypatch.setattr(os, "replace", in_use)
+        with pytest.raises(wm.ModelDownloadError) as err:
+            wm._fetch_anime_whisper(None)
+        assert "open in another program" in str(err.value) and "rights" not in str(err.value)
+        assert (model_home / "model.bin").read_bytes() == b"older install"

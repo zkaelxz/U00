@@ -27,7 +27,7 @@ from comic import page_capture_checks
 from services import page_server
 from comic import page_turns
 from services import (auth_service, comic_options_service, ownership_service, quick_read_cache, quick_read_fetch, quick_read_keep,
-                      quick_read_pairs, quick_read_runs, quick_read_stitch)
+                      quick_read_pairs, quick_read_runs, quick_read_seams, quick_read_stitch)
 from engine_backends import paid_calls
 from engine_backends.shared import redact_secrets
 from lib import device_use
@@ -405,6 +405,32 @@ _runs_seen_lock = threading.Lock()
 _MAX_STAMP_RUNS = 3
 _stamp_runs: "OrderedDict[str, Any]" = OrderedDict()
 _stamp_runs_lock = threading.Lock()
+
+
+# One name memory per Korean run, for the same reason: a chapter arrives as several requests, and a name
+# Hayai misspells is put right from the RapidOCR reads of the pages before it, in any request of the run.
+_MAX_NAME_RUNS = 6
+_name_runs: "OrderedDict[str, Any]" = OrderedDict()
+_name_runs_lock = threading.Lock()
+
+
+def _name_memory(job: dict):
+    """The Korean name memory of this job's run (of this request when it has no run id); None for other languages."""
+    if job.get("source_language") not in ("ko", ""):
+        return None
+    from scanlate.ko_name_memory import KoreanNameMemory
+    run_id = job.get("run_id")
+    with _name_runs_lock:
+        if not run_id:
+            return job.setdefault("_name_memory", KoreanNameMemory())
+        memory = _name_runs.get(run_id)
+        if memory is None:
+            memory = _name_runs[run_id] = KoreanNameMemory()
+            while len(_name_runs) > _MAX_NAME_RUNS:
+                _name_runs.popitem(last=False)
+        else:
+            _name_runs.move_to_end(run_id)
+        return memory
 
 
 def _without_site_stamp(decoded: list, run_id: str) -> None:
@@ -1099,9 +1125,14 @@ def _translate_fresh(image: dict, job: dict, turn, cache_key: str | None, starte
             member=job["member"], typeset=job["typeset"] and not job["store"],
             typeset_style=job["typeset_style"], turn=turn, typeset_max_width=job["typeset_max_width"],
             cover=image["key"] == "p0" and not job["store"], cut_edges=image.get("cut_edges") or (),
-            cover_confirmed=_called_a_cover(image, job))
+            cover_confirmed=_called_a_cover(image, job), name_memory=_name_memory(job))
         # Never part of an answer: the phone, the memory cache and the full-key entry get the trimmed regions.
         kept_read = result.pop("_kept_read", None)
+        # Read by the older reader while Hayai's weights download: shown now, but not kept as the new reader's read.
+        interim = result.pop("_interim_reader", False)
+        if interim:
+            # On the job too: a tall pair joins its two parts afterwards and would cache the joined pages.
+            cache_key, kept_read, job["interim_reader"] = None, None, True
     except page_turns.Stopped:
         return "stopped", None
     except page_server.EndpointError as e:
@@ -1124,7 +1155,7 @@ def _translate_fresh(image: dict, job: dict, turn, cache_key: str | None, starte
     result.setdefault("seconds", {}).update(waited=round(page_turns.take_waited(), 2),
                                             total=round(time.monotonic() - started, 2))
     _show_original_when_not_redrawn(result, image, job)
-    if not job["store"] and quick_read_keep.enabled():
+    if not job["store"] and not interim and quick_read_keep.enabled():
         quick_read_keep.save(cache_key or image["key"], image["content"], image["content_type"],
                              quick_read_keep.take(), result)
     _remember_quick_read(cache_key, result)
@@ -1176,11 +1207,34 @@ def _read_pair_of(upper: dict, lower: dict, job: dict, turns: tuple, first_done)
         return _cached_quick_read(key) or _disk_cached(key)
 
     def remember(image, result):
+        if job.get("interim_reader"):
+            return
         key = _quick_read_key(image, job)
         _remember_quick_read(key, result)
         _remember_on_disk(key, _quick_read_url_key(image, job), result, job["source_url"], job.get("reader"))
     return quick_read_pairs.read_pair(upper, lower, job, turns, lambda image, turn: _translate_one(image, job, turn),
                                       saved, remember, first_done, allowed=allowed)
+
+
+def _read_seam_window(job: dict):
+    """`read_window(png bytes)` for quick_read_seams: the window read and lettered like a picture of this run."""
+    def read(content: bytes):
+        order = page_turns.PageOrder(1, lambda: _run_cancelled(job["run_id"]), ordered_translation=False)
+        try:
+            result = page_server.translate_image(
+                content, "image/png", drama_id=job["drama_id"], source_url=job["source_url"],
+                source_language=job["source_language"], store=False, member=job["member"], typeset=job["typeset"],
+                typeset_style=job["typeset_style"], turn=order.turn(0), typeset_max_width=job["typeset_max_width"],
+                cover=False, cut_edges=(), cover_confirmed=False, name_memory=_name_memory(job))
+        finally:
+            order.finish(0)
+        result.pop("_kept_read", None)
+        # The window joined pages that the older reader read while Hayai's weights download: as for any page,
+        # the run keeps none of it as the new reader's read.
+        if result.pop("_interim_reader", False):
+            job["interim_reader"] = True
+        return result
+    return read
 
 
 def _translate_all(decoded: list, job: dict, on_page=None) -> list:
@@ -1191,6 +1245,8 @@ def _translate_all(decoded: list, job: dict, on_page=None) -> list:
                                  ordered_translation=job["store"])
     outcomes: list[tuple[str, dict | None]] = [("stopped", None)] * len(decoded)
     report_lock = threading.Lock()
+    seam_token = object()
+    quick_read_seams.expect(job["run_id"], decoded)
 
     def work(first):
         count = quick_read_pairs.unit_ends(decoded, first)
@@ -1206,10 +1262,19 @@ def _translate_all(decoded: list, job: dict, on_page=None) -> list:
                 if outcome[0] == "fatal":
                     halted.set()
                 elif outcome[0] == "page" and on_page is not None:
-                    with report_lock, contextlib.suppress(Exception):
-                        # A listener that has gone (the extension closed the connection) must not stop
-                        # the run: the app keeps working on a dropped batch, as it always has.
-                        on_page(outcome[1])
+                    report = on_page
+
+                    def emit(page):
+                        with report_lock, contextlib.suppress(Exception):
+                            # A listener that has gone (the extension closed the connection) must not stop
+                            # the run: the app keeps working on a dropped batch, as it always has.
+                            report(page)
+                    if job["store"] or job.get("redo"):
+                        emit(outcome[1])
+                    else:
+                        # A picture with text on a cut edge waits for its neighbour, so one balloon is never half English.
+                        quick_read_seams.submit(job["run_id"], decoded[index], outcome[1], emit, seam_token,
+                                                _read_seam_window(job))
         finally:
             for index in indices:
                 order.finish(index)
@@ -1221,6 +1286,7 @@ def _translate_all(decoded: list, job: dict, on_page=None) -> list:
 
     if len(decoded) == 1:
         work(0)
+        quick_read_seams.wait(seam_token)
         return outcomes
     waiting = queue.SimpleQueue()
     index = 0
@@ -1251,6 +1317,7 @@ def _translate_all(decoded: list, job: dict, on_page=None) -> list:
         thread.start()
     for thread in workers:
         thread.join()
+    quick_read_seams.wait(seam_token)
     if errors:
         raise errors[0]
     return outcomes
