@@ -11,14 +11,32 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 # Steps of scanlate.detect_and_ocr_page whose seconds are added up per page, to name the slow one.
-_TIMED = ("_detected_boxes", "_layout_addon_boxes", "merge_fragment_boxes", "split_joined_balloons", "analyze_page_regions",
-          "_ocr_scored", "_hangul_fallback_read", "_keep_watermark_reading", "_guess_style", "_art_caption_regions",
-          "_with_small_sound_words", "_leave_credits_and_titles", "_post_classify_flags")
+# Steps nest (the page reader holds the first and second recognizer), so the seconds are not meant to add up.
+_TIMED = ("decode_page", "page_gray", "_detected_boxes", "detect_bubbles", "_layout_addon_boxes", "merge_fragment_boxes",
+          "split_joined_balloons", "_split_frames", "_without_censored", "analyze_page_regions", "_ocr_scored",
+          "ocr_box_region", "_read_without_hangul", "_korean_balloon_read", "_keep_watermark_reading", "_guess_style",
+          "_post_classify_flags", "_art_caption_regions", "_with_small_sound_words", "_leave_credits_and_titles",
+          "_in_reading_order")
+# Names other modules own, called as module.name from the page reader.
+_TIMED_ELSEWHERE = (("scanlate_text_gate", "is_wrong_guess"), ("scanlate_detect", "detect_bubbles_ml"),
+                    ("scanlate_small_sfx", "small_sound_word_regions"), ("scanlate_layout_addon", "extra_boxes"))
 _totals: dict = {}
+GPU_START_MAX_MIB, GPU_STOP_MIB, RAM_STOP_GB = 6000, 20000, 4.0
 
 
-def _timed(module, name: str) -> None:
+def _gpu_used_mib():
+    import subprocess
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
+                             capture_output=True, text=True, timeout=20).stdout
+        return max(int(line) for line in out.split() if line.strip().isdigit())
+    except Exception:
+        return None
+
+
+def _timed(module, name: str, label: str | None = None) -> None:
     original = getattr(module, name, None)
+    label = label or name
     if original is None:
         return
 
@@ -27,7 +45,7 @@ def _timed(module, name: str) -> None:
         try:
             return original(*args, **kwargs)
         finally:
-            entry = _totals.setdefault(name, [0, 0.0])
+            entry = _totals.setdefault(label, [0, 0.0])
             entry[0] += 1
             entry[1] += time.monotonic() - started
     setattr(module, name, wrapper)
@@ -63,12 +81,24 @@ def run(args) -> int:
         scanlate._hangul_fallback_read = lambda text, box, lang, kwargs, other_script=True: original(text, box, lang, kwargs, True)
     for name in _TIMED:
         _timed(scanlate, name)
+    import importlib
+    for module_name, name in _TIMED_ELSEWHERE:
+        _timed(importlib.import_module("scanlate." + module_name), name, f"{module_name}.{name}")
+    used = _gpu_used_mib()
+    if used is not None and used > GPU_START_MAX_MIB:
+        print(f"Stopping: the card already holds {used} MiB (limit to start: {GPU_START_MAX_MIB}).")
+        return 2
     config = page_server.get_translation_config()
     lang = args.lang
     ocr_backend, _interim = page_server._reader_for_page(config.get("ocr_backend") or None, lang)
     pictures = _pictures(args.pages, args.stitch)[:args.limit or None]
     rows = []
     for index, (name, content) in enumerate(pictures):
+        ram, used = memory_headroom.read_memory_mb("ram"), _gpu_used_mib()
+        if (ram is not None and ram[1] < RAM_STOP_GB * 1024) or (used is not None and used > GPU_STOP_MIB):
+            print(f"Stopping at picture {index}: free RAM {ram and round(ram[1])} MB, card {used} MiB.")
+            ocr_worker.stop()
+            return 3
         ext = ".png" if content[:4] == b"\x89PNG" else ".jpg"
         fd, path = tempfile.mkstemp(suffix=ext, prefix="baihe_bench_")
         with os.fdopen(fd, "wb") as fh:
@@ -129,7 +159,7 @@ def main() -> int:
     r.add_argument("--arm", choices=["base", "new"], required=True)
     r.add_argument("--stitch", action="store_true", help="join pages four at a time like the phone")
     r.add_argument("--limit", type=int, default=0)
-    r.add_argument("--min-free-gb", type=float, default=6.0)
+    r.add_argument("--min-free-gb", type=float, default=12.0)
     c = sub.add_parser("compare")
     c.add_argument("base")
     c.add_argument("new")
