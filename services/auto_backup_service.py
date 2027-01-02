@@ -157,7 +157,6 @@ def settings_overview() -> dict:
     nxt = next_run_at(settings, state)
     last_media = last_media_at(state)
     return {**settings,
-            "keep_copies": settings["keep_copies"],
             "frequencies": list(FREQUENCIES),
             "folder_problem": folder_refusal(settings["folder"]),
             "last_run_at": state.get("last_success_at"),

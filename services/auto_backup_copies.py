@@ -569,7 +569,9 @@ def preview_doomed(keep_copies, lock_held=False) -> list:
     pool = _rotation_pool(entries, anchor)
     # The next run adds one copy, which takes a slot, so the oldest of the
     # limit's worth goes one sooner than a look at today's folder shows.
-    new_slot = {"name": "", "at": _now(), "manifest": {}}
+    # It carries the anchor's manifest: the next copy is made like the last one, and
+    # the files/out-of-reach rules read the newest copy's manifest.
+    new_slot = {"name": "", "at": _now(), "manifest": anchor["manifest"]}
     doomed = doomed_copies([new_slot, *pool], ident, keep_copies)
     return [{"name": c["name"], "created_at": _iso(c["created"]), "size": c["size"]}
             for c in doomed if c["name"]]
