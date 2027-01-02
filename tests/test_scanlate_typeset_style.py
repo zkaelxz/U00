@@ -1,5 +1,4 @@
 """The extension's typeset look settings (alignment, minimum size, outline) in scanlate_render."""
-import os
 import numpy as np
 import pytest
 
