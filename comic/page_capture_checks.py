@@ -15,9 +15,9 @@ def paper_colour(img, b):
         if w < 4 or h < 4:
             return None
         crop = img.crop((x + w // 6, y + h // 6, x + w - w // 6, y + h - h // 6)).convert("RGB").resize((16, 16))
-        pixels = list(crop.getdata())
-        mid = len(pixels) // 2
-        r, g, bl = (sorted(p[i] for p in pixels)[mid] for i in range(3))
+        raw = crop.tobytes()
+        mid = len(raw) // 6
+        r, g, bl = (sorted(raw[i::3])[mid] for i in range(3))
         return f"#{r:02x}{g:02x}{bl:02x}"
     except Exception:
         return None
