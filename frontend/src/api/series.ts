@@ -86,6 +86,36 @@ interface SeriesCopyTermsResult {
   replacements_added: number
 }
 
+export interface SeriesTidyItem {
+  series_id: number
+  name: string
+  title_id: number
+  title: string
+  media_type: string | null
+  outcome: 'remove' | 'keep'
+  glossary_terms: number
+  characters: number
+  pre_ticked: boolean
+}
+
+export interface SeriesTidyPreview {
+  items: SeriesTidyItem[]
+  left_out: { reason: string; count: number }[]
+}
+
+export interface SeriesTidyResult {
+  saved_copy: string | null
+  removed: { series_id: number; name: string; title: string }[]
+  kept_with_title: { series_id: number; name: string; title: string }[]
+  skipped: number[]
+}
+
+// One-title series named after their title that could be tidied (PC only; the server saves a library copy first).
+export const getSeriesTidy = (f?: Fetch) => getJson<SeriesTidyPreview>('/api/series/tidy', f)
+
+export const tidySeries = (seriesIds: number[], f?: Fetch) =>
+  postJson<SeriesTidyResult>('/api/series/tidy', { series_ids: seriesIds }, pcOnlyFetch(f))
+
 export const listAllSeries = (f?: Fetch) => getJson<{ items: SeriesListItem[] }>('/api/series', f)
 
 export const getSeriesPage = (id: number, f?: Fetch) => getJson<SeriesPageData>(`/api/series/${id}`, f)
