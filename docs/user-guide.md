@@ -260,9 +260,11 @@ matches stay below; if no engine is available it says so and search still works.
   a playlist or channel, or "This video is 7 h 42 m; the limit is 6 h".
 - **A link started at the PC** is tried without your saved cookie login first, and the login is used once
   only if the site refuses without it (a bot check, or a members-only, age-restricted or private video). Once
-  YouTube has answered with its bot check, YouTube links use the login straight away for 24 hours, and a
+  YouTube has answered with its bot check, YouTube links use the login straight away for an hour, and a
   link that may not use the login (a guest's, or a part) says "YouTube is asking this connection to sign in"
-  instead of trying (the site's captions are not fetched with those downloads). It ends after the 24 hours, and the next login-free success clears it.
+  instead of trying (the site's captions are not fetched with those downloads). It ends after the hour, and the next login-free success clears it.
+- **Bilibili links started at the PC** use the saved cookie login from the first try, because Bilibili gives a
+  signed-out download lower quality instead of refusing it. With no login saved, the finished download says so.
 - **A YouTube link from a phone or another device**: it is fetched without the PC's saved cookie login. If
   YouTube answers with its "confirm you're not a bot" check, a signed-in account's download tries once more with
   that login, only for a public video and never for a part; a private, members-only or sign-in-only video stops

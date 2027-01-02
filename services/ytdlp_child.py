@@ -166,9 +166,13 @@ def caption_languages(source_language) -> tuple:
     return _CAPTION_LANGS.get(source_language or "", ())
 
 
+# yt-dlp names an extractor after its class, lowercased and matched as a regex: every Bilibili one starts "bili".
+LOGIN_FIRST_EXTRACTORS = ["bili.*"]
+
+
 def ydl_options(tmp_dir: str, progress_hook, match_filter, part=None, exact_cuts=False,
                 audio_only=True, proxy=None, max_height=None, captions=(), hls_ffmpeg=False,
-                only_youtube=False) -> dict:
+                only_youtube=False, login_first=False) -> dict:
     """The options merged over video_download's own (they win). Never any
     cookie option, and every default extractor except `generic`. `part`
     (start, end-or-None seconds) downloads that section only. `proxy`: every
@@ -178,9 +182,11 @@ def ydl_options(tmp_dir: str, progress_hook, match_filter, part=None, exact_cuts
     taller than it. `captions`: caption languages to save beside the media (manual ones win over
     machine ones in yt-dlp); a missing track is only a warning there, so it can't fail the download.
     `hls_ffmpeg` hands HLS to ffmpeg, for a playlist the native downloader refuses (HLS_NATIVE_REFUSAL).
-    `only_youtube` leaves the YouTube extractor alone allowed (the login run)."""
+    `only_youtube` leaves the YouTube extractor alone allowed (the login run), and `login_first` the
+    Bilibili ones (a login sent on the first try)."""
     opts = {
-        "allowed_extractors": ["youtube"] if only_youtube else ["default", "-generic"],
+        "allowed_extractors": (["youtube"] if only_youtube else list(LOGIN_FIRST_EXTRACTORS) if login_first
+                               else ["default", "-generic"]),
         "noplaylist": True,
         "playlistend": 1,
         "match_filter": match_filter,
@@ -451,7 +457,8 @@ def run_worker(spec: dict, emit) -> None:
                                    proxy=spec.get("proxy"), max_height=max_height,
                                    captions=_spec_captions(spec),
                                    hls_ffmpeg=spec.get("hls_ffmpeg") is True,
-                                   only_youtube=spec.get("public_only") is True),
+                                   only_youtube=spec.get("public_only") is True,
+                                   login_first=spec.get("login_first") is True),
             cookies_browser=spec.get("cookies_browser"), cookies_file=spec.get("cookies_file"),
             thumbnail_path=os.path.join(spec["tmp"], THUMBNAIL_NAME),
             pre_processors=[WebCaptionsOnly()] if _spec_captions(spec) else ())
