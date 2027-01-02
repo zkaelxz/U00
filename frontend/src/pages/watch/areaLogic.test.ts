@@ -26,7 +26,7 @@ describe('boxFromDrag', () => {
   })
 })
 
-import { placePanel } from './areaLogic'
+import { panelWidth, placePanel } from './areaLogic'
 
 describe('placePanel', () => {
   const pic = { left: 0, top: 0, width: 1000, height: 500 }
@@ -41,10 +41,22 @@ describe('placePanel', () => {
     const p = placePanel(pic, { left: 400, top: 380, width: 200, height: 40 }, size)
     expect(p.top + size.height).toBeLessThanOrEqual(500 * 0.78)
   })
-  it('on a narrow picture falls back above or below the box inside the picture', () => {
-    const narrow = { left: 0, top: 0, width: 320, height: 180 }
-    const p = placePanel(narrow, { left: 60, top: 90, width: 200, height: 30 }, { width: 300, height: 50 })
-    expect(p.left).toBeGreaterThanOrEqual(0)
-    expect(p.left + 300).toBeLessThanOrEqual(320)
+  it('on a narrow picture goes below the box first', () => {
+    const narrow = { left: 0, top: 0, width: 320, height: 300 }
+    expect(placePanel(narrow, { left: 20, top: 20, width: 100, height: 30 }, { width: 160, height: 40 })).toEqual({ left: 20, top: 58 })
+  })
+  it('on a narrow picture goes above when below is the subtitle strip', () => {
+    const narrow = { left: 0, top: 0, width: 320, height: 300 }
+    expect(placePanel(narrow, { left: 20, top: 180, width: 100, height: 30 }, { width: 160, height: 40 })).toEqual({ left: 20, top: 132 })
+  })
+})
+
+describe('panelWidth', () => {
+  it('follows the box, within reason', () => {
+    const pic = { left: 0, top: 0, width: 1000, height: 500 }
+    expect(panelWidth(pic, { left: 0, top: 0, width: 50, height: 20 })).toBe(160)
+    expect(panelWidth(pic, { left: 0, top: 0, width: 250, height: 20 })).toBe(250)
+    expect(panelWidth(pic, { left: 0, top: 0, width: 900, height: 20 })).toBe(320)
+    expect(panelWidth({ ...pic, width: 200 }, { left: 0, top: 0, width: 300, height: 20 })).toBe(184)
   })
 })

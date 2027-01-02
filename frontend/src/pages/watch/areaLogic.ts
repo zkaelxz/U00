@@ -27,10 +27,17 @@ export function boxFromDrag(picture: Rect, a: { x: number; y: number }, b: { x: 
 const GAP = 8
 /** The bottom of the picture is where subtitles and the player's controls sit. */
 const KEEP_CLEAR_BOTTOM = 0.22
+const NARROW_PICTURE = 600
+
+/** The answer wraps to the box's own width, within reason, so it covers about what the text it replaces covered. */
+export function panelWidth(picture: Rect, box: Rect): number {
+  return Math.max(120, Math.min(Math.max(box.width, 160), 320, picture.width - 16))
+}
 
 /**
  * Where a panel of `size` goes beside `box` (both in screen pixels), inside the picture and clear of its bottom
- * strip: right of the box, else left, above, below; when none fits (a phone), the top of the picture's free part.
+ * strip. A wide picture puts it right, left, above, then below the box; a narrow one (a phone) goes below or above
+ * first, since beside the box there is no room that isn't other text. When none fits it takes the top of the picture.
  */
 export function placePanel(picture: Rect, box: Rect, size: { width: number; height: number }): { left: number; top: number } {
   const right = picture.left + picture.width
@@ -38,12 +45,15 @@ export function placePanel(picture: Rect, box: Rect, size: { width: number; heig
   const fit = (left: number, top: number) => left >= picture.left && top >= picture.top && left + size.width <= right && top + size.height <= bottom
   const topAligned = Math.max(picture.top, Math.min(box.top, bottom - size.height))
   const leftAligned = Math.max(picture.left, Math.min(box.left, right - size.width))
-  const candidates = [
+  const beside = [
     { left: box.left + box.width + GAP, top: topAligned },
     { left: box.left - GAP - size.width, top: topAligned },
-    { left: leftAligned, top: box.top - GAP - size.height },
-    { left: leftAligned, top: box.top + box.height + GAP },
   ]
-  return candidates.find((c) => fit(c.left, c.top))
+  const stacked = [
+    { left: leftAligned, top: box.top + box.height + GAP },
+    { left: leftAligned, top: box.top - GAP - size.height },
+  ]
+  const order = picture.width < NARROW_PICTURE ? [...stacked, ...beside] : [...beside, ...stacked.slice().reverse()]
+  return order.find((c) => fit(c.left, c.top))
     ?? { left: Math.max(picture.left, Math.min(leftAligned, right - size.width)), top: picture.top + GAP }
 }
