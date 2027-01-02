@@ -695,7 +695,9 @@ def process_chunk(chunk_path: str, chunk_index: int, segment_seconds: float,
         found = whisper_transcribe.transcribe_for_timing(
             chunk_path, model_size=whisper_size, language=language, use_gpu=use_gpu,
             initial_prompt=name_prompt + context_prompt, progress_cb=progress_cb,
-            standalone_extra_speech=False)
+            standalone_extra_speech=False,
+            max_new_tokens=live_whisper.decode_token_cap(live_audio.wav_seconds(chunk_path)),
+            on_token_cap=lambda used, cap: live_whisper.log_token_cap(chunk_index, used, cap))
         return language, detected, found
     language, detected, segments = (guard or (lambda call: call(None)))(transcribe)
     if follower is not None and any((seg.get("text") or "").strip() for seg in segments):

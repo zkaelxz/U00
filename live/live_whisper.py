@@ -55,6 +55,28 @@ class _Abandoned(Exception):
     """Raised inside the worker, from its per-segment callback, to end the decode."""
 
 
+# A loop in one chunk's decode writes faster-whisper's default 448 tokens before it stops, 26 to 28 s
+# on the logged chunks. Speech needs about 10 to 15 tokens a second (characters plus timestamps), so
+# the cap leaves about double that for fast talkers (dense Korean takes more tokens a character) and a stuck
+# decode ends in roughly 60% of the time.
+TOKENS_PER_AUDIO_SECOND = 30
+TOKEN_CAP_BASE = 48
+MAX_TOKEN_CAP = 440
+
+
+def decode_token_cap(audio_seconds) -> int | None:
+    """The most tokens a chunk of this length may decode to, or None when its length is unknown."""
+    if not audio_seconds or audio_seconds <= 0:
+        return None
+    return min(MAX_TOKEN_CAP, int(TOKENS_PER_AUDIO_SECOND * audio_seconds + TOKEN_CAP_BASE))
+
+
+def log_token_cap(chunk_index: int, used: int, cap: int) -> None:
+    """Numbers only. Whatever the chunk said after the loop began is missing from its captions."""
+    _log("warning", f"Live: chunk {chunk_index} decode used {used} of its {cap} tokens, probably a "
+                    "repetition loop; only the speech before the loop is captioned")
+
+
 def chunk_timeout(segment_seconds: float) -> float:
     return max(MIN_CHUNK_TIMEOUT, CHUNK_TIMEOUT_FACTOR * float(segment_seconds))
 

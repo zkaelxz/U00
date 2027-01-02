@@ -1088,3 +1088,20 @@ class TestModelPrefetch:
         assert live_whisper.prefetch_model_files("have", busy=lambda: True) is False
         assert live_whisper.prefetch_model_files("have") is True
         assert live_whisper.prefetch_model_files("have") is False   # not again within the interval
+
+
+def test_the_decode_token_cap_leaves_room_for_fast_speech_and_ends_a_loop_sooner():
+    from live import live_whisper
+    assert live_whisper.decode_token_cap(7.5) == 273      # a 7.5 s chunk: about 15 tokens a second of speech
+    assert live_whisper.decode_token_cap(13.0) == 438
+    assert live_whisper.decode_token_cap(60.0) == live_whisper.MAX_TOKEN_CAP
+    assert live_whisper.decode_token_cap(None) is None and live_whisper.decode_token_cap(0) is None
+
+
+def test_a_chunk_that_hit_the_cap_is_logged_with_numbers_only(monkeypatch):
+    from live import live_whisper
+    lines = []
+    monkeypatch.setattr(live_whisper, "_log", lambda level, text: lines.append((level, text)))
+    live_whisper.log_token_cap(215, 220, 228)
+    assert lines == [("warning", "Live: chunk 215 decode used 220 of its 228 tokens, probably a repetition loop; "
+                                 "only the speech before the loop is captioned")]

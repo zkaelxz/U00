@@ -518,7 +518,7 @@ def transcribe_for_timing(audio_path: str, model_size: str = "medium", language:
                            difficult_audio: bool = False, no_speech_threshold: float | None = None,
                            log_prob_threshold: float | None = None, speech_pad_ms: int | None = None,
                            on_notice=None, chinese_script: str | None = None, standalone_extra_speech: bool = True,
-                           resume_segments=None, on_unit=None, decode_randomness: str = DECODE_DEFAULT):
+                           resume_segments=None, on_unit=None, decode_randomness: str = DECODE_DEFAULT, max_new_tokens=None, on_token_cap=None):
     """
     speech_pad_ms: padding faster-whisper keeps around each detected speech stretch; None
     leaves its own default (400 ms) in place.
@@ -603,7 +603,7 @@ def transcribe_for_timing(audio_path: str, model_size: str = "medium", language:
     numbers) so low-confidence screamed or whispered speech is kept. Off, the detector runs
     and neither threshold is passed, so faster-whisper's defaults apply. The hallucination
     filters below still run on what comes back. A long segment with almost no text is heard
-    again on its own (_rehear_sparse). standalone_extra_speech: see _transcribe.
+    again on its own (_rehear_sparse). standalone_extra_speech: see _transcribe. max_new_tokens, on_token_cap: see _reporting_token_cap.
     """
     # Imported here: db.py's import check copies core.py alone into a temp folder.
     from sensitivity_preset import decode_kwargs
@@ -618,7 +618,7 @@ def transcribe_for_timing(audio_path: str, model_size: str = "medium", language:
         "beam_size": beam_size,
         "vad_parameters": {"min_silence_duration_ms": min_silence_duration_ms, "threshold": vad_threshold, "max_speech_duration_s": VAD_MAX_SPEECH_S},
         "word_timestamps": whisper_models.supports_word_timestamps(model_size),
-        **decode_kwargs(sensitivity_preset, WHISPER_ANTI_LOOP_KWARGS, WHISPER_REPEAT_GUARD_KWARGS, repeat_guard), **_decode_randomness_kwargs(decode_randomness),
+        **decode_kwargs(sensitivity_preset, WHISPER_ANTI_LOOP_KWARGS, WHISPER_REPEAT_GUARD_KWARGS, repeat_guard), **_decode_randomness_kwargs(decode_randomness), **_token_cap_kwargs(model, max_new_tokens, initial_prompt),
     }
     if speech_pad_ms is not None:
         kwargs["vad_parameters"]["speech_pad_ms"] = int(speech_pad_ms)
@@ -634,7 +634,7 @@ def transcribe_for_timing(audio_path: str, model_size: str = "medium", language:
     def _collect(m, segments, info):
         duration = (getattr(info, "duration", None) or 0) + resume.at
         resume.restart()
-        result = _segment_dicts(segments, prompt_keys, _progress_reporter(progress_cb, resume, duration),
+        result = _segment_dicts(_reporting_token_cap(segments, kwargs, on_token_cap), prompt_keys, _progress_reporter(progress_cb, resume, duration),
             on_kept=resume.keep if resume.on_unit and not fast_mode else None)
         result = resume.merged(result)
         settle_overlaps(result)
@@ -681,6 +681,58 @@ def transcribe_for_timing(audio_path: str, model_size: str = "medium", language:
     finally:
         if tail:
             os.unlink(tail)
+
+
+# Segment token counts include the timestamp tokens, and the cap counts those too, so "used nearly
+# all" is judged a little under the cap.
+_TOKEN_CAP_SHARE = 0.9
+
+
+WHISPER_MAX_LENGTH = 448
+# faster-whisper keeps at most half the window of prompt, and the start-of-transcript tokens and
+# the script hint added to the prompt come on top.
+_PROMPT_SLACK_TOKENS = 12
+_PROMPT_TOKEN_LIMIT = WHISPER_MAX_LENGTH // 2 - 1
+
+
+def _prompt_tokens(model, prompt: str) -> int:
+    """Tokens the prompt takes from the window; a prompt that can't be counted counts as full."""
+    if not prompt:
+        return 0
+    try:
+        return min(_PROMPT_TOKEN_LIMIT, len(model.hf_tokenizer.encode(" " + prompt, add_special_tokens=False).ids))
+    except Exception:
+        return _PROMPT_TOKEN_LIMIT
+
+
+def _token_cap_kwargs(model, max_new_tokens, initial_prompt: str = "") -> dict:
+    """max_new_tokens: most tokens one decode window may write (None leaves faster-whisper's 448).
+    A repetition loop otherwise writes all of them before anything can stop it, which took 26 to
+    28 s on live chunks. Left out for a faster-whisper that predates it. The prompt shares the
+    window (faster-whisper refuses a prompt plus cap above 448), so the cap leaves room for it."""
+    if max_new_tokens and _accepts_transcribe_kwarg(model, "max_new_tokens"):
+        room = WHISPER_MAX_LENGTH - _PROMPT_SLACK_TOKENS - _prompt_tokens(model, initial_prompt)
+        return {"max_new_tokens": max(16, min(int(max_new_tokens), room))}
+    return {}
+
+
+def _reporting_token_cap(segments, kwargs: dict, on_token_cap):
+    """`segments` unchanged, except that on_token_cap(tokens, cap) is called once the last one has
+    been read if the chunk's first decode held nearly all of its max_new_tokens: the text after the
+    loop began is missing, which the caller should say."""
+    cap = kwargs.get("max_new_tokens")
+    if not (cap and on_token_cap):
+        return segments
+    return _counting(segments, cap, on_token_cap)
+
+
+def _counting(segments, cap: int, on_token_cap):
+    used = 0
+    for seg in segments:
+        used += len(getattr(seg, "tokens", None) or ())
+        yield seg
+    if used >= cap * _TOKEN_CAP_SHARE:
+        on_token_cap(used, cap)
 
 
 def _retry_on_cpu(model_size, local_model_path, hf_token, run, collect):
