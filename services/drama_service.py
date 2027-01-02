@@ -387,9 +387,14 @@ def update_drama_metadata(drama_id, *, principal=None, expected=None, confirm_sh
     if not written:
         now = ownership_service.require_drama(drama_id)   # 404 when it was deleted meanwhile
         _refuse_stale(_changed_since(now, expected, wanted) or sorted(was))
+    fixed = {"names_fixed": 0}
     if moved is not None:
         _inherit_series_defaults("inherit_moved", drama_id, moved)
-    return library_service.get_library_drama(drama_id)
+        # Lines transcribed before the title joined this series never met its spellings.
+        from services import name_fix_service   # imported late: it reaches back through the glossary and translate services
+        fixed = name_fix_service.after_series_change(drama_id)
+    drama = library_service.get_library_drama(drama_id)
+    return {**drama, "names_fixed": fixed["names_fixed"]} if fixed["names_fixed"] else drama
 
 
 def set_drama_series(drama_id, *, principal=None, series_id=None, new_series_name=None,

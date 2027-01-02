@@ -1,3 +1,5 @@
+import pytest
+
 import db
 from core import Line
 from services import name_fix_service as nf
@@ -94,3 +96,59 @@ def test_a_line_edited_since_it_was_read_is_kept(isolated_db, monkeypatch):
     assert nf.apply_known_aliases(did) == {"lines_changed": 0, "replacements": 0}
     monkeypatch.undo()
     assert _texts(did) == ["手で直した"]
+
+
+def _zh_title(texts, terms, script="traditional"):
+    sid = db.get_or_create_series("creator")
+    did = db.create_drama(title_en="T", series_id=sid, source_language="zh", chinese_script=script)
+    db.save_lines(did, [Line(idx=i, start=i, end=i + 1, zh=t, en="") for i, t in enumerate(texts)])
+    for original, aliases in terms:
+        db.upsert_glossary_term(sid, original, "X", aliases="|".join(aliases))
+    return did, sid
+
+
+def test_traditional_alias_matches_a_simplified_line_and_is_written_in_the_title_script(isolated_db):
+    pytest.importorskip("opencc")
+    did, _ = _zh_title(["艾米莉亞來了", "关于艾米莉亞"], [("愛蜜莉雅", ["艾米莉亞"])])
+    out = nf.apply_known_aliases(did)
+    assert out == {"lines_changed": 2, "replacements": 2}
+    assert _texts(did) == ["愛蜜莉雅來了", "关于愛蜜莉雅"]
+
+
+def test_joining_a_series_later_fixes_existing_lines_in_one_history_step(isolated_db):
+    did, sid = _title(["ヤソーが来た", "ヤソーだ", "関係ない"], [("ヤソ", ["ヤソー"])])
+    own = db.create_drama(title_en="Own", source_language="ja")
+    db.save_lines(own, [Line(idx=0, start=0, end=1, zh="ヤソーが来た", en="He came"),
+                        Line(idx=1, start=1, end=2, zh="ヤソーだ", en="")])
+    db.update_drama(own, series_id=sid)
+    out = nf.after_series_change(own)
+    assert out == {"names_fixed": 2, "lines_changed": 2}
+    assert _texts(own) == ["ヤソが来た", "ヤソだ"]
+    lines = db.load_line_objects(own)
+    assert lines[0].en == "He came"
+    assert len(db.list_line_history(own)) == 1
+
+
+def test_a_line_a_person_edited_is_left_alone_when_joining_a_series(isolated_db):
+    from services import edit_log_service
+    did, sid = _title([], [("ヤソ", ["ヤソー"])])
+    own = db.create_drama(title_en="Own", source_language="ja")
+    db.save_lines(own, [Line(idx=0, start=0, end=1, zh="ヤソーが来た"),
+                        Line(idx=1, start=1, end=2, zh="ヤソーだ")])
+    lines = db.load_line_objects(own)
+    db.record_source_edits(own, [{"line_id": lines[0].id, "path": edit_log_service.PERSON,
+                                  "before_zh": "x", "after_zh": "ヤソーが来た"}])
+    db.update_drama(own, series_id=sid)
+    assert nf.after_series_change(own)["lines_changed"] == 1
+    assert _texts(own) == ["ヤソーが来た", "ヤソだ"]
+
+
+def test_moving_a_title_into_a_series_reports_the_names_fixed(isolated_db):
+    from services import drama_service
+    _, sid = _title([], [("ヤソ", ["ヤソー"])])
+    own = db.create_drama(title_en="Own", source_language="ja")
+    db.save_lines(own, [Line(idx=0, start=0, end=1, zh="ヤソーが来た")])
+    out = drama_service.update_drama_metadata(own, series_id=sid)
+    assert out["names_fixed"] == 1
+    assert _texts(own) == ["ヤソが来た"]
+    assert "names_fixed" not in drama_service.update_drama_metadata(own, genre="x")

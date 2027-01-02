@@ -69,6 +69,8 @@ export interface DramaSummary {
 }
 
 export interface DramaDetail extends DramaSummary {
+  // Only after a series change: names fixed in the lines to the series' spellings.
+  names_fixed?: number
   summary: string | null
   genre: string | null
   publication_status: string | null

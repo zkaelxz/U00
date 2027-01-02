@@ -30,6 +30,7 @@ export function DramaSeriesRow({ drama, onChanged }: Props) {
   const [error, setError] = useState<unknown>(null)
   const [askShare, setAskShare] = useState(false)
   const [reloads, setReloads] = useState(0)
+  const [fixedNames, setFixedNames] = useState(0)
 
   useCancellableEffect((cancelled) => {
     listAllSeries().then(
@@ -50,6 +51,7 @@ export function DramaSeriesRow({ drama, onChanged }: Props) {
     setProblem(null)
     setError(null)
     setAskShare(false)
+    setFixedNames(0)
     setEditing(true)
   }
 
@@ -63,6 +65,7 @@ export function DramaSeriesRow({ drama, onChanged }: Props) {
       (d) => {
         setBusy(false)
         setEditing(false)
+        setFixedNames(d.names_fixed ?? 0)
         if (choice === NEW_SERIES) setReloads((x) => x + 1)
         onChanged(d)
       },
@@ -90,6 +93,11 @@ export function DramaSeriesRow({ drama, onChanged }: Props) {
           </button>
         )}
       </div>
+      {fixedNames > 0 && !editing && (
+        <p className="muted" role="status">
+          {fixedNames === 1 ? '1 name' : `${fixedNames} names`} fixed in the lines to match the series glossary. Undo it from History.
+        </p>
+      )}
       {editing && (
         <div className="drama-series-edit">
           <select aria-label="Series" value={choice} disabled={busy}
