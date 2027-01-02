@@ -52,6 +52,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/backups/same-drive-note/dismiss` | local_only() |
 | `GET /api/backups/settings` | local_only() |
 | `POST /api/backups/settings` | local_only() |
+| `GET /api/backups/settings/keep-preview` | local_only() |
 | `GET /api/backups/snapshot` | local_only() |
 | `POST /api/backups/snapshot/delete` | local_only() |
 | `GET /api/backups/snapshot/dramas` | local_only() |

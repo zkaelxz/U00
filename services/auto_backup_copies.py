@@ -80,7 +80,8 @@ import zipfile
 import zlib
 
 import db
-from services.auto_backup_settings import _iso, _later, _parse, _now, _target_dir, folder_path
+from services.auto_backup_settings import (_iso, _later, _parse, _now, _target_dir, folder_path,
+                                            get_settings)
 from lib.errors import ConflictError, InvalidInputError, NotFoundError
 
 log = logging.getLogger(__name__)
@@ -485,13 +486,16 @@ def _kept_for_files(pool: list) -> set:
     return keep
 
 
-def _retention(readable: list) -> dict:
+def _retention(readable: list, keep_copies=None) -> dict:
     """{name: "daily" | "weekly"} for the copies the rotation keeps (see the
     module docstring), from readable copies ordered newest first. The first
     is the anchor (the copy just written) and is always kept; the caller
-    leaves out copies dated after it."""
+    leaves out copies dated after it. With keep_copies (the owner's own
+    limit) the newest that many are kept instead, whatever their days."""
     if not readable:
         return {}
+    if keep_copies:
+        return {copy["name"]: "newest" for copy in readable[:max(keep_copies, 1)]}
     kept = {readable[0]["name"]: "daily"}
     days = {readable[0]["at"].date()}
     rest = []
@@ -522,6 +526,55 @@ def _rotation_pool(entries: list, anchor: dict) -> list:
         and (e["owner"] == _LEGACY or e["sequence"] < anchor["sequence"])]
 
 
+def _keep_copies_setting():
+    """The owner's limit on the number of copies, or None for the standard rule."""
+    return get_settings()["keep_copies"] or None
+
+
+def _update_pinned_copy() -> set:
+    """The copy taken just before the latest app update, by name. An update
+    that fails late is undone by restoring it, so the owner's own limit on
+    the number of copies must not delete it; the next update's record
+    replaces it."""
+    from services import app_update_service
+    try:
+        before = db.get_app_setting(app_update_service.BEFORE_UPDATE_KEY, None)
+    except ValueError:
+        return set()
+    name = before.get("backup_name") if isinstance(before, dict) else None
+    return {name} if isinstance(name, str) else set()
+
+
+def doomed_copies(pool: list, ident: dict, keep_copies) -> list:
+    """The copies in `pool` (see _rotation_pool) that a rotation with this
+    limit deletes, newest first."""
+    kept = {*_retention(pool, keep_copies), *_kept_for_files(pool), *ident["sources_keep"]}
+    if keep_copies:
+        kept |= _update_pinned_copy()
+    return [copy for copy in pool if copy["name"] not in kept]
+
+
+def preview_doomed(keep_copies, lock_held=False) -> list:
+    """{name, created_at, size} of the copies the next rotation would delete
+    under this limit, as the next run would see the folder (anchored on this
+    library's newest copy, plus the copy that run writes). lock_held: the
+    caller already holds _snapshot_lock (it isn't reentrant)."""
+    with contextlib.nullcontext() if lock_held else _snapshot_lock:
+        ident = _identity_info()
+        entries = _classify(_target_dir(create=False), ident)
+    own = [e for e in entries if e["owner"] == _THIS]
+    if not own:
+        return []
+    anchor = max(own, key=lambda e: e["sequence"])
+    pool = _rotation_pool(entries, anchor)
+    # The next run adds one copy, which takes a slot, so the oldest of the
+    # limit's worth goes one sooner than a look at today's folder shows.
+    new_slot = {"name": "", "at": _now(), "manifest": {}}
+    doomed = doomed_copies([new_slot, *pool], ident, keep_copies)
+    return [{"name": c["name"], "created_at": _iso(c["created"]), "size": c["size"]}
+            for c in doomed if c["name"]]
+
+
 def _prune(folder: str, new_name: str) -> int:
     """Deletes the copies the rotation no longer keeps; returns how many.
     The caller holds _snapshot_lock and has just put the validated copy
@@ -537,11 +590,8 @@ def _prune(folder: str, new_name: str) -> int:
     if new is None or new["owner"] != _THIS:
         return 0
     pool = _rotation_pool(entries, new)
-    kept = {*_retention(pool), *_kept_for_files(pool), *ident["sources_keep"]}
     removed = 0
-    for copy in pool:
-        if copy["name"] in kept:
-            continue
+    for copy in doomed_copies(pool, ident, _keep_copies_setting()):
         try:
             os.remove(copy["path"])     # removes a name, never follows a link
             removed += 1
@@ -609,7 +659,7 @@ def snapshot_info() -> dict:
     default_copy: None, copies}. copies lists every copy newest first (by
     name date) as {name, created_at, size, kind, drama_count, readable,
     kept_as, managed, sequence, sources_left_out}: names only, never paths
-    (kept_as "sources" or "files": kept only for its sources.db or for its
+    (kept_as "update": the copy taken before the last app update; "sources" or "files": kept only for its sources.db or for its
     media or novel text). When copies exist but none can be read:
     {exists: True, readable: False, copies}."""
     with _snapshot_lock:
@@ -621,8 +671,13 @@ def snapshot_info() -> dict:
     own = [e for e in entries if e["owner"] == _THIS]
     anchor = max(own, key=lambda e: e["sequence"]) if own else None
     pool = _rotation_pool(entries, anchor) if anchor else []
+    limit = _keep_copies_setting()
     kept = {**dict.fromkeys(ident["sources_keep"], "sources"),
-            **dict.fromkeys(_kept_for_files(pool), "files"), **_retention(pool)}
+            **dict.fromkeys(_kept_for_files(pool), "files"), **_retention(pool, limit)}
+    for name in _update_pinned_copy() & {e["name"] for e in entries}:
+        # Named for the update, not "daily": it was taken for the update, at any hour.
+        if limit or name in kept:
+            kept[name] = "update"
     copies = []
     for e in entries:
         manifest = e["manifest"]

@@ -39,11 +39,11 @@ from services import library_admin_service as las
 from services import library_backup_service as lbs
 from services.auto_backup_copies import (_MANAGED, _MAX_COPY_NAME_LEN, _NO_COPY, _NO_SNAPSHOT, _classify,
                                          _identity, _identity_info, _keep_last_sources_copy,
-                                         _list_copies, _pick_copy, _prune, _record_copy,
+                                         _list_copies, _pick_copy, _prune, _record_copy, preview_doomed,
                                          _snapshot_lock, snapshot_info)
 from services.auto_backup_files import (_fsync_file, _manifest_bytes, _move_copies,
                                         _place_copy, _verify_snapshot)
-from services.auto_backup_settings import (FREQUENCIES, SETTINGS_KEY, _check_folder, _get_state,
+from services.auto_backup_settings import (FREQUENCIES, KEEP_COPIES_MAX, KEEP_COPIES_MIN, SETTINGS_KEY, _check_folder, _get_state,
                                            _iso, _now, _parse, _target_dir, _update_state,
                                            folder_path, folder_refusal, get_settings, is_due,
                                            last_media_at, next_run_at, problem,
@@ -85,15 +85,33 @@ _last_check = None          # time.monotonic() of the last periodic check
 _tick_lock = threading.Lock()
 
 
-def set_settings(enabled=None, frequency=None, include_media=None, folder=None) -> dict:
+def keep_preview(keep_copies: int) -> dict:
+    """What a limit of `keep_copies` (0 = the standard rule) would delete at
+    the next backup: {"keep_copies", "would_delete": [{name, created_at, size}]}."""
+    _check_keep_copies(keep_copies)
+    return {"keep_copies": keep_copies, "would_delete": preview_doomed(keep_copies or None)}
+
+
+def _check_keep_copies(value) -> None:
+    if type(value) is not int or not (value == 0 or KEEP_COPIES_MIN <= value <= KEEP_COPIES_MAX):
+        raise InvalidInputError(
+            f"Keep between {KEEP_COPIES_MIN} and {KEEP_COPIES_MAX} copies, or 0 for the standard rule.")
+
+
+def set_settings(enabled=None, frequency=None, include_media=None, folder=None,
+                 keep_copies=None, confirm_delete=False) -> dict:
     """Updates the given fields (None = unchanged) and returns
-    settings_overview()."""
+    settings_overview(). A new keep_copies that would delete copies at the
+    next backup is refused until confirm_delete is true, so the owner has
+    seen the list (keep_preview) first."""
     if enabled is not None and not isinstance(enabled, bool):
         raise InvalidInputError("enabled must be true or false.")
     if frequency is not None and frequency not in FREQUENCIES:
         raise InvalidInputError("Unknown frequency.", details={"allowed": list(FREQUENCIES)})
     if include_media is not None and not isinstance(include_media, bool):
         raise InvalidInputError("include_media must be true or false.")
+    if keep_copies is not None:
+        _check_keep_copies(keep_copies)
     if folder is not None:
         folder = _check_folder(folder)
     moving = folder is not None and folder != get_settings()["folder"]
@@ -110,8 +128,14 @@ def set_settings(enabled=None, frequency=None, include_media=None, folder=None) 
     # takes the same lock).
     with guard, _snapshot_lock:
         current = get_settings()
+        if keep_copies is not None and keep_copies != current["keep_copies"] and not confirm_delete:
+            doomed = preview_doomed(keep_copies or None, lock_held=True)
+            if doomed:
+                raise ConflictError(
+                    "Keeping fewer copies deletes older ones at the next backup.",
+                    details={"reason": "confirm_delete", "would_delete": doomed})
         for key, value in (("enabled", enabled), ("frequency", frequency),
-                           ("include_media", include_media)):
+                           ("include_media", include_media), ("keep_copies", keep_copies)):
             if value is not None:
                 current[key] = value
         if folder is not None and folder != current["folder"]:
@@ -133,6 +157,7 @@ def settings_overview() -> dict:
     nxt = next_run_at(settings, state)
     last_media = last_media_at(state)
     return {**settings,
+            "keep_copies": settings["keep_copies"],
             "frequencies": list(FREQUENCIES),
             "folder_problem": folder_refusal(settings["folder"]),
             "last_run_at": state.get("last_success_at"),
