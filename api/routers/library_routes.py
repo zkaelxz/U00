@@ -93,7 +93,7 @@ def list_dramas(
         quick_filter=quick_filter, custom_tags=tag, principal=request.state.principal,
         with_progress=progress, reading_state=reading_state, view=view)
     items = [_to_summary(d) for d in dramas]
-    hidden = library_service.count_hidden_titles(request.state.principal) if view else 0
+    hidden = library_service.count_hidden_titles(principal=request.state.principal) if view else 0
     return DramaListResponse(items=items, count=len(items), hidden_count=hidden)
 
 
