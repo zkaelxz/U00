@@ -62,7 +62,10 @@ def _adopt_older_fonts(target: str) -> list[str]:
             if os.path.isfile(src):
                 try:
                     os.makedirs(target, exist_ok=True)
-                    shutil.copyfile(src, dest)
+                    # Renamed into place so a kill mid-copy never leaves a truncated face that the
+                    # exists() check above would then accept for good.
+                    shutil.copyfile(src, dest + ".part")
+                    os.replace(dest + ".part", dest)
                 except OSError:
                     pass
                 break
