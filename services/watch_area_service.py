@@ -106,3 +106,45 @@ def translate_area(drama_id: int, at: float, raw_box, principal=None, source_lan
             "x": (left + r.get("x", 0) / scale) / fw, "y": (top + r.get("y", 0) / scale) / fh,
             "w": (r.get("w", 0) / scale) / fw, "h": (r.get("h", 0) / scale) / fh})
     return {"regions": regions, "read": bool(page), **({"stopped": answer["stopped"]} if answer.get("stopped") else {})}
+
+
+# Two reads of one caption that differ by a misread character are the same caption, so they cost no translation.
+SAME_TEXT_RATIO = 0.85
+MIN_LINE_CONFIDENCE = 0.5
+_FOLLOW_LANGUAGES = ("zh", "ja", "ko")
+
+
+def _same_text(a: str, b: str) -> bool:
+    import difflib
+    a, b = "".join(a.split()), "".join(b.split())
+    return a == b or (bool(a) and bool(b) and difflib.SequenceMatcher(None, a, b).ratio() >= SAME_TEXT_RATIO)
+
+
+def follow_area(drama_id: int, at: float, raw_box, last_text: str = "", principal=None, source_language: str = "") -> dict:
+    """One step of "keep translating" a box of burned-in text: the box is read with the caption reader only, and the
+    translator is called only when the text is not the text the caller already has, so a held caption costs nothing.
+    The answer is {changed: false} or {changed: true, text, english}."""
+    import db
+    import numpy as np
+    from PIL import Image
+    import io
+    from image_ocr import ocr
+    if not isinstance(at, (int, float)) or at < 0:
+        raise InvalidInputError("The time must be a number of seconds from the start.")
+    language = source_language if source_language in _FOLLOW_LANGUAGES else (
+        (db.get_drama(drama_id) or {}).get("source_language") or "zh")
+    language = language if language in _FOLLOW_LANGUAGES else "zh"
+    data, _ = cropped_read_picture(drama_id, float(at), _box(raw_box))
+    rgb = np.array(Image.open(io.BytesIO(data)).convert("RGB"))
+    found = ocr.rapidocr_lines(rgb[:, :, ::-1].copy(), language)
+    lines = [text for text, conf, (_x, y, _w, _h) in sorted(found, key=lambda t: t[2][1]) if conf >= MIN_LINE_CONFIDENCE and text.strip()]
+    text = "\n".join(lines)
+    if _same_text(text, last_text or ""):
+        return {"changed": False}
+    if not text:
+        return {"changed": True, "text": "", "english": ""}
+    try:
+        answer = extension_bridge_service.run_text({"text": text, "source_language": language, "store": False}, principal=principal)
+    except page_server.EndpointError as exc:
+        raise InvalidInputError(str(exc)) from None
+    return {"changed": True, "text": text, "english": str(answer.get("translated_text") or "").strip()}

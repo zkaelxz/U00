@@ -8,3 +8,9 @@ export interface AreaAnswer { regions: AreaRegion[]; read: boolean; stopped?: st
 
 export const translateArea = (dramaId: number, time: number, box: AreaBox, f?: Fetch) =>
   postJson<AreaAnswer>(`/api/media/dramas/${dramaId}/translate-area`, { time, box }, f)
+
+export interface FollowAnswer { changed: boolean; text?: string; english?: string }
+
+/** One step of keep-translating: the English only comes back when the box's text differs from `lastText`. */
+export const followArea = (dramaId: number, time: number, box: AreaBox, lastText: string, f?: Fetch) =>
+  postJson<FollowAnswer>(`/api/media/dramas/${dramaId}/follow-area`, { time, box, last_text: lastText }, f)

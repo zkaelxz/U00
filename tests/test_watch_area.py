@@ -56,3 +56,31 @@ def test_real_frame_is_cut_and_cropped(monkeypatch, tmp_path):
     crop = Image.open(io.BytesIO(data))
     assert crop.width == svc.MIN_READ_WIDTH and scale == svc.MIN_READ_WIDTH / 160
     assert crop.getpixel((5, 5))[0] > 200
+
+
+def test_same_caption_with_a_misread_letter_costs_no_translation(monkeypatch):
+    assert svc._same_text("今天天气很好啊", "今天天气很好阿")
+    assert not svc._same_text("今天天气很好", "我们明天再见吧")
+    assert svc._same_text("", "")
+    assert not svc._same_text("", "你好")
+
+
+def _follow(monkeypatch, read_text, last_text):
+    png = io.BytesIO()
+    Image.new("RGB", (64, 32)).save(png, "PNG")
+    monkeypatch.setattr(svc, "cropped_read_picture", lambda *_: (png.getvalue(), (0, 0, 1.0, 64, 32)))
+    monkeypatch.setattr("image_ocr.ocr.rapidocr_lines", lambda *_a, **_k: [(read_text, 0.9, (0, 0, 10, 10))])
+    calls = []
+    monkeypatch.setattr(svc.extension_bridge_service, "run_text",
+                        lambda payload, principal=None: calls.append(payload) or {"translated_text": "Good morning"})
+    out = svc.follow_area(1, 2.0, {"x": 0.1, "y": 0.1, "w": 0.5, "h": 0.2}, last_text, source_language="zh")
+    return out, calls
+
+
+def test_follow_translates_only_when_the_text_changed(monkeypatch):
+    pytest.importorskip("numpy")
+    out, calls = _follow(monkeypatch, "早上好", "")
+    assert out == {"changed": True, "text": "早上好", "english": "Good morning"}
+    assert calls[0]["store"] is False and calls[0]["source_language"] == "zh"
+    out, calls = _follow(monkeypatch, "早上好", "早上好")
+    assert out == {"changed": False} and calls == []

@@ -471,6 +471,7 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `GET /api/media/dramas/{drama_id}/audio` | media.stream |
 | `HEAD /api/media/dramas/{drama_id}/audio` | media.stream |
 | `POST /api/media/dramas/{drama_id}/download-url` | media.import_url + jobs.start |
+| `POST /api/media/dramas/{drama_id}/follow-area` | media.stream + jobs.start |
 | `GET /api/media/dramas/{drama_id}/peaks` | media.stream |
 | `POST /api/media/dramas/{drama_id}/remove` | local_only() |
 | `GET /api/media/dramas/{drama_id}/shot-changes` | media.stream |

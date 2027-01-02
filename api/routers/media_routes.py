@@ -225,6 +225,13 @@ class WatchAreaBox(BaseModel):
     h: float
 
 
+class WatchAreaFollowRequest(BaseModel):
+    time: float = Field(ge=0)
+    box: WatchAreaBox
+    last_text: str = Field("", max_length=2000)
+    source_language: str = ""
+
+
 class WatchAreaRequest(BaseModel):
     time: float = Field(ge=0)
     box: WatchAreaBox
@@ -242,6 +249,19 @@ def post_translate_area(payload: WatchAreaRequest, request: Request, drama_id: i
     return watch_area_service.translate_area(drama_id, payload.time, payload.box.model_dump(),
                                              principal=getattr(request.state, "principal", None),
                                              source_language=payload.source_language)
+
+
+@router.post("/dramas/{drama_id}/follow-area", dependencies=[require_permission("media.stream", "jobs.start")],
+             summary="Keep translating a box of burned-in text: English only when the text changed",
+             description="Reads the box with the caption reader; the translator is called only when the text is not "
+                         "`last_text`. Nothing is saved. 404 when the title has no video on this PC.",
+             responses=error_responses(404, 422, 503))
+def post_follow_area(payload: WatchAreaFollowRequest, request: Request, drama_id: int = Path(ge=1)):
+    require_engines_allowed(request, extension_bridge_service.engine_name_if_ready(),
+                            model=page_server.get_translation_config().get("model"))
+    return watch_area_service.follow_area(drama_id, payload.time, payload.box.model_dump(), payload.last_text,
+                                          principal=getattr(request.state, "principal", None),
+                                          source_language=payload.source_language)
 
 
 _SHOT_ERRS: dict[int | str, dict[str, Any]] = {**error_responses(404, 422, 429, 503)}

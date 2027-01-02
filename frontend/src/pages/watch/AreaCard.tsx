@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 
-import { translateArea, type AreaBox } from '../../api/watchArea'
+import { followArea, translateArea, type AreaBox } from '../../api/watchArea'
 import { buttonClass } from '../../components/uiClasses'
 import { boxFromDrag, panelWidth, pictureRect, placePanel, type Rect } from './areaLogic'
 
@@ -12,6 +12,8 @@ type Point = { x: number; y: number }
 type Shown = { picture: Rect; box: Rect; lines: string[] | null; error: string }
 
 // Full screen only shows the full-screen element's own children, so the layer goes in that when there is one.
+/** How long after one read the next starts; a read itself takes a second or two more. */
+const FOLLOW_MS = 1500
 const layerHost = () => document.fullscreenElement ?? document.body
 
 export function AreaTool({ id, boxRef, canRead }: { id: number; boxRef: RefObject<HTMLElement | null>; canRead: boolean }) {
@@ -23,9 +25,12 @@ export function AreaTool({ id, boxRef, canRead }: { id: number; boxRef: RefObjec
   const [at, setAt] = useState<{ left: number; top: number } | null>(null)
   const panelRef = useRef<HTMLDivElement | null>(null)
   const seq = useRef(0)
+  // Keep translating: burned-in subtitles change all the time, so the box stays put and is read again while the video plays.
+  const [keep, setKeep] = useState(false)
+  const [following, setFollowing] = useState<{ box: AreaBox; where: { picture: Rect; box: Rect } } | null>(null)
 
   const video = () => boxRef.current?.querySelector('video') ?? null
-  const put = (next: Shown | null) => { setAt(null); setShown(next) }
+  const put = (next: Shown | null) => { setAt(null); setShown(next); if (next === null) setFollowing(null) }
 
   const start = () => {
     const v = video()
@@ -66,9 +71,41 @@ export function AreaTool({ id, boxRef, canRead }: { id: number; boxRef: RefObjec
     const box = boxFromDrag(picture, drag.from, to)
     const px = { left: Math.min(drag.from.x, to.x), top: Math.min(drag.from.y, to.y), width: Math.abs(drag.from.x - to.x), height: Math.abs(drag.from.y - to.y) }
     stop()
-    if (box) void read(box, { picture, box: px })
+    if (!box) return
+    if (keep) { put(null); setFollowing({ box, where: { picture, box: px } }) } else void read(box, { picture, box: px })
   }
 
+  // The loop: one read at a time, a pause between them, and none while a paused video shows what was already read.
+  useEffect(() => {
+    if (!following) return
+    let off = false
+    let last = ''
+    let lastAt = -1
+    const step = async () => {
+      const v = video()
+      if (v && (!v.paused || v.currentTime !== lastAt)) {
+        lastAt = v.currentTime
+        try {
+          const got = await followArea(id, v.currentTime, following.box, last)
+          if (off) return
+          if (got.changed) {
+            last = got.text ?? ''
+            setAt(null)
+            setShown(got.english ? { ...following.where, lines: [got.english], error: '' } : null)
+          }
+        } catch (e) {
+          if (off) return
+          setShown({ ...following.where, lines: null, error: e instanceof Error ? e.message : 'Could not read that box.' })
+          setFollowing(null)
+          return
+        }
+      }
+      if (!off) timer = window.setTimeout(() => { void step() }, FOLLOW_MS)
+    }
+    let timer = window.setTimeout(() => { void step() }, 0)
+    return () => { off = true; window.clearTimeout(timer) }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [following, id])
   // Measured once the text is in, because its height is not known before.
   useLayoutEffect(() => {
     const el = panelRef.current
@@ -95,10 +132,13 @@ export function AreaTool({ id, boxRef, canRead }: { id: number; boxRef: RefObjec
       <button
         type="button" className={buttonClass('secondary', 'sm')} data-testid="area-button" disabled={!canRead || busy}
         title={canRead ? 'Drag a box over a card, a chat comment or text in the picture to read its English' : "Reading a picture uses a translating engine, which this account can't start"}
-        onClick={picking ? stop : start}
+        onClick={picking ? stop : following ? () => put(null) : start}
       >
-        {picking ? 'Cancel' : busy ? 'Reading…' : 'Translate an area'}
+        {picking ? 'Cancel' : busy ? 'Reading…' : following ? 'Stop' : 'Translate an area'}
       </button>
+      <label title="For burned-in subtitles: the box stays where you drew it and its English follows the video">
+        <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} disabled={!canRead || picking || following !== null} /> Keep translating
+      </label>
       {picking && createPortal(
         <div
           data-testid="area-layer" role="presentation"
