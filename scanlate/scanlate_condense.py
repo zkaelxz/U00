@@ -155,20 +155,21 @@ def ask_for_shorter(engine, source_name: str, wanted: dict, usage_cb=None, kind:
                                     expect=dict)
     answer = data.get("shortened") if isinstance(data, dict) else None
     answers = {str(k): v for k, v in answer.items()} if isinstance(answer, dict) else {}
-    return _only_those_that_keep_everything(engine, wanted, answers, around, usage_cb) if around else answers
+    return _only_those_that_keep_everything(engine, source_name, wanted, answers, around, usage_cb) if around else answers
 
 
-def _only_those_that_keep_everything(engine, wanted: dict, answers: dict, around: dict, usage_cb=None) -> dict:
+def _only_those_that_keep_everything(engine, source_name: str, wanted: dict, answers: dict, around: dict,
+                                     usage_cb=None) -> dict:
     """`answers` without the ones a second request says dropped or changed something the full line says. A
     prompt rule alone still let a model cut "many people" and "scary", and a line kept in full is always safe, so
     an answer the check does not clearly pass is not used."""
     from engine_backends.llm_tasks import call_llm_json
     from engine_backends.line_text import extract_first_json_value
-    items = {k: {"japanese": around[k]["source"], "full": wanted[k][0], "short": v}
+    items = {k: {"source": around[k]["source"], "full": wanted[k][0], "short": v}
              for k, v in answers.items() if k in wanted and k in around and isinstance(v, str) and v.strip()}
     if not items:
         return {}
-    prompt = ("Each item has a comic line's Japanese, its full English and a shortened English. Say whether the "
+    prompt = (f"Each item has a comic line's {source_name} source, its full English and a shortened English. Say whether the "
               "short one keeps everything the full one says: it is \"keep\" only when the short one dropped "
               "nothing but filler or soft phrasing; it is \"lose\" when it dropped or changed a person, thing, "
               "number, degree word (too, very, extremely), all/only/many, negation, time word, cause or effect, "
