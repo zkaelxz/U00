@@ -407,6 +407,32 @@ _stamp_runs: "OrderedDict[str, Any]" = OrderedDict()
 _stamp_runs_lock = threading.Lock()
 
 
+# One name memory per Korean run, for the same reason: a chapter arrives as several requests, and a name
+# Hayai misspells is put right from the RapidOCR reads of the pages before it, in any request of the run.
+_MAX_NAME_RUNS = 6
+_name_runs: "OrderedDict[str, Any]" = OrderedDict()
+_name_runs_lock = threading.Lock()
+
+
+def _name_memory(job: dict):
+    """The Korean name memory of this job's run (of this request when it has no run id); None for other languages."""
+    if job.get("source_language") not in ("ko", ""):
+        return None
+    from scanlate.ko_name_memory import KoreanNameMemory
+    run_id = job.get("run_id")
+    with _name_runs_lock:
+        if not run_id:
+            return job.setdefault("_name_memory", KoreanNameMemory())
+        memory = _name_runs.get(run_id)
+        if memory is None:
+            memory = _name_runs[run_id] = KoreanNameMemory()
+            while len(_name_runs) > _MAX_NAME_RUNS:
+                _name_runs.popitem(last=False)
+        else:
+            _name_runs.move_to_end(run_id)
+        return memory
+
+
 def _without_site_stamp(decoded: list, run_id: str) -> None:
     """Replaces a page's bytes with the page minus the site's repeating stamp, where that is
     proven; any failure leaves the page as it came."""
@@ -1099,7 +1125,7 @@ def _translate_fresh(image: dict, job: dict, turn, cache_key: str | None, starte
             member=job["member"], typeset=job["typeset"] and not job["store"],
             typeset_style=job["typeset_style"], turn=turn, typeset_max_width=job["typeset_max_width"],
             cover=image["key"] == "p0" and not job["store"], cut_edges=image.get("cut_edges") or (),
-            cover_confirmed=_called_a_cover(image, job))
+            cover_confirmed=_called_a_cover(image, job), name_memory=_name_memory(job))
         # Never part of an answer: the phone, the memory cache and the full-key entry get the trimmed regions.
         kept_read = result.pop("_kept_read", None)
     except page_turns.Stopped:

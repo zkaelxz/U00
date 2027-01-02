@@ -192,3 +192,53 @@ class TestNameMemory:
         from scanlate.ko_name_memory import KoreanNameMemory
         memory = KoreanNameMemory(["서을이"])
         assert memory.correct("서음이도 안녕.", "서을이도 안녕.") == "서을이도 안녕."
+
+
+class TestNameMemoryAcrossRequests:
+    """A phone sends a chapter as several requests: the memory has to belong to the run, not to one call."""
+
+    def test_same_run_shares_one_memory_and_other_runs_do_not(self):
+        from services import extension_bridge_service as bridge
+        first = bridge._name_memory({"source_language": "ko", "run_id": "run-aaaaaaaa"})
+        assert bridge._name_memory({"source_language": "ko", "run_id": "run-aaaaaaaa"}) is first
+        assert bridge._name_memory({"source_language": "ko", "run_id": "run-bbbbbbbb"}) is not first
+
+    def test_only_korean_runs_get_one(self):
+        from services import extension_bridge_service as bridge
+        assert bridge._name_memory({"source_language": "ja", "run_id": "run-cccccccc"}) is None
+
+    def test_a_job_without_run_id_keeps_one_memory_for_its_pages(self):
+        from services import extension_bridge_service as bridge
+        job = {"source_language": "ko", "run_id": ""}
+        assert bridge._name_memory(job) is bridge._name_memory(job)
+
+    def test_fresh_page_passes_the_runs_memory_to_the_read(self, monkeypatch):
+        """The recorded fault: the phone path never gave the read a memory, so no name was ever put back."""
+        from services import extension_bridge_service as bridge
+        seen = {}
+
+        def fake_translate_image(*args, **kwargs):
+            seen["memory"] = kwargs.get("name_memory")
+            raise bridge.page_turns.Stopped()
+
+        monkeypatch.setattr(bridge.page_server, "translate_image", fake_translate_image)
+        monkeypatch.setattr(bridge, "refuse_over_cap", lambda: None)
+        job = {"source_language": "ko", "run_id": "run-dddddddd", "drama_id": None, "source_url": "", "store": False,
+               "member": False, "typeset": False, "typeset_style": None, "typeset_max_width": None,
+               "flat_pages": type("F", (), {"undrawn": lambda self, image: False})()}
+        image = {"key": "p1", "url": "", "content": b"x", "content_type": "image/jpeg"}
+        bridge._translate_fresh(image, job, None, None, 0.0)
+        assert seen["memory"] is bridge._name_memory(job)
+
+    def test_requests_of_one_run_in_recorded_order(self):
+        """Two balloons of a later request are put right from a balloon of an earlier one (made-up syllables)."""
+        from services import extension_bridge_service as bridge
+        reads = [  # (RapidOCR read, Hayai read) per box, in the order the boxes finished
+            ("서을이를 만났다", "서음이를 만났다"),
+            ("오늘은 날씨가 좋다", "오늘은 날씨가 좋다"),
+            ("언니와서을이가\n웃는다", "언니와 서음이가 웃는다"),
+            ("그리고서을이만", "그리고 서음이만"),
+        ]
+        memory = bridge._name_memory({"source_language": "ko", "run_id": "run-eeeeeeee"})
+        out = [memory.correct(hayai, rapid) for rapid, hayai in reads]
+        assert out == ["서음이를 만났다", "오늘은 날씨가 좋다", "언니와 서을이가 웃는다", "그리고 서을이만"]
