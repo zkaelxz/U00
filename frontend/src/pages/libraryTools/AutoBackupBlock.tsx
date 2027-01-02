@@ -175,7 +175,11 @@ export function AutoBackupBlock({ onBackupFinished }: { onBackupFinished?: () =>
 
   return (
     <div className="auto-backup">
-      <p className="settings-note">{ROTATION_NOTE}</p>
+      <p className="settings-note">
+        {settings?.keep_copies
+          ? `Keeps the newest ${settings.keep_copies} copies this library made, plus any kept for their files and the one made before the last update. Older ones are deleted after each backup.`
+          : ROTATION_NOTE}
+      </p>
       {settings?.same_drive_as_library && (
         <p className="settings-note" role="status" data-testid="auto-backup-same-drive">
           {SAME_DRIVE_NOTE}

@@ -24,7 +24,7 @@ export const FREQUENCY_OPTIONS: readonly [BackupFrequency, string][] = [
 ]
 
 export const ROTATION_NOTE =
-  'Standard rule: keeps up to 11 copies: the newest from each of the 7 most recent days with a backup, plus the first copy of each of 4 more weeks. Older copies this library made are deleted after each backup, except the newest with media and any that hold files the newer ones lack.'
+  'Keeps up to 11 copies: the newest from each of the 7 most recent days with a backup, plus the first copy of each of 4 more weeks. Older copies this library made are deleted after each backup, except the newest with media and any that hold files the newer ones lack.'
 export const SAME_DRIVE_NOTE =
   'These copies are on the same drive as your library, so one failing drive loses both. Pick a backup folder on another drive.'
 
