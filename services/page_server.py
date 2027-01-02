@@ -456,6 +456,12 @@ def _page_extras(drama, config: dict, engine, image: bytes, bubbles=(), language
                                                  (extras.get("page_image") or {}).get("readers"))
         except Exception:
             changed = 0
+        if changed:
+            # OCR often garbles a faint site stamp past recognition, so the flagging before this
+            # point lets it through, and the picture model then reads it correctly, which would
+            # send the stamp to translation as a line of dialogue.
+            from scanlate.scanlate_watermark import flag_site_marks
+            flag_site_marks(bubbles)
         if split is not None:
             # Whether the reread changed anything decides if translating beside it would pay off.
             split["reread"] = round(time.monotonic() - reread_started, 2)
