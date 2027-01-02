@@ -329,3 +329,30 @@ class TestInterimReadIsNotKept:
     def test_a_page_read_with_hayai_is_cached_as_before(self, monkeypatch):
         assert {(name, key) for name, key in self._run(monkeypatch, False)} == {
             ("memory", "k"), ("disk", "k"), ("read", "rk")}
+
+
+class TestSeamWindowRead:
+    """The seam window read is read like a page of its run: with the run's name memory, and not kept when interim."""
+
+    def _read(self, monkeypatch, interim):
+        from services import extension_bridge_service as bridge
+        seen = {}
+
+        def fake(*args, **kwargs):
+            seen.update(kwargs)
+            return {"width": 1, "height": 1, "regions": [], "_kept_read": {}, **({"_interim_reader": True} if interim else {})}
+        monkeypatch.setattr(bridge.page_server, "translate_image", fake)
+        job = {"source_language": "ko", "run_id": "run-seam-window", "drama_id": None, "source_url": "", "member": False,
+               "typeset": True, "typeset_style": None, "typeset_max_width": None}
+        result = bridge._read_seam_window(job)(b"png")
+        return seen, job, result
+
+    def test_the_window_is_read_with_the_runs_name_memory(self, monkeypatch):
+        from services import extension_bridge_service as bridge
+        seen, job, _ = self._read(monkeypatch, False)
+        assert seen["name_memory"] is bridge._name_memory(job)
+        assert job.get("interim_reader", False) is False
+
+    def test_an_interim_window_read_marks_the_job_and_is_not_passed_on(self, monkeypatch):
+        seen, job, result = self._read(monkeypatch, True)
+        assert "_interim_reader" not in result and job["interim_reader"] is True

@@ -1225,10 +1225,14 @@ def _read_seam_window(job: dict):
                 content, "image/png", drama_id=job["drama_id"], source_url=job["source_url"],
                 source_language=job["source_language"], store=False, member=job["member"], typeset=job["typeset"],
                 typeset_style=job["typeset_style"], turn=order.turn(0), typeset_max_width=job["typeset_max_width"],
-                cover=False, cut_edges=(), cover_confirmed=False)
+                cover=False, cut_edges=(), cover_confirmed=False, name_memory=_name_memory(job))
         finally:
             order.finish(0)
         result.pop("_kept_read", None)
+        # The window joined pages that the older reader read while Hayai's weights download: as for any page,
+        # the run keeps none of it as the new reader's read.
+        if result.pop("_interim_reader", False):
+            job["interim_reader"] = True
         return result
     return read
 
