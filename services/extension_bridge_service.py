@@ -1125,7 +1125,8 @@ def _translate_fresh(image: dict, job: dict, turn, cache_key: str | None, starte
             member=job["member"], typeset=job["typeset"] and not job["store"],
             typeset_style=job["typeset_style"], turn=turn, typeset_max_width=job["typeset_max_width"],
             cover=image["key"] == "p0" and not job["store"] and not job.get("ephemeral"), cut_edges=image.get("cut_edges") or (),
-            cover_confirmed=_called_a_cover(image, job), name_memory=_name_memory(job))
+            cover_confirmed=_called_a_cover(image, job), name_memory=_name_memory(job),
+            screen=bool(job.get("ephemeral")))
         # Never part of an answer: the phone, the memory cache and the full-key entry get the trimmed regions.
         kept_read = result.pop("_kept_read", None)
         # Read by the older reader while Hayai's weights download: shown now, but not kept as the new reader's read.

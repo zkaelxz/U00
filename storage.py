@@ -668,6 +668,36 @@ def sweep_legacy_system_temp(max_age: float = STALE_TEMP_SECONDS, now: float | N
         max_age, now, set(), False)["removed"]
 
 
+SCREEN_TEMP_DIRNAME = "baihe_screen_reads"
+
+
+def screen_temp_dir() -> str:
+    """The system-temp folder for on-screen translator pictures, created on demand."""
+    path = os.path.join(tempfile.gettempdir(), SCREEN_TEMP_DIRNAME)
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+def sweep_screen_temp() -> int:
+    """Start-up: removes every screen picture, whatever its age. Nothing is reading at start-up, and a
+    file left by a killed read is a screenshot of another app."""
+    path = os.path.join(tempfile.gettempdir(), SCREEN_TEMP_DIRNAME)
+    removed = 0
+    try:
+        names = os.listdir(path)
+    except OSError:
+        return 0
+    for name in names:
+        full = os.path.join(path, name)
+        try:
+            if os.path.isfile(full) and not os.path.islink(full):
+                os.remove(full)
+                removed += 1
+        except OSError:
+            pass
+    return removed
+
+
 def sweep_stale_temp(max_age: float = STALE_TEMP_SECONDS, now: float | None = None) -> int:
     """Startup sweep of the library temp folder: entries older than
     `max_age` whose owning job is not queued or running. Links (symlinks,

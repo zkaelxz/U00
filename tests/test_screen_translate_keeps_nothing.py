@@ -63,3 +63,30 @@ def test_the_same_screen_read_twice_is_read_twice(reads):
     _send()
     _send()
     assert reads["detect"] == 2
+
+
+def test_screen_picture_sits_in_its_own_folder_and_is_gone_after_the_read(reads, monkeypatch, tmp_path):
+    import tempfile
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    seen = []
+    from scanlate import scanlate
+    real = scanlate.detect_and_ocr_page
+
+    def detect(image_path, language, **kw):
+        seen.append(image_path)
+        return real(image_path, language, **kw)
+
+    monkeypatch.setattr(scanlate, "detect_and_ocr_page", detect)
+    _send()
+    assert seen and all(str(tmp_path / "baihe_screen_reads") in p for p in seen)
+    assert not any((tmp_path / "baihe_screen_reads").iterdir())
+
+
+def test_start_up_empties_the_screen_folder_at_any_age(tmp_path, monkeypatch):
+    import storage
+    import tempfile
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    storage.screen_temp_dir()
+    left = tmp_path / "baihe_screen_reads" / "baihe_page_x.jpg"
+    left.write_bytes(b"x")
+    assert storage.sweep_screen_temp() == 1 and not left.exists()
