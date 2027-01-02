@@ -618,7 +618,7 @@ def transcribe_for_timing(audio_path: str, model_size: str = "medium", language:
         "beam_size": beam_size,
         "vad_parameters": {"min_silence_duration_ms": min_silence_duration_ms, "threshold": vad_threshold, "max_speech_duration_s": VAD_MAX_SPEECH_S},
         "word_timestamps": whisper_models.supports_word_timestamps(model_size),
-        **decode_kwargs(sensitivity_preset, WHISPER_ANTI_LOOP_KWARGS, WHISPER_REPEAT_GUARD_KWARGS, repeat_guard), **_decode_randomness_kwargs(decode_randomness), **_token_cap_kwargs(model, max_new_tokens),
+        **decode_kwargs(sensitivity_preset, WHISPER_ANTI_LOOP_KWARGS, WHISPER_REPEAT_GUARD_KWARGS, repeat_guard), **_decode_randomness_kwargs(decode_randomness), **_token_cap_kwargs(model, max_new_tokens, initial_prompt),
     }
     if speech_pad_ms is not None:
         kwargs["vad_parameters"]["speech_pad_ms"] = int(speech_pad_ms)
@@ -688,12 +688,31 @@ def transcribe_for_timing(audio_path: str, model_size: str = "medium", language:
 _TOKEN_CAP_SHARE = 0.9
 
 
-def _token_cap_kwargs(model, max_new_tokens) -> dict:
+WHISPER_MAX_LENGTH = 448
+# faster-whisper keeps at most half the window of prompt, and the start-of-transcript tokens and
+# the script hint added to the prompt come on top.
+_PROMPT_SLACK_TOKENS = 12
+_PROMPT_TOKEN_LIMIT = WHISPER_MAX_LENGTH // 2 - 1
+
+
+def _prompt_tokens(model, prompt: str) -> int:
+    """Tokens the prompt takes from the window; a prompt that can't be counted counts as full."""
+    if not prompt:
+        return 0
+    try:
+        return min(_PROMPT_TOKEN_LIMIT, len(model.hf_tokenizer.encode(" " + prompt, add_special_tokens=False).ids))
+    except Exception:
+        return _PROMPT_TOKEN_LIMIT
+
+
+def _token_cap_kwargs(model, max_new_tokens, initial_prompt: str = "") -> dict:
     """max_new_tokens: most tokens one decode window may write (None leaves faster-whisper's 448).
     A repetition loop otherwise writes all of them before anything can stop it, which took 26 to
-    28 s on live chunks. Left out for a faster-whisper that predates it."""
+    28 s on live chunks. Left out for a faster-whisper that predates it. The prompt shares the
+    window (faster-whisper refuses a prompt plus cap above 448), so the cap leaves room for it."""
     if max_new_tokens and _accepts_transcribe_kwarg(model, "max_new_tokens"):
-        return {"max_new_tokens": int(max_new_tokens)}
+        room = WHISPER_MAX_LENGTH - _PROMPT_SLACK_TOKENS - _prompt_tokens(model, initial_prompt)
+        return {"max_new_tokens": max(16, min(int(max_new_tokens), room))}
     return {}
 
 

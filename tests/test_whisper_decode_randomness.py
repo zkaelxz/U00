@@ -115,3 +115,22 @@ def test_no_cap_asked_leaves_the_decode_alone(monkeypatch):
     _patch(monkeypatch, model)
     whisper_transcribe.transcribe_for_timing("a.wav", model_size="large-v3")
     assert model.calls == [None]
+
+
+def test_the_cap_leaves_room_for_the_prompt_because_faster_whisper_refuses_more_than_448(monkeypatch):
+    # prompt + max_new_tokens above the model's 448 raises inside the decode and loses the chunk.
+    model = _Capped(tokens=10)
+    model.hf_tokenizer = types.SimpleNamespace(
+        encode=lambda text, add_special_tokens=False: types.SimpleNamespace(ids=[0] * 150))
+    _patch(monkeypatch, model)
+    whisper_transcribe.transcribe_for_timing(
+        "a.wav", model_size="large-v3", max_new_tokens=440, initial_prompt="names")
+    assert 150 + model.calls[0] + 4 <= 448 and model.calls[0] >= 200
+
+
+def test_a_prompt_that_cannot_be_counted_is_treated_as_a_full_one(monkeypatch):
+    model = _Capped(tokens=10)
+    _patch(monkeypatch, model)
+    whisper_transcribe.transcribe_for_timing(
+        "a.wav", model_size="large-v3", max_new_tokens=440, initial_prompt="names")
+    assert model.calls[0] + (448 // 2 - 1) + 4 <= 448

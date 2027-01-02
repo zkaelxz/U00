@@ -57,8 +57,9 @@ class _Abandoned(Exception):
 
 # A loop in one chunk's decode writes faster-whisper's default 448 tokens before it stops, 26 to 28 s
 # on the logged chunks. Speech needs about 10 to 15 tokens a second (characters plus timestamps), so
-# the cap leaves well over the double for fast talkers and a stuck decode ends in about half the time.
-TOKENS_PER_AUDIO_SECOND = 24
+# the cap leaves about double that for fast talkers (dense Korean takes more tokens a character) and a stuck
+# decode ends in roughly 60% of the time.
+TOKENS_PER_AUDIO_SECOND = 30
 TOKEN_CAP_BASE = 48
 MAX_TOKEN_CAP = 440
 

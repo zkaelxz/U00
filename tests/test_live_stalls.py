@@ -1092,8 +1092,8 @@ class TestModelPrefetch:
 
 def test_the_decode_token_cap_leaves_room_for_fast_speech_and_ends_a_loop_sooner():
     from live import live_whisper
-    assert live_whisper.decode_token_cap(7.5) == 228      # a 7.5 s chunk: about 15 tokens a second of speech
-    assert live_whisper.decode_token_cap(13.0) == 360
+    assert live_whisper.decode_token_cap(7.5) == 273      # a 7.5 s chunk: about 15 tokens a second of speech
+    assert live_whisper.decode_token_cap(13.0) == 438
     assert live_whisper.decode_token_cap(60.0) == live_whisper.MAX_TOKEN_CAP
     assert live_whisper.decode_token_cap(None) is None and live_whisper.decode_token_cap(0) is None
 
