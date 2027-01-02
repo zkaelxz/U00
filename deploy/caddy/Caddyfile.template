@@ -139,6 +139,8 @@
 		path /api/sources/url/identify-media/resource /api/library/history/clear
 		path /api/saved-comics/folder /api/saved-comics/folder/*
 		path /api/sources/phone-setup/*
+		# Tidy up removes series and rewrites glossary links on the PC.
+		path /api/series/tidy
 		# The title's link as imported, query included: never leaves the PC.
 		path /api/dramas/*/source-link
 		# "Fill from link": each read fetches from the internet on the PC's connection.
