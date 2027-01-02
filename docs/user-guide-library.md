@@ -432,6 +432,7 @@ Raw and translated text side by side, for proofing and language learning.
   opens on the streamers instead, each with its series and title counts and a **No streamer** folder last; a
   streamer opens its series, and a series opens its titles (Library > Streamers > Chime > series). Clearing
   the name moves the series back to No streamer.
+- **Series in Library tools**: Library tools > Organize > Lists > **Series** shows one row per series (small covers, its name, how many titles are translated, shared characters and glossary terms, and the sharing control), series with several titles first. A row opens that series' page; the first five show and **Show all** lists the rest.
 - **Series in the details popup**: a title's details show its series (linked to the series page) or "No series
   (no shared glossary)". A series Baihe made only to hold one title's own names and terms (made when you
   first save a term on a title with no series) is left out of every series list and shows here as "No series"; the

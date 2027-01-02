@@ -5,6 +5,7 @@ import {
 } from '../../api/adminUsers'
 import { removeUserOllamaKey } from '../../api/memberKey'
 import { Badge } from '../../components/Badge'
+import { useRemoteHealth } from '../../components/useRemoteHealthNotice'
 import { ConfirmButton } from '../../components/ConfirmButton'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { Field } from '../../components/Field'
@@ -18,7 +19,7 @@ import type { AdminUser } from '../../types/adminUsers'
 import {
   ADD_PRESETS, addPersonLabel, addPersonRequest, type AddPreset,
   canChangeUsers, canViewUsers, CHANGES_AT_PC, FIND_PEOPLE_AT, MAX_DISPLAY_NAME_CHARS, MAX_EMAIL_CHARS, matchesPerson, paidSpendText, personStatus,
-  revokeAdminBlock, jobsTodayText, lastSeenText, rowBlocks, showDeleteUser, showRevokeAdmin, rightAbout, rightName, showRights,
+  revokeAdminBlock, jobsTodayText, lastSeenText, rowBlocks, showDeleteUser, showRevokeAdmin, showSignInOffNotice, rightAbout, rightName, showRights,
 } from './adminUsers'
 import { MemberDevices } from './MemberDevices'
 import { PersonFields } from './PeopleFields'
@@ -46,6 +47,8 @@ export function UsersSection({ pc, onCount }: { pc: PcMode; onCount?: (n: number
 }
 
 function UsersBody({ signInOff, pc, canChange, onCount }: { signInOff: boolean; pc: PcMode; canChange: boolean; onCount?: (n: number) => void }) {
+  // Only asked where it can matter: the PC window with sign-in off.
+  const remote = useRemoteHealth(pc === 'local' && signInOff)
   const [users, setUsers] = useState<AdminUser[] | null>(null)
   const [rights, setRights] = useState<string[]>([])
   const [error, setError] = useState<unknown>(null)
@@ -132,7 +135,7 @@ function UsersBody({ signInOff, pc, canChange, onCount }: { signInOff: boolean; 
     <Section title="People" count={users?.length}>
       <div ref={openRef} className="diag-stack" data-testid="admin-users">
         <ErrorBanner error={error} onDismiss={() => setError(null)} />
-        {signInOff && (
+        {showSignInOffNotice(signInOff, remote?.state ?? null) && (
           <WarnBar>
             Sign-in is off, so these accounts are only used once it is turned on.{' '}
             {pc === 'local' && <a href={routeHref({ name: 'admin', card: 'remote' })}>Set up remote access</a>}

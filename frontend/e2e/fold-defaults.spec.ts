@@ -85,6 +85,37 @@ test.describe('Library tools', () => {
     await expect(page.locator('.tools-panel:not([hidden]) [data-testid=tools-empty]')).toContainText('No translation costs yet')
   })
 
+  test('the Series fold is one row per series, opens the series page and expands past five', async ({ page }) => {
+    await mockEmptyLibrary(page)
+    const dramas = (id: number, n: number) => Array.from({ length: n }, (_, i) => ({ id: id * 100 + i, title_en: `Title ${id}-${i}`, title_zh: null, status: i === 0 ? 'translated' : null, updated_at: null, media_type: 'audio_drama' }))
+    const items = Array.from({ length: 7 }, (_, i) => ({ id: i + 1, name: `Example Series ${i + 1}`, is_private: false, owned_by_me: true, character_count: 2, glossary_term_count: 3, dramas: dramas(i + 1, i % 2 ? 1 : 4) }))
+    await page.route('**/api/library/series?*', (r) => r.fulfill({ json: { items } }))
+    await page.goto('/#/library-tools?tab=organize')
+    const rows = page.getByRole('list', { name: 'Series list' }).getByRole('listitem')
+    await expect(rows).toHaveCount(5)
+    await expect(page.getByText('Title 1-1')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Show all 7 series' }).click()
+    await expect(rows).toHaveCount(7)
+    await rows.first().getByRole('link').click()
+    await expect(page).toHaveURL(/#\/series\/1$/)
+  })
+
+  test('pressing a series row\'s sharing control flips it and does not open the series', async ({ page }) => {
+    await mockEmptyLibrary(page)
+    await page.route('**/api/meta', (r) => r.fulfill({ json: { app: 'baihe', api_version: '1', environment: 'development', local: false } }))
+    await page.route('**/api/auth/me', (r) => r.fulfill({ json: {
+      auth_enabled: true, signed_in: true, sign_in_configured: true, zone: 'internet',
+      user: { id: 5, email: 'admin@example.com', display_name: 'Admin', is_admin: true, is_local_owner: false }, permissions: ['library.read'],
+    } }))
+    const items = [{ id: 1, name: 'Example Series', is_private: false, owned_by_me: true, character_count: 0, glossary_term_count: 0, dramas: [{ id: 10, title_en: 'T', title_zh: null, status: null, updated_at: null, media_type: 'audio_drama' }] }]
+    await page.route('**/api/library/series?*', (r) => r.fulfill({ json: { items } }))
+    await page.route('**/api/sharing/series/1/private', (r) => r.fulfill({ json: { is_private: true } }))
+    await page.goto('/#/library-tools?tab=organize')
+    await page.getByRole('button', { name: 'Make private: Example Series' }).click()
+    await expect(page.getByRole('button', { name: 'Share with household: Example Series' })).toBeVisible()
+    await expect(page).toHaveURL(/#\/library-tools/)
+  })
+
   test('an empty section stays hidden while another has content, and that one starts open', async ({ page }) => {
     await mockEmptyLibrary(page)
     await page.route('**/api/library/presets', (r) => r.fulfill({ json: { items: [{ id: 7, name: 'My preset', translation_engine: null }] } }))
