@@ -823,12 +823,15 @@ def _compiled_routes_shared_between_apps():
         return {f.name: getattr(include_context, f.name) for f in dataclasses.fields(include_context)
                 if f.name != "dependency_overrides_provider"}
 
-    def from_api_route(cls, *, original_route, include_context):
-        how = included_as(include_context)
+    def from_api_route(cls, *, original_route, include_context, **route_keywords):
+        # FastAPI 0.170 passes a precompiled path as well; it belongs to the key because a route
+        # included under another prefix compiles to another path.
+        how = included_as(include_context) | route_keywords
         # The entry holds the route, so its id can't be reused by another one.
         entry = compiled.get(id(original_route))
         if entry is None or entry[1] != how:
-            context = original.__func__(cls, original_route=original_route, include_context=include_context)
+            context = original.__func__(cls, original_route=original_route,
+                                        include_context=include_context, **route_keywords)
             compiled[id(original_route)] = (context, how)
             return context
         context = copy.copy(entry[0])
