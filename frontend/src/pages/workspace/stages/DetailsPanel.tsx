@@ -48,6 +48,7 @@ import { TitleRestructurePanel } from './TitleRestructurePanel'
 import { ContentModeField } from './SourceModes'
 import { SERIES_HELP } from '../../../helpText'
 import { useCancellableEffect } from '../../../hooks/useCancellableEffect'
+import { useFullSourceLink } from '../../../hooks/useFullSourceLink'
 import { useHolds } from '../../../hooks/useHolds'
 import { browserStorage, readPref, writePref } from '../../../hooks/usePersistedState'
 import { changedKeys, isRecord, pickDraft, useStageDraft } from '../../../hooks/useStageDraft'
@@ -138,6 +139,16 @@ export function DetailsPanel({ tab, onUnsaved, fillIn }: Props) {
     setForm(reseedForm(form, initial, next))
     setInitial(startingValues(form, initial, next))
   }
+
+  // On the main PC the field shows the link as saved, video id and all; an edited field is left alone. Both the
+  // form and its starting value change, so it never counts as an edit.
+  const fullLink = useFullSourceLink(dramaId, drama.source_url)
+  useEffect(() => {
+    const cleaned = drama.source_url ?? ''
+    if (fullLink === cleaned) return
+    setForm((f) => (f.source_url === cleaned ? { ...f, source_url: fullLink } : f))
+    setInitial((i) => (i.source_url === cleaned ? { ...i, source_url: fullLink } : i))
+  }, [fullLink, drama.source_url])
 
   useCancellableEffect((cancelled) => {
     listAllSeries().then(

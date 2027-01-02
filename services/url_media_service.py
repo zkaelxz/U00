@@ -96,6 +96,7 @@ from services import (
     ownership_service,
     settings_service,
     site_captions_service,
+    source_link_service,
     ytdlp_child,
 )
 from lib.errors import (ConflictError, DependencyUnavailableError, ForbiddenError,
@@ -1345,7 +1346,7 @@ def _keep_on_site_id(url, keep_video_on_site, keep_lines, part_start, part_end, 
 
 def _title_link(drama_id) -> str:
     drama = ownership_service.require_drama(drama_id)
-    return (drama.get("source_url_full") or drama.get("source_url") or "").strip()
+    return source_link_service.best_link(drama)
 
 
 def start_url_download(drama_id, url, audio_only, confirm_replace_audio=False, allow_long=False,
