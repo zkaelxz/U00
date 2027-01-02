@@ -262,7 +262,7 @@ matches stay below; if no engine is available it says so and search still works.
   only if the site refuses without it (a bot check, or a members-only, age-restricted or private video). Once
   YouTube has answered with its bot check, YouTube links use the login straight away for an hour, and a
   link that may not use the login (a guest's, or a part) says "YouTube is asking this connection to sign in"
-  instead of trying (the site's captions are not fetched with those downloads). It ends after the hour, and the next login-free success clears it.
+  instead of trying (the site's captions are not fetched with those downloads). It ends after the hour, and the next login-free success clears it. A download that used the login says so in its finished text ("Your saved login was used.").
 - **Bilibili links started at the PC** use the saved cookie login from the first try, because Bilibili gives a
   signed-out download lower quality instead of refusing it. With no login saved, the finished download says so.
 - **A YouTube link from a phone or another device**: it is fetched without the PC's saved cookie login. If
