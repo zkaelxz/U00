@@ -34,6 +34,11 @@ final class ScreenRegions {
 
     /** Boxes with English to show, in reading order; text the PC left as drawn or could not translate is skipped. */
     static List<Box> parse(JSONObject answer, int screenW, int screenH) {
+        return parse(answer, screenW, screenH, 0, 0);
+    }
+
+    /** The same for a read of one box of the screen: the picture sent was `screenW` by `screenH` pixels of the screen, starting at (offsetX, offsetY). */
+    static List<Box> parse(JSONObject answer, int screenW, int screenH, int offsetX, int offsetY) {
         List<Box> boxes = new ArrayList<>();
         JSONArray pages = answer == null ? null : answer.optJSONArray("pages");
         JSONObject page = pages == null ? null : pages.optJSONObject(0);
@@ -54,7 +59,7 @@ final class ScreenRegions {
             if (r.optBoolean("caps", false)) text = text.toUpperCase(java.util.Locale.ROOT);
             int w = (int) Math.round(r.optInt("w", 0) * sx), h = (int) Math.round(r.optInt("h", 0) * sy);
             if (w < 8 || h < 8) continue;
-            boxes.add(new Box((int) Math.round(r.optInt("x", 0) * sx), (int) Math.round(r.optInt("y", 0) * sy),
+            boxes.add(new Box(offsetX + (int) Math.round(r.optInt("x", 0) * sx), offsetY + (int) Math.round(r.optInt("y", 0) * sy),
                     w, h, text, parseColour(r.optString("paper", ""))));
         }
         return boxes;

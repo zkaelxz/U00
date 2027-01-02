@@ -59,6 +59,8 @@ public class ScreenTranslateService extends Service {
     private static final int READ_TIMEOUT_MS = 90_000;
     private static final int JPEG_QUALITY = 88;
     static final String KEY_LANGUAGE = "screen_language";
+    /** On: a tap asks for a dragged box and only that part of the screen is read. */
+    static final String KEY_AREA_MODE = "screen_area_mode";
     /** The reader the PC uses; a screen has no address to learn the language from, so the person picks one. */
     static final String[] LANGUAGES = {"ko", "zh", "ja"};
 
@@ -75,6 +77,7 @@ public class ScreenTranslateService extends Service {
     private TextView button;
     private WindowManager.LayoutParams buttonParams;
     private ScreenOverlayView overlay;
+    private ScreenAreaPickView picker;
     private boolean busy;
     private volatile boolean destroyed;
     private volatile String language = "";
@@ -260,13 +263,57 @@ public class ScreenTranslateService extends Service {
         // Gone before the capture, so neither the button nor the last English is read as text.
         removeOverlay();
         button.setVisibility(View.INVISIBLE);
-        work.post(() -> readOnce(server, token));
+        if (prefs.getBoolean(KEY_AREA_MODE, false)) {
+            pickArea(server, token);
+            return;
+        }
+        work.post(() -> readOnce(server, token, null));
     }
 
-    private void readOnce(String server, String token) {
-        byte[] jpeg = null;
+    /** Asks for a dragged box; the read starts when the finger lifts, and the layer is gone before the capture. */
+    private void pickArea(String server, String token) {
+        picker = new ScreenAreaPickView(this, new ScreenAreaPickView.Listener() {
+            @Override
+            public void onPicked(int[] box) {
+                removePicker();
+                work.post(() -> readOnce(server, token, new android.graphics.Rect(box[0], box[1], box[0] + box[2], box[1] + box[3])));
+            }
+
+            @Override
+            public void onCancelled() {
+                removePicker();
+                busy = false;
+                if (button != null) button.setVisibility(View.VISIBLE);
+            }
+        });
+        WindowManager.LayoutParams p = overlayParams(width, height, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
         try {
-            jpeg = grabFrame();
+            windows.addView(picker, p);
+        } catch (RuntimeException e) {
+            picker = null;
+            busy = false;
+            button.setVisibility(View.VISIBLE);
+            toast("Could not draw over this screen.");
+        }
+    }
+
+    private void removePicker() {
+        if (picker == null) return;
+        try {
+            windows.removeView(picker);
+        } catch (RuntimeException ignored) {
+            // Already gone.
+        }
+        picker = null;
+    }
+
+    /** `area` is the box to read in screen pixels, or null for the whole screen. */
+    private void readOnce(String server, String token, android.graphics.Rect area) {
+        byte[] jpeg = null;
+        android.graphics.Rect read = area;
+        try {
+            jpeg = grabFrame(area);
         } catch (RuntimeException | OutOfMemoryError e) {
             // Reported below.
         } finally {
@@ -287,7 +334,8 @@ public class ScreenTranslateService extends Service {
         this.client = client;
         try {
             JSONObject answer = client.readScreen(jpeg, language);
-            List<ScreenRegions.Box> boxes = ScreenRegions.parse(answer, width, height);
+            List<ScreenRegions.Box> boxes = read == null ? ScreenRegions.parse(answer, width, height)
+                    : ScreenRegions.parse(answer, read.width(), read.height(), read.left, read.top);
             finishRead(boxes, boxes.isEmpty() ? "No text found on this screen." : null);
         } catch (BaiheClient.BridgeException e) {
             finishRead(null, e.status == 0 ? "Could not reach the PC. Try again when it is on." : e.getMessage());
@@ -303,7 +351,7 @@ public class ScreenTranslateService extends Service {
      * The screen as JPEG bytes, or null. The capture is attached to the reader only for this call, so
      * nothing is mirrored between taps, and the button is already hidden when it is attached.
      */
-    private byte[] grabFrame() {
+    private byte[] grabFrame(android.graphics.Rect area) {
         int oldW = width, oldH = height;
         measure();
         if (oldW != width || oldH != height) {
@@ -321,7 +369,7 @@ public class ScreenTranslateService extends Service {
                 Image image = reader.acquireLatestImage();
                 if (image != null) {
                     try {
-                        return toJpeg(image);
+                        return toJpeg(image, area);
                     } finally {
                         image.close();
                     }
@@ -337,7 +385,7 @@ public class ScreenTranslateService extends Service {
         }
     }
 
-    private byte[] toJpeg(Image image) {
+    private byte[] toJpeg(Image image, android.graphics.Rect area) {
         int w = image.getWidth(), h = image.getHeight();
         Image.Plane plane = image.getPlanes()[0];
         int pixelStride = plane.getPixelStride(), rowStride = plane.getRowStride();
@@ -350,9 +398,20 @@ public class ScreenTranslateService extends Service {
         try {
             padded.copyPixelsFromBuffer(full);
             cropped = Bitmap.createBitmap(padded, 0, 0, w, h);
-            ByteArrayOutputStream out = new ByteArrayOutputStream(512 * 1024);
-            cropped.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out);
-            return out.toByteArray();
+            Bitmap part = null;
+            try {
+                // Only the dragged box leaves the phone; a screen that rotated since the drag clips it to the new one.
+                if (area != null) {
+                    android.graphics.Rect inside = new android.graphics.Rect(area);
+                    if (!inside.intersect(0, 0, w, h)) return null;
+                    part = Bitmap.createBitmap(cropped, inside.left, inside.top, inside.width(), inside.height());
+                }
+                ByteArrayOutputStream out = new ByteArrayOutputStream(512 * 1024);
+                (part != null ? part : cropped).compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out);
+                return out.toByteArray();
+            } finally {
+                if (part != null) part.recycle();
+            }
         } finally {
             padded.recycle();
             if (cropped != null && cropped != padded) cropped.recycle();
@@ -430,6 +489,7 @@ public class ScreenTranslateService extends Service {
         // Off the main thread, as abort() requires; the answer of a read in flight is not wanted after Stop.
         if (inFlight != null) new Thread(inFlight::abort, "screen-translate-abort").start();
         removeOverlay();
+        removePicker();
         try {
             if (button != null) windows.removeView(button);
         } catch (RuntimeException ignored) {
