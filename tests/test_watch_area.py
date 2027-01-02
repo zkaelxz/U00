@@ -40,3 +40,19 @@ def test_regions_come_back_as_fractions_of_the_whole_frame(monkeypatch):
     assert seen["payload"]["screen"] is True and seen["payload"]["store"] is False  # nothing is kept
     assert out["regions"] == [{"english": "Hello", "x": pytest.approx(0.21), "y": pytest.approx(0.41),
                                "w": pytest.approx(0.05), "h": pytest.approx(0.04)}]
+
+
+def test_real_frame_is_cut_and_cropped(monkeypatch, tmp_path):
+    import shutil
+    import subprocess
+    if not shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg is not installed")
+    video = tmp_path / "v.mp4"
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=red:s=320x180:d=1:r=5",
+                    "-pix_fmt", "yuv420p", str(video)], check=True)
+    monkeypatch.setattr(svc.media_playback_service, "resolve_media", lambda *_: (str(video), "video/mp4"))
+    data, (left, top, scale, fw, fh) = svc.cropped_read_picture(1, 0.2, (0.25, 0.5, 0.5, 0.25))
+    assert (fw, fh) == (320, 180) and (left, top) == (80, 90)
+    crop = Image.open(io.BytesIO(data))
+    assert crop.width == svc.MIN_READ_WIDTH and scale == svc.MIN_READ_WIDTH / 160
+    assert crop.getpixel((5, 5))[0] > 200

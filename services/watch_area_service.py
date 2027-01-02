@@ -4,7 +4,6 @@ import contextlib
 import os
 import tempfile
 
-import storage
 from lib import proc
 from lib.errors import DependencyUnavailableError, InvalidInputError
 from services import extension_bridge_service, media_playback_service, media_upload_service, page_server
@@ -48,7 +47,7 @@ def cropped_read_picture(drama_id: int, at: float, box: tuple) -> tuple:
     from PIL import Image
     import io
     video, _ = media_playback_service.resolve_media(drama_id, "video")
-    fd, frame = tempfile.mkstemp(prefix=".area_", suffix=".png", dir=storage.screen_temp_dir())
+    fd, frame = tempfile.mkstemp(prefix="baihe_area_", suffix=".png")
     os.close(fd)
     try:
         _frame(video, at, frame)

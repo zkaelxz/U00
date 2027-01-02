@@ -407,6 +407,7 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
         <div className="watch-layout">
           <div className="watch-main">
             {media === undefined || mediaError ? null : original || youtubeId ? (
+              <>
               <div className="card watch-player" ref={playerBoxRef} {...seekedByHand}>
                 <WatchPicture
                   id={id} youtubeId={youtubeId} off={media?.external_video ? youtubeFailed : null} original={original}
@@ -427,6 +428,8 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
                   </div>
                 )}
               </div>
+              {(original === 'video' || youtubeId !== null) && <AreaCard key={id} id={id} boxRef={playerBoxRef} canRead={holds(session, 'media.stream') && holds(session, 'jobs.start')} youtube={youtubeId !== null} />}
+              </>
             ) : (
               <section className="card" aria-label="Nothing to play">
                 <p>This title has no sound or video on this PC, so there is nothing to play here.</p>
@@ -437,7 +440,6 @@ export default function WatchPage({ id, party }: { id: number; party?: string })
               </section>
             )}
             {original === 'video' && <CastCard key={id} id={id} canMake={holds(session, 'jobs.start')} canCast={holds(session, 'media.stream')} />}
-            {(original === 'video' || youtubeId !== null) && <AreaCard key={id} id={id} boxRef={playerBoxRef} canRead={holds(session, 'media.stream') && holds(session, 'jobs.start')} youtube={youtubeId !== null} />}
             {original === 'video' && <NotesCard key={id} dramaId={id} line={current} notes={notes} canEdit={canEdit} />}
             {original && <NextCard key={id} id={id} boxRef={playerBoxRef} canStart={holds(session, 'jobs.start')} />}
             {original && canEdit && riskIds !== null && riskIds.size > 0 && (

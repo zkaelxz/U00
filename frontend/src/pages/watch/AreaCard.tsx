@@ -31,9 +31,13 @@ export function AreaCard({ id, boxRef, canRead, youtube }: {
   const start = () => {
     const video = boxRef.current?.querySelector('video')
     if (!video) { setError(new Error('There is no picture to read yet.')); return }
-    const r = video.getBoundingClientRect()
-    setPicture(pictureRect({ left: r.left, top: r.top, width: r.width, height: r.height }, video.videoWidth, video.videoHeight))
-    setError(null); setLines(null); setPicking(true)
+    // The picture must be on screen to be dragged over, and the rectangle is taken after the page has settled there.
+    video.scrollIntoView({ block: 'center', behavior: 'instant' as ScrollBehavior })
+    requestAnimationFrame(() => {
+      const r = video.getBoundingClientRect()
+      setPicture(pictureRect({ left: r.left, top: r.top, width: r.width, height: r.height }, video.videoWidth, video.videoHeight))
+      setError(null); setLines(null); setShown(null); setPicking(true)
+    })
   }
   const stop = () => { setPicking(false); setDrag(null) }
 
@@ -122,12 +126,12 @@ export function AreaCard({ id, boxRef, canRead, youtube }: {
           style={{
             position: 'fixed', zIndex: 900, left: at?.left ?? shown.picture.left, top: at?.top ?? shown.picture.top,
             visibility: at ? 'visible' : 'hidden', maxWidth: Math.max(120, Math.min(320, shown.picture.width - 16)),
-            background: 'rgba(20,20,20,0.92)', color: '#fff', padding: '6px 10px', borderRadius: 6, fontSize: 14, lineHeight: 1.35,
+            background: 'rgba(20,20,20,0.92)', color: '#fff', padding: '6px 28px 6px 10px', borderRadius: 6, fontSize: 14, lineHeight: 1.35,
           }}
         >
           {lines.length === 0 ? 'Nothing readable here.' : lines.map((t, i) => <div key={i}>{t}</div>)}
           <button type="button" aria-label="Close the English" onClick={() => { setShown(null); setAt(null) }}
-            style={{ position: 'absolute', top: -10, right: -10, width: 24, height: 24, borderRadius: 12 }}>×</button>
+            style={{ position: 'absolute', top: 2, right: 2, width: 22, height: 22, minHeight: 0, padding: 0, borderRadius: 11, lineHeight: 1 }}>×</button>
         </div>
       )}
       {picking && (
