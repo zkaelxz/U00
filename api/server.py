@@ -193,6 +193,11 @@ def _startup_sweeps() -> list:
     except Exception:
         log.warning("Activity log pruning failed", exc_info=True)
     usage_counts_service.prune()
+    try:
+        from scanlate import scanlate_fonts
+        scanlate_fonts.adopt_older_fonts_at_startup()
+    except Exception:
+        log.warning("Carrying the comic lettering faces over failed", exc_info=True)
     return cut_off
 
 

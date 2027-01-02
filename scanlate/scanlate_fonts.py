@@ -2,6 +2,7 @@
 
 import functools
 import glob
+import logging
 import math
 import os
 import re
@@ -44,8 +45,9 @@ _BUNDLED_FONTS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__
 _UNBUNDLED_FACES = ("AnimeAce-Regular.ttf", "AnimeAce-Bold.ttf", "CCWildWords-Regular.ttf", "CCWildWords-Bold.ttf")
 
 
-def _adopt_older_fonts(target: str) -> None:
-    """Copies the unbundled faces an older version shipped in its own assets/fonts/ into `target`.
+def _adopt_older_fonts(target: str) -> list[str]:
+    """Copies the unbundled faces an older version shipped in its own assets/fonts/ into `target`, never
+    replacing one already there, and returns the file names now missing from `target`.
     An app update swaps the whole app folder (installer/app_swap.py keeps only the previous one, and
     prunes it at the next update), so files left there would be lost; the data folder survives."""
     from portable import APP_DIR
@@ -64,18 +66,29 @@ def _adopt_older_fonts(target: str) -> None:
                 except OSError:
                     pass
                 break
+    return [n for n in _UNBUNDLED_FACES if not os.path.exists(os.path.join(target, n))]
 
 
-@functools.lru_cache(maxsize=1)
 def user_fonts_dir() -> str | None:
     """The data folder's fonts/, or None when this copy has no known data folder."""
     import portable
     try:
-        target = os.path.join(portable.data_dir(), "fonts")
+        return os.path.join(portable.data_dir(), "fonts")
     except portable.UnknownDataDirError:
         return None
-    _adopt_older_fonts(target)
-    return target
+
+
+def adopt_older_fonts_at_startup() -> None:
+    """Run at server start, not on first use: a second update before the first comic page would
+    prune the only older copy."""
+    target = user_fonts_dir()
+    if not target:
+        return
+    missing = _adopt_older_fonts(target)
+    if missing:
+        logging.getLogger(__name__).info(
+            "Comic lettering faces not found (%s); a system face is used until they are put in %s",
+            ", ".join(missing), target)
 
 
 def _unbundled_face(name: str) -> str | None:

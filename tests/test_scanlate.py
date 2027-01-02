@@ -205,11 +205,25 @@ class TestFindFont:
         (old / "CCWildWords-Regular.ttf").write_bytes(b"wild")
         monkeypatch.setattr(portable, "APP_DIR", str(app))
         data = tmp_path / "data" / "fonts"
-        scanlate_fonts._adopt_older_fonts(str(data))
+        missing = scanlate_fonts._adopt_older_fonts(str(data))
         assert (data / "CCWildWords-Regular.ttf").read_bytes() == b"wild"
+        assert "CCWildWords-Regular.ttf" not in missing and "AnimeAce-Bold.ttf" in missing
         (old / "CCWildWords-Regular.ttf").write_bytes(b"newer")
         scanlate_fonts._adopt_older_fonts(str(data))
         assert (data / "CCWildWords-Regular.ttf").read_bytes() == b"wild"
+
+    def test_startup_keeps_a_face_already_in_the_data_folder_and_says_when_none_is_found(self, tmp_path, monkeypatch, caplog):
+        import logging
+        import portable
+        monkeypatch.setenv(portable.DATA_DIR_ENV, str(tmp_path / "data"))
+        monkeypatch.setattr(portable, "APP_DIR", str(tmp_path / "install" / "app"))
+        fonts = tmp_path / "data" / "fonts"
+        fonts.mkdir(parents=True)
+        (fonts / "CCWildWords-Regular.ttf").write_bytes(b"mine")
+        with caplog.at_level(logging.INFO, logger="scanlate.scanlate_fonts"):
+            scanlate_fonts.adopt_older_fonts_at_startup()
+        assert (fonts / "CCWildWords-Regular.ttf").read_bytes() == b"mine"
+        assert "AnimeAce-Regular.ttf" in caplog.text and "CCWildWords-Regular.ttf" not in caplog.text
 
     def test_the_chosen_wild_words_face_is_read_from_the_data_folder(self, tmp_path, monkeypatch):
         (tmp_path / "CCWildWords-Regular.ttf").write_bytes(b"x")
