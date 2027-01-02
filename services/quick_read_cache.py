@@ -74,7 +74,8 @@ def _dir() -> str:
 # "12" (READ_VERSION only): Korean balloons are read by Hayai OCR beside RapidOCR, and Japanese ones by weights tuned on Korean and Chinese too, so cached reads are wrong to serve.
 READ_VERSION = "12"
 # "29" (DRAW_VERSION only): a column of letters on the art whose English has chopped words gets more room at any size.
-DRAW_VERSION = "29"
+# "30" (DRAW_VERSION only): a balloon cut between two pictures is read once across the seam and lettered whole in both.
+DRAW_VERSION = "30"
 # Path prefixes of that code; tools/check_change.py reads this tuple (by AST) to hint at a bump.
 # One tuple: scanlate/ holds both the read and the draw code, so splitting it would only mislead.
 PIPELINE_PATHS = ("image_ocr/", "comic/page_turns.py", "scanlate/", "engine_backends/", "translate/translation_guide.py")
