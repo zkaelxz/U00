@@ -306,21 +306,27 @@ class Services:
         back is only logged."""
         restored = True
         for dest, old in swapped:
-            # A scanner or a process still holding one of the files Setup just copied leaves
-            # the folder behind for a moment; renaming onto it then fails and the service
+            # A scanner or a process still holding a file of the folder Setup just copied (or of
+            # the old copy) makes the removal or the rename fail for a moment, and the service
             # would stay stopped, so wait it out a few times first.
+            error = None
             for attempt in range(_RESTORE_ATTEMPTS):
-                shutil.rmtree(dest, ignore_errors=True)
-                if not dest.exists():
-                    break
-                if attempt + 1 < _RESTORE_ATTEMPTS:
+                if attempt:
                     self.sleep(_RESTORE_WAIT_SECONDS)
-            try:
-                if old.exists():
-                    old.rename(dest)
-            except OSError as e:
+                shutil.rmtree(dest, ignore_errors=True)
+                if dest.exists():
+                    error = OSError("a file in it is still in use")
+                    continue
+                try:
+                    if old.exists():
+                        old.rename(dest)
+                    error = None
+                    break
+                except OSError as e:
+                    error = e
+            if error is not None:
                 restored = False
-                self.run.log(f"Couldn't put {dest} back from {old.name}: {e.strerror or e}. "
+                self.run.log(f"Couldn't put {dest} back from {old.name}: {error.strerror or error}. "
                              "Run Setup again to repair it.")
         return restored
 

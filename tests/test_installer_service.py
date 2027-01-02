@@ -644,6 +644,25 @@ class TestInstall:
         assert not any("Couldn't put" in line for line in win.logs)
         assert win.services["BaiheStudio"]["state"] == "RUNNING"
 
+    def test_an_old_folder_a_scanner_holds_for_a_moment_is_waited_for(self, layout, source, monkeypatch):
+        win = FakeWindows()
+        _services(layout, win, source).install()
+        win.services["BaiheStudio"]["state"] = "STOPPED"     # Setup stopped it
+        (source / "helper" / "lib" / "installer" / "service.py").write_text("broken", encoding="utf-8")
+        real_rename, refused = Path.rename, []
+
+        def held(self, target):
+            if self.name == "helper.old" and len(refused) < 2:
+                refused.append(self)
+                raise PermissionError(32, "The process cannot access the file")
+            return real_rename(self, target)
+        monkeypatch.setattr(Path, "rename", held)
+        with pytest.raises(service_layout.ServiceError, match="doesn't answer"):
+            _services(layout, win, source, health=False).install()
+        assert len(refused) == 2
+        assert layout.helper_script.read_text(encoding="utf-8") == "new"
+        assert win.services["BaiheStudio"]["state"] == "RUNNING"
+
     def test_a_folder_that_cant_be_put_back_is_logged_not_raised_over_the_cause(
             self, layout, source, monkeypatch):
         win = FakeWindows()
