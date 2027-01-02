@@ -22,9 +22,9 @@ import time
 from comic import comic_chapters
 import db
 from lib.errors import ConflictError, InvalidInputError, NotFoundError
-from services import drama_service, ownership_service, title_restructure_service as restructure
+from services import drama_service, title_restructure_service as restructure
 from services import scanlate_pages_service as pages_svc
-from sources import chapter_manifest, pipeline
+from sources import chapter_manifest
 
 log = logging.getLogger(__name__)
 
