@@ -68,6 +68,13 @@ describe('the title page head', () => {
     expect(html).toContain('<p class="muted title-home-meta" data-testid="title-meta">Episode 3 · 47 min · Chinese to English · Alex Example&#x27;s · Shared</p>')
   })
 
+  it('keeps a Watch or Listen button beside the step to do for a title with something to play', () => {
+    const linked = { ...drama, media_type: null, original_media: 'video' } as unknown as DramaDetail
+    expect(render(AT.translate, { drama: linked })).toMatch(/data-testid="watch-original"[^>]*>Watch</)
+    expect(render(AT.translate, { drama: { ...linked, original_media: 'audio' } as unknown as DramaDetail })).toContain('>Listen<')
+    expect(render(AT.translate, { drama: { ...linked, original_media: null } as unknown as DramaDetail })).not.toContain('watch-original')
+  })
+
   it('has at most one status chip: the lines worth a look once every line has English', () => {
     expect(render(AT.check).match(/data-testid="title-status"/g)).toHaveLength(1)
     expect(render(AT.check)).toContain('>9 lines worth a look</span>')

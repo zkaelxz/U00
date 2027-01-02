@@ -6152,6 +6152,11 @@ export interface components {
              */
             new_chapters: number;
             /**
+             * Original Media
+             * @description What the title has to play: video (a video file, or a picture kept on YouTube) or audio; null when it has neither. Only set in the Library list and a title's detail.
+             */
+            original_media: ("video" | "audio") | null;
+            /**
              * Owned By Me
              * @description The signed-in viewer may change its sharing: they created it, or they are an admin and it was made at the PC (or they are at the PC). Only set in the Library list.
              */
@@ -6331,6 +6336,11 @@ export interface components {
              * @default 0
              */
             new_chapters: number;
+            /**
+             * Original Media
+             * @description What the title has to play: video (a video file, or a picture kept on YouTube) or audio; null when it has neither. Only set in the Library list and a title's detail.
+             */
+            original_media: ("video" | "audio") | null;
             /**
              * Owned By Me
              * @description The signed-in viewer may change its sharing: they created it, or they are an admin and it was made at the PC (or they are at the PC). Only set in the Library list.
@@ -6604,6 +6614,11 @@ export interface components {
              * @default 0
              */
             new_chapters: number;
+            /**
+             * Original Media
+             * @description What the title has to play: video (a video file, or a picture kept on YouTube) or audio; null when it has neither. Only set in the Library list and a title's detail.
+             */
+            original_media: ("video" | "audio") | null;
             /**
              * Owned By Me
              * @description The signed-in viewer may change its sharing: they created it, or they are an admin and it was made at the PC (or they are at the PC). Only set in the Library list.

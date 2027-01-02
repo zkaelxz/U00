@@ -66,6 +66,22 @@ def test_list_dramas_says_which_titles_have_a_cover(client):
     assert flags == {with_cover: True, without: False}
 
 
+def test_list_and_detail_say_what_a_title_has_to_play(client):
+    # A title added from a link has no media type, so the card and the title page go by what it can play.
+    video = db.create_drama(title_en="Clip")
+    kept = db.create_drama(title_en="Kept")
+    sound = db.create_drama(title_en="Sound")
+    none = db.create_drama(title_en="Text")
+    db.update_drama(video, source_video_filename="v.mp4", audio_filename="a.wav")
+    db.update_drama(kept, audio_filename="a.wav", external_video_id="abcdefghijk")
+    db.update_drama(sound, audio_filename="a.wav")
+    expected = {video: "video", kept: "video", sound: "audio", none: None}
+    listed = {i["id"]: i["original_media"] for i in client.get("/api/library/dramas").json()["items"]}
+    assert listed == expected
+    for did, want in expected.items():
+        assert client.get(f"/api/library/dramas/{did}").json()["original_media"] == want
+
+
 def test_clear_history_needs_confirm_and_keeps_progress(client):
     a = db.create_drama(title_en="A")
     db.save_progress(a, last_line_idx=2, percent_complete=30.0)
