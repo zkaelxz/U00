@@ -152,6 +152,29 @@ class TestRun:
         self._run([_seg(10.0, 14.0)])
         assert "1.3 GB" in self.stages[0] and "first use" in self.stages[0]
 
+    def test_a_run_started_away_skips_a_missing_model_and_says_where_to_get_it(self, monkeypatch):
+        from lib import model_offline
+        monkeypatch.setattr(fuse_retime, "weights_cached", lambda: False)
+        monkeypatch.setattr(fuse_retime, "load_aligner", lambda *a, **k: pytest.fail("an away run may not download"))
+        segs = [_seg(10.0, 14.0)]
+        token = model_offline.set_offline(True)
+        try:
+            out, note, stats = self._run(segs)
+        finally:
+            model_offline.reset(token)
+        assert out is segs and stats is None and self.stages == []
+        assert "not downloaded" in note and "Diagnostics > Models" in note
+
+    def test_a_run_started_away_still_uses_a_model_that_is_on_disk(self, monkeypatch):
+        from lib import model_offline
+        monkeypatch.setattr(fuse_retime, "load_aligner", lambda *a, **k: _Aligner())
+        token = model_offline.set_offline(True)
+        try:
+            _, note, stats = self._run([_seg(10.0, 14.0)])
+        finally:
+            model_offline.reset(token)
+        assert note is None and stats["moved"] == 1
+
     def test_a_download_failure_keeps_the_lines_and_says_why(self, monkeypatch):
         def fail(*a, **k):
             raise whisper_models.ModelDownloadError("Couldn't download the FuseAlign timing model.")

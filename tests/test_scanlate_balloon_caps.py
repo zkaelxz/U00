@@ -27,6 +27,15 @@ def test_only_balloon_kinds_are_capitalised_and_stored_text_is_kept():
     assert boxes[0]["translated_text"] == "Hello there"
 
 
+def test_an_all_capitals_face_sets_japanese_balloons_in_capitals_too_and_keeps_signs_and_sound_effects():
+    boxes = [{"kind": "bubble", "language": "ja", "translated_text": "Hello there"},
+             {"kind": "thought", "translated_text": "Hmm"},
+             {"kind": "sfx", "language": "ja", "translated_text": "Boom"}]
+    shown = scanlate_render._in_balloon_capitals(boxes, all_caps=True)
+    assert [b["translated_text"] for b in shown] == ["HELLO THERE", "HMM", "Boom"]
+    assert boxes[0]["translated_text"] == "Hello there"
+
+
 class TestNeighbouringBalloonsKeepTheirOwnRoom:
     BIG = {"x": 305, "y": 68, "w": 400, "h": 358}
     SMALL = {"x": 204, "y": 304, "w": 224, "h": 200}

@@ -985,7 +985,7 @@ _INIT_DB_MIGRATED_COLUMNS = {
     "line_history": ("small_change", "memory_changes"),
     "presets": ("options_json", "is_default"),
     "series": ("instructions", "owner_user_id", "is_private", "default_settings", "speaker_colours",
-               "speaker_mode", "shared_group_id", "auto_pipeline", "streamer"),
+               "speaker_mode", "shared_group_id", "auto_pipeline", "streamer", "hidden_from_library"),
     "characters": ("ref_audio_filename", "ref_text", "elevenlabs_voice_id", "clone_engine",
                    "voice_design", "offline_voice", "series_character_id", "pronouns"),
     "glossary_terms": ("category", "policy", "enforce_exact", "aliases", "banned_translations"),

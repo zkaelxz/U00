@@ -52,6 +52,12 @@ MERGE_PIECES_SECONDS = 1.0
 RAW_OVERLAP_SECONDS = 0.2
 RAW_TEXT_PREVIEW_CHARS = 80
 MAX_GAPS = 500
+# A line this long with this little text is usually one line stretched over speech it
+# missed (a loop or a dropped stretch); the gap check counts it as covered.
+SPARSE_LINE_SECONDS = 6.0
+SPARSE_LINE_MAX_CHARS_PER_SECOND = 1.5
+# Under this share of the line over detected speech it is a pause, not missed speech.
+SPARSE_LINE_MIN_SPEECH_SHARE = 0.5
 
 _SAMPLE_RATE = 16000
 _CHUNK_SECONDS = 600.0
@@ -122,6 +128,25 @@ def _drop_reasons_in(dropped, start: float, end: float) -> list:
     return reasons
 
 
+def find_sparse_lines(speech, lines) -> list:
+    """Lines of SPARSE_LINE_SECONDS or more with under SPARSE_LINE_MAX_CHARS_PER_SECOND,
+    where the detector hears speech over at least SPARSE_LINE_MIN_SPEECH_SHARE of the line.
+    Singing is not told apart: the detector does not mark it."""
+    rows = []
+    for ln in sorted(lines, key=lambda ln: ln.start):
+        text = (ln.zh or "").strip()
+        seconds = ln.end - ln.start
+        chars = len("".join(text.split()))
+        if not text or seconds < SPARSE_LINE_SECONDS or chars / seconds >= SPARSE_LINE_MAX_CHARS_PER_SECOND:
+            continue
+        heard = seconds - _seconds(_subtract([(ln.start, ln.end)], speech))
+        if heard / seconds < SPARSE_LINE_MIN_SPEECH_SHARE:
+            continue
+        rows.append({"start": round(ln.start, 2), "end": round(ln.end, 2), "seconds": round(seconds, 2),
+                     "chars": chars, "text": text[:RAW_TEXT_PREVIEW_CHARS], "line_id": ln.id})
+    return rows
+
+
 def find_gaps(speech_spans, lines, raw_segments, min_gap_seconds: float, dropped=()) -> dict:
     """Speech with no line over it. `lines`: Line objects (only the ones with
     text count as covering). `raw_segments`: the newest raw transcript's
@@ -146,6 +171,7 @@ def find_gaps(speech_spans, lines, raw_segments, min_gap_seconds: float, dropped
                 gaps.append((start, end, _seconds(group)))
         group = [piece] if piece is not None else []
 
+    sparse = find_sparse_lines(speech, lines)
     ordered = sorted((ln for ln in lines if (ln.zh or "").strip()), key=lambda ln: ln.start)
     rows = []
     for start, end, speech_seconds in gaps:
@@ -174,6 +200,7 @@ def find_gaps(speech_spans, lines, raw_segments, min_gap_seconds: float, dropped
         "covered_percent": round(100.0 * covered_total / speech_total, 1) if speech_total else None,
         "gaps_total": len(rows), "gaps": rows[:MAX_GAPS],
         "raw_available": raw_segments is not None,
+        "sparse_lines_total": len(sparse), "sparse_lines": sparse[:MAX_GAPS],
     }
 
 

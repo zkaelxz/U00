@@ -30,7 +30,7 @@ from api.auth import local_only
 from api.schemas import (
     AutoBackupSettings, AutoBackupSettingsUpdate, BackupFileDramaList, BackupJobStarted,
     BackupNowRequest, DeleteSnapshotDone, DeleteSnapshotRequest, ImportDramasDone,
-    RestoreDramaDone, RestoreDramaRequest, SnapshotDramaList, SnapshotInfo)
+    KeepPreview, RestoreDramaDone, RestoreDramaRequest, SnapshotDramaList, SnapshotInfo)
 from api.schemas import error_responses
 from lib.capped_request import read_capped_form
 from services import auto_backup_copies as abc_
@@ -52,11 +52,18 @@ def get_settings():
     return abs_.settings_overview()
 
 
+@router.get("/settings/keep-preview", dependencies=[local_only()], response_model=KeepPreview,
+            responses=_ERR, summary="The copies a 'keep the newest N' limit would delete")
+def get_keep_preview(keep_copies: int = Query(0, ge=0, le=30)):
+    return abs_.keep_preview(keep_copies)
+
+
 @router.post("/settings", dependencies=[local_only()], response_model=AutoBackupSettings,
              responses=_ERR, summary="Change the automatic backup settings")
 def post_settings(body: AutoBackupSettingsUpdate):
     return abs_.set_settings(enabled=body.enabled, frequency=body.frequency,
-                             include_media=body.include_media, folder=body.folder)
+                             include_media=body.include_media, folder=body.folder,
+                             keep_copies=body.keep_copies, confirm_delete=body.confirm_delete)
 
 
 @router.post("/same-drive-note/dismiss", dependencies=[local_only()], response_model=AutoBackupSettings,

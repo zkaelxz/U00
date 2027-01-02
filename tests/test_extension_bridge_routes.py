@@ -334,7 +334,11 @@ class TestWritePermissions:
         assert made.status_code == 200 and made.json()["series_id"] is None
         auth_service.revoke_permission(u["id"], "library.create")
         r = _client().post(f"{BASE}/title", headers=_auth(token), json=self.ROUTES["title"])
-        assert r.status_code == 200 and r.json()["series_id"] is None and not db.list_series()
+        assert r.status_code == 200 and r.json()["series_id"] is None
+        own = db.get_item_ownership("drama", made.json()["drama_id"])
+        db.create_series("我的漫画", owner_user_id=own["owner_user_id"], is_private=own["is_private"])
+        r = _client().post(f"{BASE}/title", headers=_auth(token), json=self.ROUTES["title"])
+        assert r.json()["series_id"] is None
         auth_service.grant_permission(u["id"], "library.create")
         r = _client().post(f"{BASE}/title", headers=_auth(token), json=self.ROUTES["title"])
         assert r.json()["series_id"] is not None
