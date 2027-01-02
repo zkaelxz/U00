@@ -37,13 +37,14 @@ _expected: dict = {}
 
 
 def positions(image: dict):
-    """(first, last) chapter positions of a picture from its keys ("p4", and the keys of joined slices), or None
-    when the keys do not name positions (the browser extension's address hashes)."""
+    """(first, last) chapter positions of a picture from its keys ("p4", and the keys of joined slices), else from
+    the `position` its sender gave it (the browser extension's keys are address hashes), else None."""
     numbers = []
     for key in [image.get("key"), *(image.get("merged_keys") or [])]:
         match = _KEY.match(key) if isinstance(key, str) else None
         if match is None:
-            return None
+            given = image.get("position")
+            return (given, given) if isinstance(given, int) else None
         numbers.append(int(match.group(1)))
     return (min(numbers), max(numbers)) if numbers else None
 

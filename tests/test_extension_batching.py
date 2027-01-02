@@ -14,9 +14,9 @@ HARNESS = Path(__file__).resolve().parent / "js" / "extension_harness.mjs"
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="needs node")
 
 
-def run(count, reply_src, cap=12, size=4, from_tab=False):
+def run(count, reply_src, cap=12, size=4, from_tab=False, run_id=None, positions=False):
     scenario = json.dumps({"count": count, "cap": cap, "replySrc": reply_src, "size": size,
-                           "fromTab": from_tab})
+                           "fromTab": from_tab, "runId": run_id, "positions": positions})
     out = subprocess.run(["node", str(HARNESS), "batching", scenario],
                          capture_output=True, text=True, timeout=60)
     assert out.returncode == 0, out.stderr
@@ -34,6 +34,17 @@ def test_forty_seven_pages_go_out_in_batches_within_the_cap():
     assert sum(sizes) == 47 and max(sizes) <= 12
     sent = [k for r in got["requests"] for k in r["keys"]]
     assert sent == [f"k{i}" for i in range(47)]
+
+
+def test_a_capture_names_its_run_and_each_picture_keeps_its_position_in_every_batch():
+    got = run(30, ECHO, cap=12, run_id="capture-0001-abcd", positions=True)
+    assert {r["run"] for r in got["requests"]} == {"capture-0001-abcd"}
+    assert [p for r in got["requests"] for p in r["positions"]] == list(range(1, 31))
+
+
+def test_a_run_name_that_is_not_plain_letters_and_digits_is_replaced_by_a_fresh_one():
+    got = run(2, ECHO, run_id="bad id; drop table")
+    assert got["requests"][0]["run"] != "bad id; drop table" and len(got["requests"][0]["run"]) >= 8
 
 
 def test_results_are_merged_in_order_with_totals():

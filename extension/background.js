@@ -77,6 +77,7 @@ const inflight = new Set();
 // Runs the app is still working on. Dropping the connection does not stop the app, so a
 // cancel also names each of them to it.
 const activeRuns = new Set();
+const runRefs = new Map();
 
 function abortSends() {
   for (const runId of activeRuns) {
@@ -455,8 +456,10 @@ function planBatches(images, cap, minSize = 1) {
 // one failing batch must not hide the pages that did arrive. The totals let
 // the popup show sent vs. received vs. stored instead of a bare page count.
 async function sendImages(message, sender) {
-  const runId = crypto.randomUUID();
+  // A capture names its own run so the pictures of all its requests are one run to the app (the seam join).
+  const runId = /^[A-Za-z0-9-]{8,64}$/.test(String(message.runId || "")) ? String(message.runId) : crypto.randomUUID();
   activeRuns.add(runId);
+  runRefs.set(runId, (runRefs.get(runId) || 0) + 1);
   // Each finished page goes straight back to the tab that sent it, so the reader sees it
   // drawn while the rest of the batch is still being worked on.
   const tab = sender && sender.tab;
@@ -467,7 +470,13 @@ async function sendImages(message, sender) {
   try {
     return await sendImagesRun(message, runId, onPage);
   } finally {
-    activeRuns.delete(runId);
+    const left = (runRefs.get(runId) || 1) - 1;
+    if (left > 0) {
+      runRefs.set(runId, left);
+    } else {
+      runRefs.delete(runId);
+      activeRuns.delete(runId);
+    }
   }
 }
 

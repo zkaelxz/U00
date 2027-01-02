@@ -1388,7 +1388,7 @@
 
   // The one message both the visible-pages and whole-chapter paths send, so
   // the worker sees the same shape from either.
-  function sendBatch(items, { dramaId, store, filterPages }) {
+  function sendBatch(items, { dramaId, store, filterPages, runId }) {
     // Only the first send of a run can hold page 1; later batches must not treat their own first page as the cover.
     // Tied to the picture, not the call, so a retry of the same first batch keeps the answer.
     if (state.coverPending === true && items.length > 0) {
@@ -1398,9 +1398,15 @@
     const firstPageIsCover = items.length > 0 && items[0].extracted.hash === state.coverItem;
     return chrome.runtime.sendMessage({
       type: "send",
-      images: items.map(({ extracted }) => (extracted.fetch
-        ? { fetch_url: extracted.url, url: extracted.url, key: extracted.hash }
-        : { data: extracted.data, content_type: extracted.content_type, url: extracted.url, key: extracted.hash })),
+      // One id for a whole capture, and each picture's place in its reading order, so the app can tell that two
+      // pictures are neighbours and join a balloon cut between them (the keys are address hashes).
+      ...(runId ? { runId } : {}),
+      images: items.map(({ extracted, position }) => ({
+        ...(extracted.fetch
+          ? { fetch_url: extracted.url, url: extracted.url, key: extracted.hash }
+          : { data: extracted.data, content_type: extracted.content_type, url: extracted.url, key: extracted.hash }),
+        ...(runId && Number.isInteger(position) ? { position } : {}),
+      })),
       dramaId,
       store,
       sourceUrl: location.href,
@@ -1577,6 +1583,7 @@
       for (const el of entry.elements) if (stillShows(el)) drawOverlay(el, regions);
       drawnEarly.add(page.key);
     };
+    const seamRun = crypto.randomUUID();
     const sendRange = async (batch, range) => {
       run.text = `Translating ${range.from}-${range.to} of ${range.total}...`;
       reportProgress(run.text, (range.from - 1) / range.total);
@@ -1584,7 +1591,7 @@
       // the server's page filter shouldn't second-guess it. The server
       // applies the filter to each request on its own, so a batch is
       // clustered against its own neighbours only.
-      return sendBatch(batch, { dramaId, store, filterPages: images.length > 1 });
+      return sendBatch(batch, { dramaId, store, filterPages: images.length > 1, runId: store === false ? seamRun : undefined });
     };
     // Pictures the app could not download itself (blocked, login only, not reachable): these go
     // again as uploads, below. They are not failures and not counted twice.
@@ -2177,7 +2184,7 @@
           continue;
         }
         seq += 1;
-        entry.item = { extracted, elements: [el], srcKey: drawTargetKey(el, extracted.hash), seq,
+        entry.item = { extracted, elements: [el], position: entry.position, srcKey: drawTargetKey(el, extracted.hash), seq,
                        order: { index: readerIndexOf(el), pos: scroller.positionOf(el) } };
         queue.push(entry.item);
       }
@@ -2187,10 +2194,11 @@
     // Sends queued pages in reading order, a batch at a time, through the
     // same sendInBatches the visible-pages path uses. Returns a failure
     // reason, or "".
+    const seamRun = crypto.randomUUID();
     const sendRange = async (items, range) => {
       sendingNote = ` — translating ${range.from}-${range.to} of ${range.total}`;
       report();
-      return sendBatch(items, { dramaId, store, filterPages: items.length > 1 });
+      return sendBatch(items, { dramaId, store, filterPages: items.length > 1, runId: store === false ? seamRun : undefined });
     };
     const onBatch = async (items, data) => {
       recordAnswers(data);
