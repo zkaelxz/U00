@@ -731,6 +731,59 @@ def move_pages(source_id: int, target_id: int, moves) -> bool:
         conn.close()
 
 
+def reorder_pages(drama_id: int, expected: list, new_order: list) -> bool:
+    """Puts the drama's pages in `new_order` (the same page ids) in ONE transaction, reusing the
+    idx values it already has so gaps stay. False, nothing written, if the drama's pages are no
+    longer exactly `expected` in that order. Each reader's resume page follows the page they were on."""
+    if sorted(expected) != sorted(new_order):
+        raise ValueError("reorder_pages: new_order must hold the same pages")
+    conn = db.get_conn()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        if _page_order(conn, drama_id) != list(expected):
+            conn.rollback()
+            return False
+        slots = [r[0] for r in conn.execute("SELECT idx FROM pages WHERE drama_id = ? ORDER BY idx",
+                                            (drama_id,))]
+        conn.executemany("UPDATE pages SET idx = ? WHERE id = ? AND drama_id = ?",
+                         [(slot, pid, drama_id) for slot, pid in zip(slots, new_order)])
+        where = {pid: n for n, pid in enumerate(new_order, start=1)}
+        db.remap_last_pages(drama_id, lambda old: (where[expected[min(max(old, 1), len(expected)) - 1]],
+                                                   len(expected)), conn=conn)
+        conn.commit()
+        return True
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def delete_pages(drama_id: int, page_ids: list, chapter_ids=()) -> bool:
+    """Removes pages (their regions go with them) and every account's read and bookmark marks on
+    `chapter_ids`, in ONE transaction; readers keep their place. False, nothing written, if a page
+    is no longer on this drama."""
+    conn = db.get_conn()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        before = _page_order(conn, drama_id)
+        if not set(page_ids) <= set(before):
+            conn.rollback()
+            return False
+        conn.executemany("DELETE FROM pages WHERE id = ? AND drama_id = ?",
+                         [(pid, drama_id) for pid in page_ids])
+        conn.executemany("DELETE FROM chapter_marks WHERE drama_id = ? AND chapter_id = ?",
+                         [(drama_id, cid) for cid in chapter_ids])
+        _keep_reading_places(conn, drama_id, before)
+        conn.commit()
+        return True
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
 def page_filenames_by_drama() -> dict:
     """{drama_id: [page filename, ...] in reading order} for every drama with pages, in one query,
     for the Library list's unread chapter count."""
