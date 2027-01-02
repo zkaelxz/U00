@@ -28,7 +28,7 @@ def _gpu_used_mib():
     import subprocess
     try:
         out = subprocess.run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
-                             capture_output=True, text=True, timeout=20).stdout
+                             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=20).stdout
         return max(int(line) for line in out.split() if line.strip().isdigit())
     except Exception:
         return None
