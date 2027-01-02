@@ -50,6 +50,7 @@ def _window_reader(seen):
 def _clean(monkeypatch):
     seams._entries.clear()
     seams._ready.clear()
+    seams._expected.clear()
     monkeypatch.setattr(seams, "HOLD_SECONDS", 0.3)
     yield
     seams._entries.clear()
@@ -122,6 +123,7 @@ def test_a_picture_between_two_seams_gets_both_joins_whichever_pair_arrives_last
     a_image, a = _picture("p10", region_at_bottom=True)
     b_image, b = _picture("p11", region_at_bottom=True, region_at_top=True)
     c_image, c = _picture("p12", region_at_top=True)
+    seams.expect("run-g", [a_image, b_image, c_image])      # the requests have all arrived; only the reading is late
     for image, result in ((a_image, a), (c_image, c), (b_image, b)):
         seams.submit("run-g", image, result, sent.append, token, _window_reader(seen))
     seams.wait(token)
@@ -250,3 +252,20 @@ def test_an_empty_box_at_the_edge_that_shares_no_width_with_the_other_side_is_no
     seams.submit("run-o", lower_image, lower, sent.append, token, _window_reader(seen))
     seams.wait(token)
     assert seen == [] and len(sent) == 2
+
+
+def test_a_first_picture_does_not_wait_for_an_upper_neighbour_the_run_never_sent():
+    sent, token = [], object()
+    image, result = _picture("p16", region_at_top=True)
+    seams.expect("run-p", [image])
+    seams.submit("run-p", image, result, sent.append, token, _window_reader([]))
+    assert len(sent) == 1       # out at once: the only edge with text is the top, and p15 was never sent
+
+
+def test_a_picture_waits_for_an_upper_neighbour_its_run_has_sent():
+    sent, token = [], object()
+    above_image, _ = _picture("p16", region_at_bottom=True)
+    image, result = _picture("p17", region_at_top=True)
+    seams.expect("run-q", [above_image, image])
+    seams.submit("run-q", image, result, sent.append, token, _window_reader([]))
+    assert sent == []

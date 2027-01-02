@@ -1235,6 +1235,7 @@ def _translate_all(decoded: list, job: dict, on_page=None) -> list:
     outcomes: list[tuple[str, dict | None]] = [("stopped", None)] * len(decoded)
     report_lock = threading.Lock()
     seam_token = object()
+    quick_read_seams.expect(job["run_id"], decoded)
 
     def work(first):
         count = quick_read_pairs.unit_ends(decoded, first)
