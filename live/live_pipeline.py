@@ -359,7 +359,8 @@ class TranslationWorker:
     the session."""
 
     def __init__(self, translator, board: CueBoard, stage: Stage, stats: LagStats, note,
-                 cancelled, wake: threading.Event):
+                 cancelled, wake: threading.Event, keep=None):
+        self._keep = keep
         self._translator, self._board, self._stage, self._stats = translator, board, stage, stats
         self._note, self._cancelled, self._wake = note, cancelled, wake
         self._cond = threading.Condition()
@@ -489,7 +490,18 @@ class TranslationWorker:
                                            queue_wait=picked - work.queued_at,
                                            queue_depth=len(works) - 1 - pos)
                 self._stats.chunk_done(work.audio, total)
+                self._keep_chunk(work, total, queue_wait=picked - work.queued_at)
         return True
+
+    def _keep_chunk(self, work, total: float, queue_wait: float) -> None:
+        if self._keep is None:
+            return
+        try:
+            self._keep.chunk(work.idx, work.cues, {
+                "audio_s": round(work.audio, 2), "whisper_s": round(work.timing.whisper, 2),
+                "queue_wait_s": round(queue_wait, 2), "total_s": round(total, 2)})
+        except Exception:
+            pass   # a debugging copy must never stop a caption
 
     def _fail(self, cues: list, idx: int, exc: Exception) -> None:
         from engine_backends.shared import redact_secrets
@@ -507,10 +519,10 @@ class TranslationWorker:
 
 
 @contextlib.contextmanager
-def translation_worker(translator, board, stage, stats, note, cancelled, wake):
+def translation_worker(translator, board, stage, stats, note, cancelled, wake, keep=None):
     """A worker that is always ended (abandoned unless finish() ran) on the way
     out, however the capture loop leaves."""
-    worker = TranslationWorker(translator, board, stage, stats, note, cancelled, wake)
+    worker = TranslationWorker(translator, board, stage, stats, note, cancelled, wake, keep)
     try:
         yield worker
     finally:

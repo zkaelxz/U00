@@ -848,7 +848,8 @@ class _LiveRun(ChunkCaptioner):
                  engine, use_gpu, poll_interval, cookies_browser, cookies_file, overlap_seconds,
                  max_seconds, stream_url_check, proxy, report_stage, reply_without_thinking,
                  report_note, whisper_clock, report_stats, term_hints, spend_guard,
-                 delayed_player, report_player=None, auto_languages=None):
+                 delayed_player, report_player=None, auto_languages=None, keep_captions=False):
+        self.keep_captions = keep_captions
         self.job_id = job_id
         self.follower = live_language.LanguageFollower(auto_languages) \
             if source_language == live_language.AUTO else None
@@ -1035,10 +1036,11 @@ class _LiveRun(ChunkCaptioner):
                                         self.reply_without_thinking, self.term_hints,
                                         self.spend_guard)
         control = live_pipeline.register(self.job_id)
+        keep = self._open_keep()
         try:
             with live_pipeline.translation_worker(
                     self.translator, self.board, self.stage, self.stats, self.note,
-                    self.should_stop, control.wake) as worker:
+                    self.should_stop, control.wake, keep) as worker:
                 if self.source_url is None:
                     raise RuntimeError("source_url is set before capture starts")
                 lead_in = live_audio.first_chunk_lead_in(self.segment_seconds, self.source_language)
@@ -1061,10 +1063,27 @@ class _LiveRun(ChunkCaptioner):
             _cancel_check_var.reset(cancel_token)
             abort_check_var.reset(abort_token)
             try:
-                self.log.ended(self._end_reason(sys.exc_info()[1], control))
+                reason = self._end_reason(sys.exc_info()[1], control)
+                self.log.ended(reason)
+                if keep is not None:
+                    keep.ended(reason)
             except Exception:
                 pass   # a logging slip must never skip stopping ffmpeg below
             self._wind_down()
+
+    def _open_keep(self):
+        if not self.keep_captions:
+            return None
+        from live import live_keep
+        try:
+            return live_keep.KeptSession(self.job_id, {
+                "language": self.source_language, "whisper": self.whisper_size,
+                "engine": getattr(self.engine, "name", None), "model": getattr(self.engine, "model", None),
+                "segment_s": self.segment_seconds, "overlap_s": self.overlap_seconds,
+                "reply_without_thinking": bool(self.reply_without_thinking),
+                "delayed_player": bool(self.delayed_player), "gpu": bool(self.use_gpu)})
+        except OSError:
+            return None   # a full or locked disk must not stop the captions
 
     def _out_dir_has_files(self):
         try:
@@ -1445,7 +1464,7 @@ def run_live_job(job_id: str, url: str, out_dir: str, segment_seconds: int,
                   stream_url_check=None, proxy: str | None = None, report_stage=None,
                   reply_without_thinking: bool = True, report_note=None, whisper_clock=None,
                   report_stats=None, term_hints=None, spend_guard=None, delayed_player=False,
-                  report_player=None, auto_languages=None):
+                  report_player=None, auto_languages=None, keep_captions=False):
     """
     The background-thread target (see job_launch.start_job). Runs
     until request_cancel(job_id) is set, live_pipeline.request_finish(job_id)
@@ -1516,7 +1535,8 @@ def run_live_job(job_id: str, url: str, out_dir: str, segment_seconds: int,
                             engine, use_gpu, poll_interval, cookies_browser, cookies_file,
                             overlap_seconds, max_seconds, stream_url_check, proxy, report_stage,
                             reply_without_thinking, report_note, whisper_clock, report_stats,
-                            term_hints, spend_guard, delayed_player, report_player, auto_languages)
+                            term_hints, spend_guard, delayed_player, report_player, auto_languages,
+                            keep_captions)
         live_run.run()
     finally:
         if live_run is not None:

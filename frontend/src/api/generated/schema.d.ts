@@ -4857,6 +4857,11 @@ export interface components {
             /** Developer Mode */
             developer_mode: boolean;
             /**
+             * Live Keep Captions
+             * @default false
+             */
+            live_keep_captions: boolean;
+            /**
              * Quick Read Keep Pages
              * @default false
              */
@@ -4866,6 +4871,8 @@ export interface components {
         DeveloperModeSettingsUpdate: {
             /** Developer Mode */
             developer_mode?: boolean | null;
+            /** Live Keep Captions */
+            live_keep_captions?: boolean | null;
             /** Quick Read Keep Pages */
             quick_read_keep_pages?: boolean | null;
         };
@@ -10499,6 +10506,18 @@ export interface components {
             };
             /** Whisper Sizes */
             whisper_sizes: string[];
+        };
+        /** LiveKeepCleared */
+        LiveKeepCleared: {
+            /** Deleted */
+            deleted: number;
+        };
+        /** LiveKeepUsage */
+        LiveKeepUsage: {
+            /** Bytes */
+            bytes: number;
+            /** Sessions */
+            sessions: number;
         };
         /** LiveLanguage */
         LiveLanguage: {

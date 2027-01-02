@@ -216,6 +216,39 @@ class TestTranslationOnItsOwnThread:
                     done_order.append(c["id"])
         assert done_order == sorted(done_order)
 
+    def test_a_session_started_with_keep_captions_saves_each_chunks_text_and_english(
+            self, job, monkeypatch, tmp_path):
+        import json
+        from live import live_keep
+        kept = tmp_path / "kept"
+        kept.mkdir()
+        monkeypatch.setattr(live_keep, "_folder", lambda: str(kept))
+        stream, start = job
+        _whisper_by_chunk(monkeypatch, cues_per_chunk=1)
+        stream.add(3)
+        assert start("live_kept", Gate(), keep_captions=True)
+        assert _wait(lambda: [c["translation"] for c in _result("live_kept")] == ["done"] * 2)
+        assert live_pipeline.request_finish("live_kept")
+        assert _wait(lambda: any(
+            json.loads(line)["kind"] == "end"
+            for f in kept.glob("*.jsonl") for line in f.read_text(encoding="utf-8").splitlines()))
+        [path] = list(kept.glob("*.jsonl"))
+        rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+        assert rows[0]["setup"]["language"] == "zh"
+        cues = [cue for row in rows if row["kind"] == "chunk" for cue in row["cues"]]
+        # Stop also captions the chunk still waiting, so there can be one more than was shown.
+        assert [(c["text"], c["english"]) for c in cues][:2] == [("c0l0", "EN c0l0"), ("c1l0", "EN c1l0")]
+
+    def test_a_session_without_keep_captions_writes_nothing(self, job, monkeypatch, tmp_path):
+        from live import live_keep
+        monkeypatch.setattr(live_keep, "_folder", lambda: str(tmp_path))
+        stream, start = job
+        _whisper_by_chunk(monkeypatch, cues_per_chunk=1)
+        stream.add(2)
+        assert start("live_unkept", Gate())
+        assert _wait(lambda: [c["translation"] for c in _result("live_unkept")] == ["done"])
+        assert list(tmp_path.glob("*.jsonl")) == []
+
     def test_a_failed_translation_keeps_the_transcript_with_a_redacted_note(self, job, monkeypatch):
         stream, start = job
         _whisper_by_chunk(monkeypatch, cues_per_chunk=1)
