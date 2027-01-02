@@ -301,6 +301,10 @@ def _hangul_fallback_read(text: str, box: dict, source_language: str, kwargs: di
     return None
 
 
+# Of the padding that the reader adds, so a box the join cut still counts as on the edge.
+_EDGE_SLIVER_PX = 6
+
+
 def _ocr_scored(image_path: str, box: dict, source_language: str, **kwargs) -> str:
     """ocr_box_region() that also records the read's confidence on the box, None when the
     backend gives none, so a later step can tell which text deserves a second look."""
@@ -325,6 +329,8 @@ def _korean_balloon_read(image_path: str, box: dict, kwargs: dict, name_memory: 
     has Hangul, which also drops the stray marks. Hayai spells an invented name as a common word (a name read as a similar-looking word),
     so `name_memory` puts RapidOCR's syllable back where an earlier box of the run backs it."""
     rapid = _ocr_scored(image_path, box, "ko", **{**kwargs, "backend": "rapidocr"})
+    if not rapid.strip() and _touches_page_edge(box, kwargs.get("image")):
+        return rapid  # a sliver cut by a page join: Hayai writes words or junk from half a line
     try:
         hayai = ocr_box_region(image_path, box, "ko", **{**kwargs, "backend": "hayai_ocr"}).strip()
     except HeadroomError:
@@ -334,6 +340,13 @@ def _korean_balloon_read(image_path: str, box: dict, kwargs: dict, name_memory: 
     if not _HANGUL.search(hayai) or reads_as_stamp(rapid) or (rapid.strip() and not _HANGUL.search(rapid)):
         return rapid
     return name_memory.correct(hayai, rapid) if name_memory is not None else hayai
+
+
+def _touches_page_edge(box: dict, page) -> bool:
+    if page is None:
+        return False
+    height = page.shape[0]
+    return box["y"] <= _EDGE_SLIVER_PX or box["y"] + box["h"] >= height - _EDGE_SLIVER_PX
 
 
 def _keep_watermark_reading(image_path: str, box: dict, source_language: str, text: str, kwargs: dict) -> str:
