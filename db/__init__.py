@@ -842,6 +842,8 @@ from db.comic_pages import (  # noqa: F401
     page_filenames_by_drama,
     get_page,
     move_pages,
+    reorder_pages,
+    delete_pages,
     BUBBLE_EDIT_FIELDS,
     update_bubble_fields,
     update_bubbles_together,

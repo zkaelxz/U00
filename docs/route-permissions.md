@@ -235,6 +235,8 @@ One row per route (`METHOD /path`), sorted by path and then method, and no count
 | `POST /api/dramas/duplicates/scan` | admin.library |
 | `POST /api/dramas/same` | library.create |
 | `DELETE /api/dramas/{drama_id}` | local_only() |
+| `POST /api/dramas/{drama_id}/chapters/delete` | local_only() |
+| `POST /api/dramas/{drama_id}/chapters/reorder` | local_only() |
 | `GET /api/dramas/{drama_id}/cover` | library.read |
 | `POST /api/dramas/{drama_id}/cover` | media.upload |
 | `POST /api/dramas/{drama_id}/cover/from-site` | lines.edit |
