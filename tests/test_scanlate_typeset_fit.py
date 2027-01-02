@@ -219,6 +219,8 @@ def test_a_roomy_balloon_with_little_text_keeps_its_size(monkeypatch):
 
 
 def test_long_text_in_a_narrow_oval_is_not_set_edge_to_edge_or_in_cut_words(monkeypatch):
+    # The side pad also keeps text off the rim; zeroed so this test pins only the fill cap.
+    monkeypatch.setattr(scanlate_text_layout.scanlate_tuning, "TYPESET_OVAL_SIDE_PAD_EM", 0.0)
     with monkeypatch.context() as m:
         free = _fitted(150, 270, LONG, 50, m, max_fill=10)
     capped_size = _fitted(150, 270, LONG, 50)
@@ -336,3 +338,15 @@ def test_turning_squeeze_off_restores_the_plain_fit(monkeypatch):
 def test_a_style_without_squeeze_is_the_plain_style():
     from scanlate.scanlate_fonts import TypesetStyle
     assert TypesetStyle().squeeze is True and TypesetStyle(squeeze=False).squeeze is False
+
+
+def test_text_in_an_oval_keeps_clear_of_the_rim():
+    img, rep = Image.new("RGB", (400, 300), "white"), {}
+    mask = _oval(400, 300)
+    scanlate_text_layout.render_text_in_box(img, {"x": 0, "y": 0, "w": 400, "h": 300}, "WHY IS UNNIE CRYING?",
+                                            font_size=60, mask=mask, report=rep)
+    dark = np.array(img.convert("L")) < 128
+    cols = np.nonzero(dark.any(axis=0))[0]
+    rows = np.nonzero(dark.any(axis=1))[0]
+    widest_free = mask[rows[0]:rows[-1] + 1].sum(axis=1).max()
+    assert cols[-1] - cols[0] < 0.9 * widest_free

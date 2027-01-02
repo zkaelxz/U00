@@ -169,7 +169,7 @@ def _layout_round(draw, text: str, mask, font_size: int, load_font, style=_PLAIN
     # that is allowed only as a last resort.
     # The side padding holds only down to the comfortable size: in a balloon too narrow for it
     # there, text reaching the outline reads better than text shrunk below that size.
-    pad_em = scanlate_tuning.TYPESET_SIDE_PAD_EM if _has_notch(mask) else 0.0
+    pad_em = scanlate_tuning.TYPESET_SIDE_PAD_EM if _has_notch(mask) else scanlate_tuning.TYPESET_OVAL_SIDE_PAD_EM
     passes = ((False, comfort, True, pad_em), (True, comfort, False, pad_em))
     if pad_em:
         passes += ((False, comfort, True, 0.0), (True, comfort, False, 0.0))

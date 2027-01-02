@@ -531,8 +531,10 @@ FLOATING_ROOM_SPECK_VIEW_PX = 61
 FLOATING_ROOM_SPECK_SHARE = 0.004
 # In a balloon with a notch, lobe or tail, each line keeps this share of its lettering's height
 # clear of the outline on both sides; with the outline margin alone, one long line ran from edge to
-# edge of a round lobe. Ovals get none: there it only shrank text that already fitted.
-TYPESET_SIDE_PAD_EM = 0.25
+# edge of a round lobe. Ovals get a smaller share: with none, the widest line touched the rim of round
+# and spiky balloons (owner, 2027-01-02); the comfortable-size fallback passes still drop it when text would shrink.
+TYPESET_SIDE_PAD_EM = 0.6
+TYPESET_OVAL_SIDE_PAD_EM = 0.45
 # Lettering is followed when the angle at which its ink lines up into the sharpest rows is
 # between MIN and MAX degrees and lines it up at least MIN_GAIN times better than level
 # does; a flatter slant is scan noise and a steeper one is a vertical column. A mark
