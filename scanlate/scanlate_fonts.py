@@ -42,6 +42,8 @@ _WINDOWS_FONTS = os.path.join(os.environ.get("WINDIR") or "C:\\Windows", "Fonts"
 # read from the data folder's fonts/ (put there by hand, or adopted once from an older install's own
 # assets/fonts/ by _adopt_older_fonts). Bangers (OFL, assets/fonts/) is the only bundled face.
 _BUNDLED_FONTS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "fonts")
+# Letters and outline closer in brightness than this merge into a blob, so the line keeps its plain outline.
+_MIN_EDGE_LUMA_GAP = 130
 _UNBUNDLED_FACES = ("AnimeAce-Regular.ttf", "AnimeAce-Bold.ttf", "CCWildWords-Regular.ttf", "CCWildWords-Bold.ttf")
 
 
@@ -213,17 +215,20 @@ class TypesetStyle:
         or the search below would have no sizes to try."""
         return min(self.scaled(max(floor, self.min_font)), font_size)
 
-    # Grey level of the flat paper the lettering stands on, when the caller knows it; see on_ground.
+    # Grey level of the flat paper the lettering stands on, and the outline colour the original lettering had, when
+    # the caller knows them; see on_ground.
     ground_luma: float | None = None
+    edge_colour: tuple | None = None
 
-    def on_ground(self, luma: float | None) -> "TypesetStyle":
+    def on_ground(self, luma: float | None, edge_colour=None) -> "TypesetStyle":
         """This style for lettering on flat ground of grey level `luma`: the outline follows the ground, not the
         fill, so the same purple gets the same outline on white paper whichever side of the fill threshold
-        it falls, and lettering that already reads well is not made heavier. None leaves the style as it is."""
-        if luma is None or not self.stroke:
+        it falls, and lettering that already reads well is not made heavier. `edge_colour`: the colour the
+        original lettering was outlined in, which the outline then keeps. None for both leaves the style as it is."""
+        if not self.stroke or (luma is None and edge_colour is None):
             return self
         copy = TypesetStyle.__new__(TypesetStyle)
-        copy.__dict__.update(self.__dict__, ground_luma=luma)
+        copy.__dict__.update(self.__dict__, ground_luma=luma, edge_colour=tuple(edge_colour) if edge_colour else None)
         return copy
 
     def draw_text(self, draw, xy, text, font, fill) -> None:
@@ -238,8 +243,21 @@ class TypesetStyle:
             # balloon an edge only half as bright as itself, so it cleans the letters' edge without a heavy line.
             shade = 255 if self.ground_luma >= 127 else round(self.ground_luma * 0.5)
             edge = (shade, shade, shade)
-        draw.text(xy, text, font=font, fill=fill, stroke_width=max(1, round(getattr(font, "size", 14) / 14)),
-                  stroke_fill=edge)
+        width = max(1, round(getattr(font, "size", 14) / 14))
+        if self.edge_colour is not None and _contrasts(fill, self.edge_colour):
+            edge = self.edge_colour
+        draw.text(xy, text, font=font, fill=fill, stroke_width=width, stroke_fill=edge)
+
+
+def _luma(colour) -> float:
+    r, g, b = colour[:3]
+    return 0.299 * r + 0.587 * g + 0.114 * b
+
+
+def _contrasts(fill, edge) -> bool:
+    """Whether letters of `fill` stay readable inside an outline of `edge`: close shades merge into one blob, so
+    the line is then left with its plain outline."""
+    return isinstance(fill, tuple) and abs(_luma(fill) - _luma(edge)) >= _MIN_EDGE_LUMA_GAP
 
 
 _PLAIN = TypesetStyle()

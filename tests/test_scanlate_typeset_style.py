@@ -290,3 +290,43 @@ def test_flat_ground_luma_is_none_over_art():
     assert R._flat_ground_luma(Image.new("RGB", (60, 60), (250, 250, 250)), box) == 250
     noise = Image.fromarray(np.random.default_rng(3).integers(0, 255, (60, 60, 3), dtype=np.uint8))
     assert R._flat_ground_luma(noise, box) is None
+
+
+def test_outline_keeps_the_original_edge_colour_and_the_fill():
+    from PIL import ImageDraw
+    page = Image.new("RGB", (160, 60), (110, 110, 115))
+    style = TypesetStyle(stroke=True).on_ground(None, (76, 44, 78))
+    style.draw_text(ImageDraw.Draw(page), (10, 5), "NOW", ImageFont.load_default(34), (255, 255, 255))
+    colours = set(page.getdata())
+    assert (255, 255, 255) in colours and (76, 44, 78) in colours
+    assert TypesetStyle(stroke=False).on_ground(None, (1, 2, 3)).edge_colour is None
+
+
+def test_original_edge_colour_is_read_from_white_letters_ringed_by_one_colour():
+    import cv2
+    from scanlate.scanlate_ink import sampled_edge_colour
+    ground = np.full((140, 200, 3), (110, 105, 110), np.uint8)
+    letters = np.zeros((140, 200), np.uint8)
+    cv2.putText(letters, "NOW", (15, 100), cv2.FONT_HERSHEY_SIMPLEX, 2.2, 255, 6)
+    ground[cv2.dilate(letters, np.ones((9, 9), np.uint8)) > 0] = (78, 44, 76)   # RGB (76, 44, 78) in BGR order
+    ground[letters > 0] = (255, 255, 255)
+    box = {"x": 0, "y": 0, "w": 200, "h": 140}
+    found = sampled_edge_colour(ground, box)
+    assert found is not None and abs(found[0] - 76) < 15 and abs(found[1] - 44) < 15
+    paper = np.full((140, 200, 3), 250, np.uint8)
+    cv2.putText(paper, "NOW", (15, 100), cv2.FONT_HERSHEY_SIMPLEX, 2.2, (170, 107, 118), 5)  # plain purple
+    assert sampled_edge_colour(paper, box) is None
+
+
+def _stroke_fill_pixels(fill, edge_colour=None, size=40):
+    from PIL import Image, ImageDraw, ImageFont
+    font = ImageFont.load_default(size)
+    img = Image.new("RGB", (200, 80), (255, 255, 255))
+    style = TypesetStyle(stroke=True).on_ground(250, edge_colour)
+    style.draw_text(ImageDraw.Draw(img), (5, 5), "HI", font, fill)
+    return set(img.getdata())
+
+
+def test_letters_and_outline_of_close_brightness_keep_the_plain_outline():
+    """Blue letters in a blue outline merge into a blob, so the original's edge colour is ignored."""
+    assert (40, 40, 200) not in _stroke_fill_pixels((60, 60, 190), (40, 40, 200))
