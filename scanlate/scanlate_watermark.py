@@ -42,7 +42,7 @@ _SITE_NAMES = ("newtoki", "뉴토끼", "newtojuso", "뉴토주소", "toonkor", "
                "拷贝漫画", "拷貝漫畫", "mangadex", "twmanga", "kuaikan", "快看漫画", "快看漫畫",
                "bilibili", "pixiv", "kakaopage", "naver", "ridibooks", "lofter",
                "weibo", "dmzj", "dongmanmanhua", "manhua", "baozimanhua", "包子漫畫",
-               "奇漫屋", "六漫画", "mangabuddy", "mangakakalot", "manganato")
+               "奇漫屋", "六漫画", "漫画村", "mangabuddy", "mangakakalot", "manganato")
 
 # Reader-site ads read as dialogue once translated. "Fastest webtoon" and
 # "search on Google" are the ad's own phrases, rare in a story. OCR of a small
@@ -112,6 +112,12 @@ def _close_to_form(text: str, form: str) -> bool:
     # what follows is an ending ("미리보기는", "웹툰 보기 싫어").
     unmisread = bool(blocks) and kept == blocks[-1].a + blocks[-1].size
     return not (unmisread and kept <= _MAX_WORDLIKE_FRAGMENT)
+
+
+# Hayai OCR reads the stylised Japanese page stamp as three kanji ending in 村 with 画 or 面 before it,
+# a different first kanji from one stamp variant to the next, so the bare name alone would miss most pages.
+# Only a box the detector called a sign counts: the same shape can be a real place name in a balloon.
+_CJK_STAMP_MISREAD = re.compile(r"[\u4e00-\u9fff][画面]村")
 
 
 def _resembles_stamp(line: str) -> bool:
@@ -196,7 +202,8 @@ def flag_site_marks(regions: list, earlier_pages: Sequence[list] = (), width: in
     for region in regions:
         if region.get("skip") or not (region.get("source_text") or "").strip():
             continue
-        mark = looks_like_site_mark(region["source_text"]) or _resembles_stamp(region["source_text"])
+        mark = (looks_like_site_mark(region["source_text"]) or _resembles_stamp(region["source_text"])
+                or (region.get("kind") == "sign" and bool(_CJK_STAMP_MISREAD.fullmatch(_normal(region["source_text"])))))
         lines = region["source_text"].splitlines()
         if not mark and len(lines) > 1 and any(
                 _STAMP_LINE.match(_normal(ln)) or _resembles_stamp(ln) for ln in lines):

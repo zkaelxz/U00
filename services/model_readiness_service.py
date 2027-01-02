@@ -202,7 +202,7 @@ def ocr_ready(backend: str, paddle_lang: str) -> bool:
         return hf_model_ready(ocr.QWEN3_VL_REPOS[backend])
     if backend == "paddle":
         return _paddle_ready(paddle_lang)
-    if backend == "rapidocr":
+    if backend in ("rapidocr", "rapidocr+hayai"):
         return rapidocr_ready("ko" if paddle_lang == "korean" else "zh", medium=True)
     return True   # Tesseract is a program the owner installs; nothing downloads.
 
@@ -404,6 +404,6 @@ def for_scanlate(drama_id: int, detect_backend: str = "auto", art_captions: bool
     if detect_backend == "ml":
         needs.append(bubble_detector_ready)
     # RapidOCR reads the captions with the models it already needs for the page.
-    if art_captions and backend not in ("paddle", "rapidocr"):
+    if art_captions and backend not in ("paddle", "rapidocr", "rapidocr+hayai"):
         needs.append(_need(ocr_ready, "paddle", ocr._PADDLE_LANG_BY_SOURCE.get(language, "ch")))
     return needs

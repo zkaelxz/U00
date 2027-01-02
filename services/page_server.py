@@ -749,7 +749,7 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
                     source_url: str = "", source_language: str = "",
                     store: bool = True, member: bool = False, typeset: bool = False,
                     typeset_style=None, turn=page_turns.UNORDERED,
-                    typeset_max_width: int | None = None, cover: bool = False, cut_edges=(), cover_confirmed: bool = False) -> dict:
+                    typeset_max_width: int | None = None, cover: bool = False, cut_edges=(), cover_confirmed: bool = False, name_memory=None) -> dict:
     """One image, end to end: detect + OCR + translate, optionally stored
     into a drama first so the library keeps the real page and its
     bubbles.
@@ -830,7 +830,8 @@ def translate_image(data: bytes, content_type: str, drama_id=None,
                     art_captions_max_regions=_ART_CAPTION_MAX_REGIONS,
                     art_caption_stamps=False, small_sound_words=True,
                     tesseract_cmd=config.get("tesseract_cmd") or None,
-                    page_id=(page or {}).get("id"), right_to_left=_title_reads_right_to_left(lang, drama))
+                    page_id=(page or {}).get("id"), right_to_left=_title_reads_right_to_left(lang, drama),
+                    name_memory=name_memory)
                 read_seconds = time.monotonic() - read_started
                 page_capture_checks.leave_cut_lines(bubbles, cut_edges, data)
                 # Saved before release so a re-capture or Redo finds the read.
