@@ -121,6 +121,18 @@ def configured_origins(adapter_cls) -> list:
     return store.domain_list(adapter_cls.name) or [origin(u) for u in adapter_cls.base_urls]
 
 
+def current_homepage(adapter_cls) -> str:
+    """The site link to show: the address the app uses now. A class's `homepage` is the built-in
+    address, which goes stale after the site moves and the list or last-good address follows it."""
+    try:
+        first = _ordered(adapter_cls.name, configured_origins(adapter_cls))[:1]
+    except Exception:
+        return adapter_cls.homepage
+    if not first or not (store.domain_list(adapter_cls.name) or store.last_good_domain(adapter_cls.name)):
+        return adapter_cls.homepage
+    return first[0]
+
+
 def _failed_since_key(source: str) -> str:
     return f"source_domain_failed_since.{source}"
 
