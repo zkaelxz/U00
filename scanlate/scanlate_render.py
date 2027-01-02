@@ -922,7 +922,7 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
         extra: dict[str, Any] = ({"dark": _dark_under(gray, b, shape_mask.shape)}
                                  if shape_mask is not None and gray is not None and _symmetrised(shape_mask) is not None
                                  else {})
-        box_style = style.for_box(b)
+        box_style = style.for_box(b).on_ground(_flat_ground_luma(pil_img, b) if style.stroke else None)
         render_text_in_box(target, _lettering_box(gray, b) if shape_mask is None else b, b["translated_text"],
                            font_size=size, font_path=font_path,
                            font_category=b.get("font_category") or "regular",
@@ -988,6 +988,19 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
             faded = pil_img.crop(region)
             _fade_lettering(before, faded, *fade)
             pil_img.paste(faded, region[:2])
+
+
+def _flat_ground_luma(page, b: dict) -> float | None:
+    """The grey level of the paper under `b`'s lettering, or None when the box holds art: most of it lies
+    within FLAT_GROUND_SPREAD of its median (the lettering and the balloon's rim are the rest)."""
+    x0, y0 = max(0, int(b["x"])), max(0, int(b["y"]))
+    x1, y1 = min(page.width, int(b["x"] + b["w"])), min(page.height, int(b["y"] + b["h"]))
+    if x1 - x0 < 4 or y1 - y0 < 4:
+        return None
+    ground = np.asarray(page.crop((x0, y0, x1, y1)).convert("L"), float)
+    median = float(np.median(ground))
+    near = float((abs(ground - median) <= scanlate_tuning.FLAT_GROUND_SPREAD).mean())
+    return median if near >= scanlate_tuning.FLAT_GROUND_SHARE else None
 
 
 def _keeps_its_edge(b: dict, fill) -> bool:

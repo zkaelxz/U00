@@ -150,14 +150,33 @@ class TypesetStyle:
         or the search below would have no sizes to try."""
         return min(self.scaled(max(floor, self.min_font)), font_size)
 
+    # Grey level of the flat paper the lettering stands on, when the caller knows it; see on_ground.
+    ground_luma: float | None = None
+
+    def on_ground(self, luma: float | None) -> "TypesetStyle":
+        """This style for lettering on flat ground of grey level `luma`: the outline follows the ground, not the
+        fill, so the same purple gets the same outline on white paper whichever side of the fill threshold
+        it falls, and lettering that already reads well is not made heavier. None leaves the style as it is."""
+        if luma is None or not self.stroke:
+            return self
+        copy = TypesetStyle.__new__(TypesetStyle)
+        copy.__dict__.update(self.__dict__, ground_luma=luma)
+        return copy
+
     def draw_text(self, draw, xy, text, font, fill) -> None:
         if not self.stroke:
             draw.text(xy, text, font=font, fill=fill)
             return
         # Outline in the colour that contrasts with the fill, so it reads on any balloon.
         light = sum(fill[:3]) / 3 > 127 if isinstance(fill, tuple) else False
+        edge = (0, 0, 0) if light else (255, 255, 255)
+        if self.ground_luma is not None:
+            # On flat ground the outline is near the ground's own shade: light paper keeps a white edge, a dark
+            # balloon an edge only half as bright as itself, so it cleans the letters' edge without a heavy line.
+            shade = 255 if self.ground_luma >= 127 else round(self.ground_luma * 0.5)
+            edge = (shade, shade, shade)
         draw.text(xy, text, font=font, fill=fill, stroke_width=max(1, round(getattr(font, "size", 14) / 14)),
-                  stroke_fill=(0, 0, 0) if light else (255, 255, 255))
+                  stroke_fill=edge)
 
 
 _PLAIN = TypesetStyle()
