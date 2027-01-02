@@ -79,6 +79,21 @@ class TestFindGaps:
         assert gaps["raw_available"] is False
         assert gaps["gaps"][0]["raw_status"] == "unknown"
 
+    def test_a_long_nearly_empty_line_over_speech_is_listed_apart_from_gaps(self):
+        speech = [(0.0, 30.0)]
+        lines = [L(0, 0.0, 12.0, zh="热"),              # 12 s, 1 char: stretched over speech
+                 L(1, 12.0, 20.0, zh="这是一句完整的话" * 3),  # 8 s, 24 chars: fine
+                 L(2, 20.0, 25.0, zh="嗯"),              # 5 s: under the length limit
+                 L(3, 25.0, 30.0, zh="好")]
+        report = svc.find_gaps(speech, lines, None, 2.0)
+        assert report["gaps"] == []
+        assert [(r["line_id"], r["chars"], r["seconds"]) for r in report["sparse_lines"]] == [(1, 1, 12.0)]
+        assert report["sparse_lines_total"] == 1
+
+    def test_a_long_sparse_line_over_silence_is_not_listed(self):
+        lines = [L(0, 0.0, 12.0, zh="热")]
+        assert svc.find_gaps([(0.0, 3.0)], lines, None, 2.0)["sparse_lines"] == []
+
     def test_no_speech_means_no_percent(self):
         report = svc.find_gaps([], [L(0, 0.0, 1.0)], [], 2.0)
         assert report["covered_percent"] is None and report["gaps"] == []

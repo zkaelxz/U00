@@ -6,6 +6,7 @@ import type { components } from '../api/generated/schema'
 type Schemas = components['schemas']
 
 export type SpeechCoverageGap = Schemas['SpeechCoverageGap']
+export type SpeechCoverageSparseLine = Schemas['SpeechCoverageSparseLine']
 export type SpeechCoverageReport = Schemas['SpeechCoverageReport']
 export type SpeechCoverageStatus = Schemas['SpeechCoverageStatus']
 export type RawStatus = SpeechCoverageGap['raw_status']
