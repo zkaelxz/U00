@@ -484,7 +484,24 @@ _bot_blocked_until = float("-inf")
 
 
 def _bot_block_active(url: str) -> bool:
-    return _is_youtube(url) and _clock() < _bot_blocked_until
+    return _is_youtube(url) and youtube_bot_check_remembered()
+
+
+def youtube_bot_check_remembered() -> bool:
+    """Whether YouTube answered a login-free try with its bot check within BOT_MEMORY_SECONDS.
+    Downloads and followed-channel checks share it: one refusal means the connection is blocked for both."""
+    return _clock() < _bot_blocked_until
+
+
+def remember_youtube_bot_check() -> None:
+    global _bot_blocked_until
+    _bot_blocked_until = _clock() + BOT_MEMORY_SECONDS
+
+
+def forget_youtube_bot_check() -> None:
+    """After a login-free try that YouTube answered normally."""
+    global _bot_blocked_until
+    _bot_blocked_until = float("-inf")
 
 
 def _note_bot_check(url: str, result: dict) -> None:
