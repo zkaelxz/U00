@@ -139,12 +139,3 @@ def test_without_the_finder_model_no_second_pass_is_tried(monkeypatch, tmp_path)
     monkeypatch.setattr(scanlate.scanlate_detect, "bubble_ml_weights_cached", lambda: False)
     scanlate.detect_and_ocr_page(path, "ko", small_sound_words=True)
     assert calls == []
-
-
-def test_a_box_on_a_balloons_rim_that_reads_the_balloons_words_is_not_a_second_word():
-    page = _page()
-    box = _word(page, 300, 100, 40, 60)
-    balloon = {"x": 20, "y": 90, "w": 250, "h": 90, "source_text": "나랑 같아."}
-    assert _regions(page, [box], [balloon], _read("나랑같아")) == []
-    far = {"x": 20, "y": 500, "w": 250, "h": 90, "source_text": "나랑 같아."}
-    assert [w["source_text"] for w in _regions(page, [box], [far], _read("나랑같아"))] == ["나랑같아"]

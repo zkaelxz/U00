@@ -333,6 +333,11 @@ def _korean_balloon_read(image_path: str, box: dict, kwargs: dict, name_memory: 
         return rapid  # Hayai not downloadable or not loadable: the page is read as it was before Hayai
     if not _HANGUL.search(hayai) or reads_as_stamp(rapid) or (rapid.strip() and not _HANGUL.search(rapid)):
         return rapid
+    # One syllable that RapidOCR did not see is Hayai inventing text for a sliver of a balloon (a narrow
+    # box on the rim read "그" and was lettered with its neighbour's line); a real one-word balloon is
+    # read by RapidOCR too.
+    if not rapid.strip() and len(_HANGUL.findall(hayai)) == 1 and len(hayai) <= 2:
+        return rapid
     return name_memory.correct(hayai, rapid) if name_memory is not None else hayai
 
 

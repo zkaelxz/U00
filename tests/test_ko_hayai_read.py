@@ -53,6 +53,17 @@ def test_a_box_rapidocr_finds_empty_takes_hayais_hangul_read(monkeypatch):
     assert text == "움찔"
 
 
+@pytest.mark.parametrize("lone", ["그", "그."])
+def test_a_lone_syllable_only_hayai_sees_is_not_taken_for_text(monkeypatch, lone):
+    text, _box = _readers(monkeypatch, "", lone)
+    assert text == ""
+
+
+def test_a_lone_syllable_both_readers_see_is_kept(monkeypatch):
+    text, _box = _readers(monkeypatch, "응", "응")
+    assert text == "응"
+
+
 def test_a_hayai_that_cannot_load_leaves_the_rapidocr_read(monkeypatch):
     text, _box = _readers(monkeypatch, "안녕하세요", OSError("no weights"))
     assert text == "안녕하세요"

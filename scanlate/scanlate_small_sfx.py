@@ -53,20 +53,6 @@ def _contains(outer: dict, inner: dict) -> bool:
             and outer["y"] + outer["h"] >= inner["y"] + inner["h"])
 
 
-def _repeats_a_neighbour(box: dict, text: str, regions: list) -> bool:
-    """The reader's padded read of a box on a balloon's rim returns the lettering beside it: a small box
-    reading the same words as a region within its own reach is that lettering again, not a sound word."""
-    words = "".join(text.split())
-    for r in regions:
-        if "".join((r.get("source_text") or "").split()).strip(".!?…~") != words:
-            continue
-        gap = max(r["x"] - (box["x"] + box["w"]), box["x"] - (r["x"] + r["w"]),
-                  r["y"] - (box["y"] + box["h"]), box["y"] - (r["y"] + r["h"]), 0)
-        if gap <= min(r["w"], r["h"]):
-            return True
-    return False
-
-
 def candidate_boxes(page_bgr, found: list, regions: list) -> list:
     """The low-score boxes that may be a small sound word: loose lettering outside, and not touching,
     any region the page already has, wide enough to be a word and not a big one, drawn in one colour.
@@ -97,8 +83,6 @@ def small_sound_word_regions(page_bgr, found: list, regions: list, read) -> list
         if not _is_short_hangul(text) or confidence is None or confidence < MIN_READ_CONFIDENCE:
             continue
         if len("".join(text.split())) == 1 and confidence < ONE_SYLLABLE_CONFIDENCE:
-            continue
-        if _repeats_a_neighbour(read_box, text, regions):
             continue
         words.append({**read_box, "source_text": "".join(text.split()), "ocr_confidence": confidence})
     return words
