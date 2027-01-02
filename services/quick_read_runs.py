@@ -112,6 +112,13 @@ def page_finished(run_id: str, cached: bool = False, seconds=None) -> None:
                           "all pages after %.1fs; summed per page: %s; %d paid calls, %s", run_id[:8], *summary)
 
 
+def idle(run_id: str):
+    """True when every page the run has received is finished, False while one is working, None for an unknown run."""
+    with _lock:
+        run = _runs.get(run_id)
+        return None if run is None else run["done"] >= run["received"]
+
+
 def _cost_words(usd: float | None) -> str:
     return "price not known" if usd is None else f"about ${usd:.4f}"
 

@@ -591,8 +591,9 @@ profiles in groups; tap one to choose it.
 - **Start Chinese lines where the voice starts** (Settings > System > Performance, on by default): after a
   Chinese transcription, a second model (FuseAlign, a 1.3 GB download the first time, shown in the job's progress)
   moves each line's start to where the voice starts, so lines stop appearing seconds early. It adds about a quarter of a second
-  a line on the graphics card (1 to 1.5 seconds on the processor); ends stay as Whisper wrote them. If the model can't load, the lines keep Whisper's
-  starts and the job notes say so. Off keeps Whisper's starts. It applies to transcriptions that start afterwards
+  a line on the graphics card (1 to 1.5 seconds on the processor); ends stay as Whisper wrote them. It needs PyTorch and transformers, which
+  Diagnostics > Packages > Install by task > Transcribe speech (Whisper) installs. If they are missing or the model can't load,
+  the lines keep Whisper's starts and the job notes say so. Off keeps Whisper's starts. It applies to transcriptions that start afterwards
   and not to Live, hand-typed transcripts, mixed-language runs or the detector-driven Qwen3 engine.
 - **Doubtful lines.** When Review flags lines as unlike their source (the optional source-match check) or as
   uncertain (possible mistranslation, unclear reference, uncertain name, slang), the Translate stage says how
