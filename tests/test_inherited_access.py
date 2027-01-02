@@ -1,9 +1,7 @@
 """Work folders inherit their parent's access and files with a private access list get the inherited one back."""
 
 import os
-import sys
 
-import pytest
 
 from lib import inherited_access
 
