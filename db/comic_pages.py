@@ -731,10 +731,11 @@ def move_pages(source_id: int, target_id: int, moves) -> bool:
         conn.close()
 
 
-def reorder_pages(drama_id: int, expected: list, new_order: list) -> bool:
+def reorder_pages(drama_id: int, expected: list, new_order: list, clear_marks=()) -> bool:
     """Puts the drama's pages in `new_order` (the same page ids) in ONE transaction, reusing the
     idx values it already has so gaps stay. False, nothing written, if the drama's pages are no
-    longer exactly `expected` in that order. Each reader's resume page follows the page they were on."""
+    longer exactly `expected` in that order. Each reader's resume page follows the page they were on.
+    Marks on `clear_marks` chapter ids are dropped in the same transaction (see the service)."""
     if sorted(expected) != sorted(new_order):
         raise ValueError("reorder_pages: new_order must hold the same pages")
     conn = db.get_conn()
@@ -750,6 +751,8 @@ def reorder_pages(drama_id: int, expected: list, new_order: list) -> bool:
         where = {pid: n for n, pid in enumerate(new_order, start=1)}
         db.remap_last_pages(drama_id, lambda old: (where[expected[min(max(old, 1), len(expected)) - 1]],
                                                    len(expected)), conn=conn)
+        conn.executemany("DELETE FROM chapter_marks WHERE drama_id = ? AND chapter_id = ?",
+                         [(drama_id, cid) for cid in clear_marks])
         conn.commit()
         return True
     except Exception:

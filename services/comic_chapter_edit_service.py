@@ -7,12 +7,13 @@ typeset pictures are untouched. Deleting removes the chapter's pages and their r
 account's read and bookmark marks on it, and its chapter label; the page pictures are moved (not
 erased) into a snapshot folder beside the database copy that title_restructure_service also keeps,
 so the chapter can be put back by hand. Source import records stay, so update checks don't bring
-a deleted chapter back on their own.
+a deleted chapter back on their own; importing its link by hand adds it again.
+Deleted-chapter copies live in backups/deleted-chapters and are never pruned, so a chapter can
+be put back at any time; the owner clears the folder when the space is wanted.
 
 Both refuse while a job runs on the title, and hold the same title lock and page locks a
 chapter move does, so an import or a move can't interleave.
 """
-import contextlib
 import logging
 import os
 import shutil
@@ -31,7 +32,21 @@ MAX_CHAPTERS = 5000
 _LEFTOVER_PICTURES = ("Some of the deleted pages' picture files could not be moved out of the "
                       "title (a file may be in use). The pages are gone from the title; the "
                       "leftovers are spare files.")
-_LABELS_KEPT = "The chapter's name could not be removed from the chapter data."
+_LABELS_KEPT = ("The chapter's name could not be removed from the chapter data, so its picture "
+                "files were left in the title (their names must not be reused).")
+SNAPSHOT_SUBDIR = ("backups", "deleted-chapters")
+
+
+def _root() -> str:
+    return os.path.join(db.LIBRARY_DIR, *SNAPSHOT_SUBDIR)
+
+
+def _shifting_marks(groups) -> list:
+    """Group ids are numbered by position within a chapter that was cut into runs ('key', 'key~2'),
+    so a reorder or delete can hand one run's id to another; marks on those ids would then attach to
+    the wrong run, and are cleared instead."""
+    multi = {g["id"].split("~")[0] for g in groups if "~" in g["id"]}
+    return [g["id"] for g in groups if g["id"].split("~")[0] in multi]
 
 
 def _prepare(drama_id, principal) -> dict:
@@ -76,14 +91,15 @@ def reorder(drama_id, order, principal=None) -> dict:
         page_of = {p["filename"]: p["id"] for p in pages}
         new_order = [page_of[f] for cid in order for f in by_id[cid]["filenames"]]
         current = [p["id"] for p in pages]
-        if new_order != current and not db.reorder_pages(drama_id, current, new_order):
+        if new_order != current and not db.reorder_pages(drama_id, current, new_order,
+                                                         _shifting_marks(groups)):
             raise ConflictError("The pages changed while they were being reordered. Nothing "
                                 "was changed; reload and try again.")
     return {"chapters": len(order), "changed": new_order != current}
 
 
 def _snapshot(drama_id: int) -> str:
-    root = restructure._snapshot_root()
+    root = _root()
     os.makedirs(root, exist_ok=True)
     now_ns = time.time_ns()
     name = (f"{time.strftime('%Y%m%d-%H%M%S', time.gmtime(now_ns // 10**9))}-"
@@ -103,7 +119,7 @@ def _shelve_pictures(drama_id: int, pages: list, snapshot: str) -> int:
     """Moves each page's picture (and typeset picture) into the snapshot; returns how many
     could not be moved."""
     stuck = 0
-    folder = os.path.join(restructure._snapshot_root(), snapshot, str(drama_id))
+    folder = os.path.join(_root(), snapshot, str(drama_id))
     for page in pages:
         for name in (page["filename"], page.get("rendered_filename")):
             if not name:
@@ -137,22 +153,22 @@ def delete(drama_id, chapter_ids, confirm=False, principal=None) -> dict:
         gone = {f for c in chapter_ids for f in by_id[c]["filenames"]}
         doomed = [p for p in pages if p["filename"] in gone]
         snapshot = _snapshot(drama_id)
-        if not db.delete_pages(drama_id, [p["id"] for p in doomed], chapter_ids):
-            shutil.rmtree(os.path.join(restructure._snapshot_root(), snapshot), ignore_errors=True)
+        if not db.delete_pages(drama_id, [p["id"] for p in doomed],
+                           sorted(set(chapter_ids) | set(_shifting_marks(groups)))):
+            shutil.rmtree(os.path.join(_root(), snapshot), ignore_errors=True)
             raise ConflictError("The pages changed while they were being deleted. Nothing was "
                                 "deleted; reload and try again.")
         # After the commit: a failure below leaves spare files or a stale label, never a
         # page row without its picture.
         warnings = []
-        if _shelve_pictures(drama_id, doomed, snapshot):
-            warnings.append(_LEFTOVER_PICTURES)
         try:
             comic_chapters.forget_pages(drama_id, list(gone))
         except OSError:
             log.warning("Could not drop deleted chapters' labels of title %s", drama_id,
                         exc_info=True)
             warnings.append(_LABELS_KEPT)
-    with contextlib.suppress(Exception):
-        restructure._prune_snapshots()
+        else:
+            if _shelve_pictures(drama_id, doomed, snapshot):
+                warnings.append(_LEFTOVER_PICTURES)
     return {"deleted_chapters": len(chapter_ids), "deleted_pages": len(doomed),
             "snapshot": snapshot, "warnings": warnings}

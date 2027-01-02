@@ -84,7 +84,7 @@ function EditBody() {
         setWarnings(r.warnings)
         setDone(
           `Deleted “${c.title}”. A copy of the database and its pictures were saved in the library's ` +
-            `backups/restructure folder as ${r.snapshot}.`,
+            `backups/deleted-chapters folder as ${r.snapshot}.`,
         )
       }),
       () => undefined,

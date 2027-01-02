@@ -104,7 +104,7 @@ def test_delete_removes_pages_regions_marks_and_label_but_keeps_a_copy(isolated_
     assert db.load_bubbles(doomed[0]["id"]) == []
     assert set(db.get_chapter_marks(d)) == {c}
     assert all(not os.path.exists(os.path.join(db.drama_dir(d), p["filename"])) for p in doomed)
-    kept = os.path.join(trs._snapshot_root(), out["snapshot"])
+    kept = os.path.join(edit._root(), out["snapshot"])
     assert os.path.exists(os.path.join(kept, "library.db"))
     assert all(os.path.exists(os.path.join(kept, str(d), p["filename"])) for p in doomed)
 
@@ -132,3 +132,21 @@ def test_delete_refused_on_a_novel_and_for_a_stranger_title_kind(isolated_db):
         edit.delete(n, ["1"], confirm=True)
     with pytest.raises(InvalidInputError):
         edit.reorder(n, ["1"])
+
+
+def test_deleted_pictures_survive_later_restructure_snapshots(isolated_db):
+    d = _title(isolated_db)
+    out = edit.delete(d, [_ids(d)[0]], confirm=True)
+    for n in range(trs.KEEP_SNAPSHOTS + 2):
+        os.makedirs(os.path.join(trs._snapshot_root(), f"2099010{n % 10}-{n:02d}-x"), exist_ok=True)
+    trs._prune_snapshots()
+    assert os.path.isdir(os.path.join(edit._root(), out["snapshot"]))
+
+
+def test_marks_on_a_chapter_cut_into_runs_are_cleared_not_shifted(isolated_db):
+    d = _title(isolated_db, layout=(("1", 1), ("2", 1), ("1", 1)))
+    first, second, third = _ids(d)
+    assert third.endswith("~2")
+    db.set_chapter_marks(d, [first, second, third], read=True)
+    edit.reorder(d, [second, third, first])
+    assert set(db.get_chapter_marks(d)) == {second}
