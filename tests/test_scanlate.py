@@ -183,11 +183,38 @@ class TestRenderTextInBox:
 
 
 class TestFindFont:
-    def test_the_bundled_comic_face_is_the_default_for_regular_and_bold(self):
-        regular = scanlate_fonts._find_font(category="regular")
-        bold = scanlate_fonts._find_font(category="bold")
-        assert os.path.basename(regular) == "AnimeAce-Regular.ttf" and os.path.exists(regular)
-        assert os.path.basename(bold) == "AnimeAce-Bold.ttf" and os.path.exists(bold)
+    def test_the_comic_face_in_the_data_folder_is_the_default_for_regular_and_bold(self, tmp_path, monkeypatch):
+        for name in ("AnimeAce-Regular.ttf", "AnimeAce-Bold.ttf"):
+            (tmp_path / name).write_bytes(b"x")
+        monkeypatch.setattr(scanlate_fonts, "user_fonts_dir", lambda: str(tmp_path))
+        assert scanlate_fonts._find_font(category="regular") == str(tmp_path / "AnimeAce-Regular.ttf")
+        assert scanlate_fonts._find_font(category="bold") == str(tmp_path / "AnimeAce-Bold.ttf")
+
+    def test_a_copy_without_the_comic_faces_falls_back_to_a_system_face(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(scanlate_fonts, "user_fonts_dir", lambda: str(tmp_path))
+        found = scanlate_fonts._find_font(category="bold")
+        assert found is None or "AnimeAce" not in found
+        assert scanlate_fonts.TypesetStyle(font="wild_words").font_file() is None
+
+    def test_faces_an_older_version_left_in_its_app_folder_are_adopted_into_the_data_folder(self, tmp_path, monkeypatch):
+        import portable
+        app = tmp_path / "install" / "app"
+        old = tmp_path / "install" / "app-0.3.6" / "assets" / "fonts"
+        old.mkdir(parents=True)
+        app.mkdir()
+        (old / "CCWildWords-Regular.ttf").write_bytes(b"wild")
+        monkeypatch.setattr(portable, "APP_DIR", str(app))
+        data = tmp_path / "data" / "fonts"
+        scanlate_fonts._adopt_older_fonts(str(data))
+        assert (data / "CCWildWords-Regular.ttf").read_bytes() == b"wild"
+        (old / "CCWildWords-Regular.ttf").write_bytes(b"newer")
+        scanlate_fonts._adopt_older_fonts(str(data))
+        assert (data / "CCWildWords-Regular.ttf").read_bytes() == b"wild"
+
+    def test_the_chosen_wild_words_face_is_read_from_the_data_folder(self, tmp_path, monkeypatch):
+        (tmp_path / "CCWildWords-Regular.ttf").write_bytes(b"x")
+        monkeypatch.setattr(scanlate_fonts, "user_fonts_dir", lambda: str(tmp_path))
+        assert scanlate_fonts.TypesetStyle(font="wild_words").font_file() == str(tmp_path / "CCWildWords-Regular.ttf")
 
     def test_a_bundled_font_covers_the_punctuation_the_typesetter_draws(self):
         from PIL import ImageFont
