@@ -111,8 +111,20 @@ describe('readVerb and readAction', () => {
     expect(readAction({ id: 4, media_type: 'manga' })).toEqual({ label: 'Read', href: '#/comic/4' })
     expect(readAction({ id: 5, media_type: null })).toEqual({ label: 'Read', href: '#/read/5' })
   })
-  it('says Continue, opening the Reader, once the title has a saved reading place', () => {
-    expect(readAction({ id: 3, media_type: 'video_drama' }, true)).toEqual({ label: 'Continue', href: '#/read/3' })
+  it('says Continue, opening the Reader, once a text title has a saved reading place', () => {
+    expect(readAction({ id: 2, media_type: 'novel' }, true)).toEqual({ label: 'Continue', href: '#/read/2' })
+    expect(readAction({ id: 5, media_type: null }, true)).toEqual({ label: 'Continue', href: '#/read/5' })
+  })
+  it('keeps Watch or Listen on a title with something to play, saved reading place or not', () => {
+    expect(readAction({ id: 3, media_type: 'video_drama' }, true)).toEqual({ label: 'Watch', href: '#/watch/3' })
+    expect(readAction({ id: 6, media_type: null, original_media: 'video' }, true)).toEqual({ label: 'Watch', href: '#/watch/6' })
+  })
+  it('goes by what a title with no media type has to play', () => {
+    expect(readVerb({ media_type: null, original_media: 'video' })).toBe('Watch')
+    expect(readVerb({ media_type: null, original_media: 'audio' })).toBe('Listen')
+    expect(readVerb({ media_type: null, original_media: null })).toBe('Read')
+    expect(readVerb({ media_type: 'novel', original_media: 'audio' })).toBe('Read')
+    expect(readVerb({ media_type: 'manga', original_media: 'video' })).toBe('Read')
   })
 })
 
@@ -128,6 +140,7 @@ describe('continueAction', () => {
   it('reading tiles: the saved page above 1, else Continue reading; the link is unchanged', () => {
     expect(continueAction(reading(12), undefined, null)).toEqual({ label: 'Read from page 12', href: '#/read/2' })
     expect(continueAction(reading(1), undefined, null)).toEqual({ label: 'Continue reading', href: '#/read/2' })
+    expect(continueAction(reading(1), { id: 2, media_type: 'streamer_vod', status: null }, null)).toEqual({ label: 'Watch', href: '#/watch/2' })
     expect(continueAction(reading(null), undefined, null)).toEqual({ label: 'Continue reading', href: '#/read/2' })
     expect(continueAction(reading(3), row({ id: 2, media_type: 'manga' }), null)).toEqual({ label: 'Read from page 3', href: '#/comic/2' })
   })

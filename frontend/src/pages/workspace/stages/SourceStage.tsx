@@ -57,6 +57,7 @@ import TranscribeStage from './TranscribeStage'
 import { MediaTabPanel } from './MediaTabPanel'
 import { formatSizeMb } from '../../../labels'
 import { TranscriptModePicker } from './SourceModes'
+import { useFullSourceLink } from '../../../hooks/useFullSourceLink'
 import { UrlDownload } from './UrlDownload'
 import { mediaFileInputId, needsReplaceConfirm, replaceBoxId } from './stageBlockers'
 import { narrationResumeNote } from './novelSetup'
@@ -101,6 +102,7 @@ function uploadBlocker({ ready, attached, file, unconfirmed, busy, pick, dramaId
 export default function SourceStage() {
   const { dramaId, drama, onJobDone } = useStage()
   const simple = useSimple()
+  const ownLink = useFullSourceLink(dramaId, drama.source_url)
   const [media, setMedia] = useState<MediaStatus | null>(null)
   const [file, setFile] = useState<File | null>(null)
   const [fileProblem, setFileProblem] = useState<string | null>(null)
@@ -277,8 +279,9 @@ export default function SourceStage() {
       {fromUrl ? (
         media && (
           <UrlDownload
-            key={dramaId}
+            key={`${dramaId}|${ownLink}`}
             dramaId={dramaId}
+            ownLink={ownLink}
             hasAudio={media.has_audio}
             hasSourceVideo={media.has_source_video}
             readsBurnedInSubtitles={media.reads_burned_in_subtitles}

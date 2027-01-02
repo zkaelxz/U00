@@ -33,14 +33,14 @@ def test_page_facts_skip_blank_and_repeated_titles_and_cap_the_length():
     assert all(len(t) <= 300 for t in facts["many"]["titles"])
 
 
-def test_the_worker_posts_the_page_to_title_with_the_three_options_on_by_default():
+def test_the_worker_posts_the_page_to_title_with_series_off_by_default():
     out = _node("worker_title")
     assert out["path"] == "/title"
     assert out["body"] == {"url": "https://www.twmanga.com/c/1?x=1", "titles": ["一人之下"],
                            "language": "zh", "kind": "comic",
-                           "chapter_links": [], "create": True, "fill": True, "series": True}
+                           "chapter_links": [], "create": True, "fill": True, "series": False}
     assert out["reply"]["ok"] is True and out["reply"]["data"]["drama_id"] == 9
-    assert out["settings"] == {"create": True, "fill": True, "series": True}
+    assert out["settings"] == {"create": True, "fill": True, "series": False}
 
 
 def test_the_saved_options_are_sent_and_a_lan_page_address_is_dropped():

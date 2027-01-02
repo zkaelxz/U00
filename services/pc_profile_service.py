@@ -3,6 +3,7 @@
 import hashlib
 import hmac
 import secrets
+import sqlite3
 import threading
 import time
 
@@ -14,15 +15,23 @@ MIN_PIN, MAX_PIN = 6, 12
 MAX_FAILURES = 5
 LOCKOUT_SECONDS = 60
 BLOCK_KEY = "pc_profile_pin.blocked_until"
+RESUME_KEY = "pc_profile_resume_until"
+# An update the owner starts restarts the service within minutes; a reboot or crash comes up on Guest.
+RESUME_SECONDS = 600
 
 _lock = threading.Lock()
 # In memory on purpose: every server start comes up on Guest, so a PC that
 # was left unlocked and rebooted does not stay open for the next person.
+# The one exception is the update handoff (`remember_for_restart`).
 _owner_unlocked = False
 _failures = 0
 # True/False once read; None until then. guest_active() runs on every list
 # query, so it must not hit the database each time.
 _pin_set = None
+# The restart handoff is read once per start, so guest_active() stays off the database after that.
+_resume_checked = False
+# Separate from _lock: set_pin calls guest_active() while holding _lock.
+_resume_lock = threading.Lock()
 
 
 def _stored():
@@ -38,7 +47,50 @@ def pin_is_set() -> bool:
 
 def guest_active() -> bool:
     """The PC window is on the Guest profile: a PIN exists and the owner has not unlocked."""
+    _resume_after_update()
     return pin_is_set() and not _owner_unlocked
+
+
+def remember_for_restart() -> None:
+    """Called as an update the owner started hands over to the service restart while Owner is unlocked: the
+    next start, within RESUME_SECONDS, keeps Owner so the update does not blank the Library under the owner's
+    window. Unattended updates do not call it, so a reboot, crash or manual restart still comes up on Guest."""
+    with _lock:
+        if pin_is_set() and _owner_unlocked:
+            _store_handoff(time.time() + RESUME_SECONDS)
+
+
+def forget_restart_handoff() -> None:
+    """The update did not hand over after all, or the owner went back to Guest: nothing should carry Owner
+    to a later, unrelated start."""
+    _store_handoff(None)
+
+
+def _store_handoff(until) -> None:
+    # A locked database must not stop an update or a lock over a convenience.
+    try:
+        db.set_app_setting(RESUME_KEY, until)
+    except sqlite3.Error:
+        pass
+
+
+def _resume_after_update() -> None:
+    global _owner_unlocked, _resume_checked
+    if _resume_checked:
+        return
+    with _resume_lock:
+        if _resume_checked:
+            return
+        try:
+            until = float(db.get_app_setting(RESUME_KEY, 0) or 0)
+            if until:
+                db.set_app_setting(RESUME_KEY, None)    # spent: a second restart must not inherit it
+        except (sqlite3.Error, ValueError):
+            return    # stays Guest; the next call retries
+        # The upper bound rejects a far-future value from an edited backup or a clock set back.
+        if 0 < until - time.time() <= RESUME_SECONDS and pin_is_set():
+            _owner_unlocked = True
+        _resume_checked = True
 
 
 def status() -> dict:
@@ -101,6 +153,7 @@ def lock() -> dict:
     global _owner_unlocked
     with _lock:
         _owner_unlocked = False
+        forget_restart_handoff()    # going to Guest must also cancel a handoff an update already left
     return status()
 
 
@@ -166,6 +219,7 @@ def clear_pin(current_pin, forgot=False) -> dict:
         _audit("pc_profile.clear_pin")
         _pin_set = False
         _owner_unlocked = False
+        forget_restart_handoff()
     return status()
 
 
@@ -179,6 +233,6 @@ def forget_cached_pin() -> None:
 
 def reset_state() -> None:
     """Forgets the in-memory state; for a test that swaps the library."""
-    global _owner_unlocked, _pin_set, _failures
+    global _owner_unlocked, _pin_set, _failures, _resume_checked
     with _lock:
-        _owner_unlocked, _pin_set, _failures = False, None, 0
+        _owner_unlocked, _pin_set, _failures, _resume_checked = False, None, 0, False

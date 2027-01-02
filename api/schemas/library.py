@@ -109,6 +109,8 @@ class CaptureNoteList(BaseModel):
 class DramaListResponse(BaseModel):
     items: List[DramaSummary]
     count: int
+    hidden_count: int = Field(0, description="Titles in series hidden from the Library that this account may see "
+                                             "(only counted when a `view` is asked for).")
 
 
 class ExportReadiness(BaseModel):
@@ -419,6 +421,7 @@ class LibrarySeries(BaseModel):
                                           "they are at the PC).")
     character_count: int
     glossary_term_count: int
+    hidden_from_library: bool = False
     dramas: List[LibraryDramaRef]
 
 

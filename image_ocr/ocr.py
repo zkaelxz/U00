@@ -1051,13 +1051,17 @@ def _hayai_ocr_loaded():
     return globals()["_hayai_ocr_instance"]
 
 
-def hayai_ocr_on_disk() -> bool:
-    """Whether hayai-ocr is installed and its model is already downloaded."""
+def hayai_weights_on_disk() -> bool:
+    """Whether the pinned Hayai weights are all here, with or without the hayai-ocr package: the Models
+    list's Download button has to say "done" for a PC that installs the package later."""
     from lib import model_offline
-    if backend_problem("hayai_ocr") is not None:
-        return False
     return _snapshot_complete(
         model_offline.hf_snapshot(HAYAI_OCR_REPO, model_pins.revision(HAYAI_OCR_REPO)), HAYAI_OCR_FILES)
+
+
+def hayai_ocr_on_disk() -> bool:
+    """Whether hayai-ocr is installed and its model is already downloaded."""
+    return backend_problem("hayai_ocr") is None and hayai_weights_on_disk()
 
 
 def hayai_usable() -> bool:

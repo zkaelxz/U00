@@ -238,7 +238,9 @@ async def _lifespan(app: FastAPI):
     job_store.register_exit_flush()
     import applog
     applog.enable_crash_dump("app")
-    applog.get_logger().info(f"Baihe {portable.installed_app_version() or portable.SOURCE_VERSION} started, pid {os.getpid()}")
+    # An app-only update leaves the install manifest on the old version until its first start has passed.
+    running = portable.app_update_version() or portable.installed_app_version() or portable.SOURCE_VERSION
+    applog.get_logger().info(f"Baihe {running} started, pid {os.getpid()}")
     started_at = time.time()
     # Before anything below writes: followed series, the watch folder and the extension
     # save things with no window open, which a step back would take out again.

@@ -23,27 +23,34 @@ export const lineHitHref = (dramaId: number, term: string) => routeHref({ name: 
 export const readHref = (d: { id: number; media_type: string | null }) =>
   routeHref({ name: isComicType(d.media_type) ? 'comic' : 'read', id: d.id, page: null })
 
-type Kinded = { id: number; media_type: string | null; content_mode?: string | null }
+type Kinded = { id: number; media_type: string | null; content_mode?: string | null; original_media?: 'video' | 'audio' | null }
 
-/** How a title is taken in: Watch a video title, Listen to an audio title, Read the rest (novel, comic, subtitle-only). */
+/** How a title is taken in: Watch a video title, Listen to an audio title, Read a novel or comic. A title with no media
+ *  type (one added from a link) goes by what it has to play, else it is Read. */
 export function readVerb(d: Omit<Kinded, 'id'>): 'Watch' | 'Listen' | 'Read' {
   const kind = titleKind(d.media_type, d.content_mode)
-  return kind === 'video' ? 'Watch' : kind === 'audio' ? 'Listen' : 'Read'
+  if (kind === 'video') return 'Watch'
+  if (kind === 'audio') return 'Listen'
+  if (kind === 'subtitle') return d.original_media === 'video' ? 'Watch' : d.original_media === 'audio' ? 'Listen' : 'Read'
+  return 'Read'
 }
 
 /** A card's link for taking the title in, named by `readVerb`, or Continue once the title has a saved reading place.
  *  Watch and Listen open the Watch page; Read and Continue open the Reader, where the reading place is kept. */
 export function readAction(d: Kinded, continuing = false): { label: string; href: string } {
-  const label = continuing ? 'Continue' : readVerb(d)
-  const watch = label === 'Watch' || label === 'Listen'
+  const verb = readVerb(d)
+  // A title with something to play keeps Watch or Listen even with a saved reading place: one press of Read saves a
+  // place, and Continue would then hide the only way to the player from the card.
+  const label = continuing && verb === 'Read' ? 'Continue' : verb
+  const watch = verb !== 'Read'
   return { label, href: watch ? routeHref({ name: 'watch', id: d.id }) : readHref(d) }
 }
 
 /** A History row's Resume link. The history list carries no media type, so it comes from the library list; a title missing
  *  from that list (still loading, or deleted) falls back to the text reader. */
-export function historyAction(dramaId: number, kinds: ReadonlyMap<number, { media_type: string | null; content_mode: string | null }>) {
+export function historyAction(dramaId: number, kinds: ReadonlyMap<number, { media_type: string | null; content_mode: string | null; original_media?: 'video' | 'audio' | null }>) {
   const kind = kinds.get(dramaId)
-  return readAction({ id: dramaId, media_type: kind?.media_type ?? null, content_mode: kind?.content_mode ?? null })
+  return readAction({ id: dramaId, media_type: kind?.media_type ?? null, content_mode: kind?.content_mode ?? null, original_media: kind?.original_media })
 }
 
 /** Text for a card's title tile: the first CJK character of the original
@@ -177,6 +184,8 @@ export const needsCheckCount = (x: ContinueItem, row: ShelfRow | undefined): boo
  *  look, null while unknown (not asked yet, still loading, or the request failed). */
 export function continueAction(x: ContinueItem, row: ShelfRow | undefined, riskCount: number | null): { label: string; href: string } {
   if (x.kind === 'read') {
+    const verb = row ? readVerb(row) : 'Read'
+    if (verb !== 'Read') return { label: verb, href: routeHref({ name: 'watch', id: x.dramaId }) }
     return {
       label: x.page && x.page > 1 ? `Read from page ${x.page}` : 'Continue reading',
       href: readHref({ id: x.dramaId, media_type: row?.media_type ?? null }),

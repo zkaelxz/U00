@@ -7,6 +7,7 @@ import type {
   AutoBackupSettingsUpdate,
   BackupFileDramaList,
   BackupJobStarted,
+  KeepPreview,
   DeleteSnapshotDone,
   ImportDramasDone,
   RestoreDramaDone,
@@ -21,6 +22,10 @@ const BASE = '/api/backups'
 
 export const getBackupSettings = (f?: Fetch) =>
   getJson<AutoBackupSettings>(`${BASE}/settings`, pcOnlyFetch(f))
+
+/** The copies a "keep the newest N" limit (0 = the standard rule) would delete at the next backup. */
+export const getKeepPreview = (keepCopies: number, f?: Fetch) =>
+  getJson<KeepPreview>(`${BASE}/settings/keep-preview?keep_copies=${keepCopies}`, pcOnlyFetch(f))
 
 /** Send only the fields that changed; the rest stay as they are. */
 export const updateBackupSettings = (changes: AutoBackupSettingsUpdate, f?: Fetch) =>

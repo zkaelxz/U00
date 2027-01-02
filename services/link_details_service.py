@@ -43,7 +43,7 @@ import db.dramas
 import storage
 from engine_backends import shared as engine_shared
 from jobs import job_launch
-from services import drama_service, library_service, ownership_service, ytdlp_child
+from services import drama_service, library_service, ownership_service, source_link_service, ytdlp_child
 from lib.errors import (ConflictError, DependencyUnavailableError,
                                      InvalidInputError, NotFoundError, ServiceError)
 from services.sources_url_service import (PASTED_MAX_PAGE_BYTES, PASTED_REQUEST_DEADLINE,
@@ -218,7 +218,7 @@ def _video_adapter(url: str) -> bool:
 # --- one title ---------------------------------------------------------------
 
 def _stored_link(drama: dict) -> str:
-    full = (drama.get("source_url_full") or drama.get("source_url") or "").strip()
+    full = source_link_service.best_link(drama)
     if not full.startswith(("http://", "https://")):
         raise InvalidInputError(_NO_LINK)
     return full
@@ -292,9 +292,9 @@ def apply(drama_id, values: dict, principal=None) -> dict:
     return {"applied": applied, "kept": sorted(set(clean) - set(applied))}
 
 
-def _series_for(drama_id: int, name: str):
+def _series_for(drama_id: int, name: str, create: bool = True):
     """The series a ticked suggestion puts the title in, or None when the
-    title is already in one. The name comes from the site (a channel or
+    title is already in one (or, with `create` off, when no series of that name exists). The name comes from the site (a channel or
     work title), so it never joins a series someone else owns or one more
     or less private than the title: either it is new, made with the title's
     own owner and privacy so nothing becomes visible that was not, or it is
@@ -309,6 +309,8 @@ def _series_for(drama_id: int, name: str):
         if series.get("owner_user_id") != owner or bool(series.get("is_private")) != private:
             raise ConflictError(_SERIES_TAKEN)
         return existing
+    if not create:
+        return None
     try:
         return db.create_series(name, owner_user_id=owner, is_private=private)
     except sqlite3.IntegrityError:

@@ -186,6 +186,11 @@ def run(segments, audio_path, *, use_gpu, cancel_check, stage, progress, on_devi
         # Checked before the 1.3 GB download, which would be wasted on a PC that cannot run the model.
         return segments, (f"{problem_prefix}: it needs {', '.join(missing)}. Install them in "
                           "Diagnostics > Packages > Install by task > Transcribe speech (Whisper)."), None
+    from lib import model_offline
+    if model_offline.active() and not weights_cached():
+        # A run started away from the PC must not download: say what is missing instead of failing or waiting.
+        return segments, (f"{problem_prefix}: its {WEIGHTS_SIZE} timing model is not downloaded. Ask the PC owner to "
+                          "download it in Diagnostics > Models."), None
     if release:
         release()
     ticker = None

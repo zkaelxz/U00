@@ -2448,3 +2448,30 @@ def test_other_sites_still_start_without_the_login_and_say_nothing_of_bilibili(c
     svc.start_url_download(did, URL, True, use_saved_cookies=True)
     st = wait_for_job(f"urlmedia_{did}", missing_ok=True)
     assert st["status"] == "done" and "Bilibili" not in st["message"]
+
+
+def test_a_pc_download_says_the_saved_login_was_used_only_when_it_was(client, env, monkeypatch):
+    tries = _bot_check_without_login(monkeypatch)
+    did = _drama()
+    svc.start_url_download(did, YOUTUBE, True)
+    st = wait_for_job(f"urlmedia_{did}", missing_ok=True)
+    assert st["status"] == "done", st
+    assert [t["login"] for t in tries] == [False, True]
+    assert st["message"] == "Downloaded. Your saved login was used."
+
+
+def test_a_pc_download_that_needed_no_login_does_not_mention_one(client, env, monkeypatch):
+    monkeypatch.setattr(svc.settings_service, "get_cookie_settings", lambda: SAVED)
+    did = _drama()
+    svc.start_url_download(did, YOUTUBE, True)
+    st = wait_for_job(f"urlmedia_{did}", missing_ok=True)
+    assert st["status"] == "done", st
+    assert st["message"] == "Downloaded."
+
+
+def test_an_away_download_never_names_the_owners_login(client, env, monkeypatch):
+    _bot_check_without_login(monkeypatch)
+    did = _drama()
+    st = _away_download(did)
+    assert st["status"] == "done", st
+    assert st["message"] == "Downloaded."

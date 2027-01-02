@@ -31,7 +31,7 @@ export default function HistoryPage() {
   const pc = usePcOnly()
   const [reloadKey, setReloadKey] = useState(0)
   const history = useLoad(getHistory, reloadKey)
-  const [kinds, setKinds] = useState<ReadonlyMap<number, { media_type: string | null; content_mode: string | null }>>(new Map())
+  const [kinds, setKinds] = useState<ReadonlyMap<number, { media_type: string | null; content_mode: string | null; original_media?: 'video' | 'audio' | null }>>(new Map())
   const [search, setSearch] = useState('')
   const [busy, setBusy] = useState(false)
   const [clearError, setClearError] = useState<unknown>(null)
@@ -39,7 +39,7 @@ export default function HistoryPage() {
   // The history list has no media type, so Resume reads it from the library list; a failed read leaves the text reader.
   useEffect(() => {
     api.listDramas({ progress: 'false' }).then(
-      (r) => setKinds(new Map(r.items.map((d) => [d.id, { media_type: d.media_type, content_mode: d.content_mode }]))),
+      (r) => setKinds(new Map(r.items.map((d) => [d.id, { media_type: d.media_type, content_mode: d.content_mode, original_media: d.original_media }]))),
       () => undefined,
     )
   }, [reloadKey])

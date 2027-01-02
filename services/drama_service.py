@@ -377,6 +377,9 @@ def update_drama_metadata(drama_id, *, principal=None, expected=None, confirm_sh
     if "source_url" in fields:
         fields["source_url"], fields["source_url_full"] = \
             source_link_service.split_source_url(fields["source_url"])
+        # The field shows the cleaned link, so saving it back unchanged must not drop the full one it was cut from.
+        if not fields["source_url_full"] and fields["source_url"] == (drama.get("source_url") or ""):
+            fields["source_url_full"] = drama.get("source_url_full") or ""
     # Compared again in the write itself, against the values just read.
     was = {k: drama.get(k) for k in expected}
     moved = None
