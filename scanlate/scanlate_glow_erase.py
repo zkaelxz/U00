@@ -117,6 +117,66 @@ def haze_beyond(roi_bgr: np.ndarray, found: np.ndarray) -> np.ndarray:
     return haze & touching[labels.astype(np.intp)]
 
 
+# A soft shadow on a balloon's white paper: how far from the grown lettering mask it is followed, the faintest and
+# the strongest it differs from the paper, and the share of the ring beside the letters that it tints.
+_SHADOW_REACH_PX = 14
+_SHADOW_RING_PX = 6
+_SHADOW_MIN_OFF, _SHADOW_MAX_OFF = 2, 45
+_SHADOW_CLEAR_OFF = 8
+_SHADOW_MIN_SHARE = 0.1
+_SHADOW_FADED_SHARE = 0.5  # of its strength that is left past that ring; a drawn patch of tone is as strong there
+_WHITE_PAPER_MIN = 240    # on grey tone the pale edge round the letters is a halo, and art can run under them
+_PAPER_MIN_SHARE = 0.95   # of the paper beyond the shadow that has one colour
+_SHADOW_ART_GAP_PX = 3    # a drawn line's soft edge is as pale as a shadow
+_SHADOW_HOLE_PX = 12      # between two strokes: a bit of them that the mask missed
+
+
+def shadow_on_paper(roi_bgr: np.ndarray, found: np.ndarray, outside: np.ndarray) -> np.ndarray | None:
+    """The pixels beyond `found` (the grown lettering mask) of a soft shadow round lettering on a balloon's plain
+    white paper, or None. `outside`: all but the balloon. The shadow is too pale for a glow, yet it keeps the paper from
+    counting as flat, and the model then draws a grey blot of the letters from it."""
+    import cv2
+    away = cv2.distanceTransform((~found).astype(np.uint8), cv2.DIST_L2, 5)
+    beyond = (away > _SHADOW_REACH_PX) & ~outside
+    if int(beyond.sum()) < _GLOW_MIN_GROUND_PX:
+        return None
+    white = np.median(roi_bgr[beyond], axis=0)
+    if white.min() < _WHITE_PAPER_MIN:
+        return None
+    off = np.abs(roi_bgr.astype(np.int16) - white).max(axis=2)
+    drawn = (off > _SHADOW_MAX_OFF) & ~found
+    near_art = cv2.dilate((drawn | outside).astype(np.uint8), np.ones((2 * _SHADOW_ART_GAP_PX + 1,) * 2, np.uint8)) > 0
+    paper, ring = beyond & ~near_art, (away > 0) & (away <= _SHADOW_RING_PX) & ~near_art
+    if not paper.any() or not ring.any() or (off[paper] <= _SHADOW_CLEAR_OFF).mean() < _PAPER_MIN_SHARE \
+            or (off[ring] > _SHADOW_CLEAR_OFF).mean() < _SHADOW_MIN_SHARE:
+        return None
+    near, far = (ring & (away <= _SHADOW_RING_PX / 2)), (away > _SHADOW_RING_PX) & (away <= _SHADOW_REACH_PX) & ~near_art
+    if not near.any() or not far.any() \
+            or np.percentile(off[far], 95) > _SHADOW_FADED_SHARE * np.percentile(off[near], 95):
+        return None
+    shadow = (off > _SHADOW_MIN_OFF) & (away <= _SHADOW_REACH_PX) & ~near_art & ~found
+    labels = cv2.connectedComponents((shadow | found).astype(np.uint8), connectivity=8)[1]
+    return shadow & np.isin(labels, np.unique(labels[found]))
+
+
+def fill_with_paper(roi_bgr: np.ndarray, erase: np.ndarray, outside: np.ndarray) -> np.ndarray:
+    """Paints `erase` with the paper's colour (in place) where shadow_on_paper() has shown that the paper is plain,
+    and returns what it painted. Beside a drawn line or `outside` the lettering is left to the model."""
+    import cv2
+    grown = {px: np.ones((2 * px + 1,) * 2, np.uint8) for px in (_SHADOW_ART_GAP_PX, _SHADOW_RING_PX)}
+    labels, stats = cv2.connectedComponentsWithStats((~erase).astype(np.uint8), connectivity=4)[1:3]
+    erase = erase | (stats[:, cv2.CC_STAT_AREA] <= _SHADOW_HOLE_PX)[labels]
+    near = cv2.dilate(erase.astype(np.uint8), grown[_SHADOW_RING_PX]) > 0
+    ring = near & ~erase & ~outside
+    if not ring.any():
+        return np.zeros(erase.shape, bool)
+    paper = np.median(roi_bgr[ring], axis=0)
+    drawn = (np.abs(roi_bgr.astype(np.int16) - paper).max(axis=2) > _SHADOW_MAX_OFF) & ~erase
+    painted = erase & ~(cv2.dilate((drawn | outside).astype(np.uint8), grown[_SHADOW_ART_GAP_PX]) > 0)
+    roi_bgr[painted] = paper
+    return painted
+
+
 def _halo_reach(away: np.ndarray, off_ground: np.ndarray, gap: float) -> int:
     """How far out from the letters the glow goes: the first ring whose median `off_ground` is within `gap` of
     the ground, and a little more, since the fill still copies the last faint tone. Within the caps."""
