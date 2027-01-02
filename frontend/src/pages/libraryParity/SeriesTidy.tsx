@@ -1,19 +1,13 @@
 /** Library tools > Series: one-title series an import left behind, listed only when there is something to tidy. */
 import { useState } from 'react'
 
-import { getSeriesTidy, tidySeries, type SeriesTidyItem, type SeriesTidyPreview, type SeriesTidyResult } from '../../api/series'
+import { getSeriesTidy, tidySeries, type SeriesTidyPreview, type SeriesTidyResult } from '../../api/series'
 import { ErrorBanner } from '../../components/ErrorBanner'
 import { buttonClass } from '../../components/uiClasses'
 import { useCancellableEffect } from '../../hooks/useCancellableEffect'
 import { plural } from '../../labels'
+import { outcomeText } from './seriesTidyText'
 import './seriesTidy.css'
-
-export const outcomeText = (i: SeriesTidyItem) =>
-  i.outcome === 'remove'
-    ? 'Nothing saved, series removed'
-    : `Names and characters stay with the title${i.glossary_terms || i.characters
-      ? ` (${[i.glossary_terms > 0 && plural(i.glossary_terms, 'term'), i.characters > 0 && plural(i.characters, 'character')].filter(Boolean).join(', ')})`
-      : ''}`
 
 export function SeriesTidy({ onChanged }: { onChanged: () => void }) {
   const [preview, setPreview] = useState<SeriesTidyPreview | null>(null)

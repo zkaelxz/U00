@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { SeriesTidyItem } from '../../api/series'
-import { outcomeText } from './SeriesTidy'
+import { outcomeText } from './seriesTidyText'
 
 const item = (over: Partial<SeriesTidyItem>): SeriesTidyItem => ({
   series_id: 1, name: 'Sample Work', title_id: 2, title: 'Sample Work', media_type: 'manhua',
