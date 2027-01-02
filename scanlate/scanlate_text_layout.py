@@ -834,7 +834,7 @@ def _draw_squeezed(image, box, laid_out, stretched_shape, width, align, fill, st
     for line in (report or {}).get("lines", []):
         line.update(x=box["x"] + line["x"] * width / wide, y=box["y"] + line["y"], w=line["w"] * width / wide)
     narrow = layer.resize((width, h), Image.Resampling.LANCZOS)
-    image.paste(narrow, (box["x"], box["y"]), narrow)
+    image.paste(narrow, (int(box["x"]), int(box["y"])), narrow)
 
 
 def _font_loader(path: str | None, fonts: dict):

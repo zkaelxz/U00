@@ -318,3 +318,4 @@ def test_numpy_integer_boxes_are_cropped_as_plain_ints():
     assert scanlate_ink._text_fill(page, box)
     assert scanlate_ink._ground_median(page, box) is not None
     scanlate_halo.paint(page, Image.new("L", (120, 90), 0), (0, 0, 0), 20, box)
+

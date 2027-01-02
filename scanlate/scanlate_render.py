@@ -1216,7 +1216,7 @@ def _rim_glow_colour(pil_img, gray, b: dict):
     """The rim colour of the dark balloon holding `b` when it is a clearly coloured one, else None."""
     if gray is None or (b.get("kind") or "bubble") not in SHAPE_FITTED_KINDS:
         return None
-    found = dark_balloon_inside(gray, max(0, b["x"]), max(0, b["y"]), b["w"], b["h"])
+    found = dark_balloon_inside(gray, max(0, int(b["x"])), max(0, int(b["y"])), int(b["w"]), int(b["h"]))
     return None if found is None else scanlate_halo.rim_colour(pil_img, *found)
 
 

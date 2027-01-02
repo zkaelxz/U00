@@ -78,8 +78,8 @@ def draw(target, box: dict, font_size: int, mask, effects: dict, fill, render, r
     balloon's shape) has room, and are made smaller, in proportion, only as far as the box needs;
     `report["limited"]` is set when they were."""
     pad = max(2, round(font_size / 4)) if effects.get("shadow") else 0
-    x0, y0 = max(0, box["x"] - pad), max(0, box["y"] - pad)
-    x1, y1 = min(target.width, box["x"] + box["w"] + pad), min(target.height, box["y"] + box["h"] + pad)
+    x0, y0 = max(0, int(box["x"] - pad)), max(0, int(box["y"] - pad))
+    x1, y1 = min(target.width, int(box["x"] + box["w"] + pad)), min(target.height, int(box["y"] + box["h"] + pad))
     if x1 <= x0 or y1 <= y0:
         return
     frame = (x1 - x0, y1 - y0)
