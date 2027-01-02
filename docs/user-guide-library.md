@@ -436,6 +436,7 @@ Raw and translated text side by side, for proofing and language learning.
   opens on the streamers instead, each with its series and title counts and a **No streamer** folder last; a
   streamer opens its series, and a series opens its titles (Library > Streamers > Chime > series). Clearing
   the name moves the series back to No streamer.
+- **Series in Library tools**: Library tools > Organize > Lists > **Series** shows one row per series (small covers, its name, how many titles are translated, shared characters and glossary terms, and the sharing control), series with several titles first. A row opens that series' page; the first five show and **Show all** lists the rest.
 - **Series in the details popup**: a title's details show its series (linked to the series page) or "No series
   (no shared glossary)". **Add to series…** / **Change…** picks an existing series, creates one ("+ New
   series…") or removes the title from its series; it works from away for an admin, and members don't see the

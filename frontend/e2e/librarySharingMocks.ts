@@ -40,6 +40,8 @@ export async function mockLibrarySharing(page: Page, me: MeBody): Promise<Sharin
     json: { items: SERIES.map(({ id, name, is_private, owned_by_me, glossary_term_count, dramas }) => ({ id, name, is_private, owned_by_me, glossary_term_count, title_count: dramas.length })) },
   }))
   // Library tools opens on Organize, whose duplicate card reads these on mount.
+  // The Series rows ask for cover thumbnails; these titles have none.
+  await page.route(/\/api\/dramas\/\d+\/cover/, (route) => route.fulfill({ status: 404, json: { error: { code: 'not_found', message: 'No cover.' } } }))
   await page.route('**/api/dramas/duplicates', (route) => route.fulfill({ json: { groups: [], unhashed: 0 } }))
   await page.route('**/api/jobs/duplicate_scan', (route) => route.fulfill({ status: 404, json: { error: { code: 'not_found', message: 'No such job.' } } }))
   await page.route('**/api/sharing/**', (route) => {
