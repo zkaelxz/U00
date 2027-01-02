@@ -42,6 +42,12 @@ _WINDOWS_FONTS = os.path.join(os.environ.get("WINDIR") or "C:\\Windows", "Fonts"
 # read from the data folder's fonts/ (put there by hand, or adopted once from an older install's own
 # assets/fonts/ by _adopt_older_fonts). Bangers (OFL, assets/fonts/) is the only bundled face.
 _BUNDLED_FONTS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "fonts")
+# Channel spread (max minus min) from which a fill counts as a colour, not grey.
+_COLOURED_SPREAD = 30
+# Below this font size white letters in a thin coloured outline read as bold coloured ones, so they stay plain.
+_WHITE_FILL_MIN_SIZE = 20
+# Near-black colours (navy, dark brown) stay plain: white letters in a dark outline only look heavy.
+_MIN_WHITE_FILL_LUMA = 80
 _UNBUNDLED_FACES = ("AnimeAce-Regular.ttf", "AnimeAce-Bold.ttf", "CCWildWords-Regular.ttf", "CCWildWords-Bold.ttf")
 
 
@@ -213,17 +219,20 @@ class TypesetStyle:
         or the search below would have no sizes to try."""
         return min(self.scaled(max(floor, self.min_font)), font_size)
 
-    # Grey level of the flat paper the lettering stands on, when the caller knows it; see on_ground.
+    # Grey level of the flat paper the lettering stands on, and the outline colour the original lettering had, when
+    # the caller knows them; see on_ground.
     ground_luma: float | None = None
+    edge_colour: tuple | None = None
 
-    def on_ground(self, luma: float | None) -> "TypesetStyle":
+    def on_ground(self, luma: float | None, edge_colour=None) -> "TypesetStyle":
         """This style for lettering on flat ground of grey level `luma`: the outline follows the ground, not the
         fill, so the same purple gets the same outline on white paper whichever side of the fill threshold
-        it falls, and lettering that already reads well is not made heavier. None leaves the style as it is."""
-        if luma is None or not self.stroke:
+        it falls, and lettering that already reads well is not made heavier. `edge_colour`: the colour the
+        original lettering was outlined in, which the outline then keeps. None for both leaves the style as it is."""
+        if not self.stroke or (luma is None and edge_colour is None):
             return self
         copy = TypesetStyle.__new__(TypesetStyle)
-        copy.__dict__.update(self.__dict__, ground_luma=luma)
+        copy.__dict__.update(self.__dict__, ground_luma=luma, edge_colour=tuple(edge_colour) if edge_colour else None)
         return copy
 
     def draw_text(self, draw, xy, text, font, fill) -> None:
@@ -238,8 +247,20 @@ class TypesetStyle:
             # balloon an edge only half as bright as itself, so it cleans the letters' edge without a heavy line.
             shade = 255 if self.ground_luma >= 127 else round(self.ground_luma * 0.5)
             edge = (shade, shade, shade)
-        draw.text(xy, text, font=font, fill=fill, stroke_width=max(1, round(getattr(font, "size", 14) / 14)),
-                  stroke_fill=edge)
+        width = max(1, round(getattr(font, "size", 14) / 14))
+        if self.edge_colour is not None:
+            edge = self.edge_colour
+        elif self._coloured_on_paper(fill) and getattr(font, "size", 14) >= _WHITE_FILL_MIN_SIZE:
+            # Coloured lettering on light paper: white letters outlined in the original's colour, a thicker edge
+            # than the plain one because the outline now carries the letter shapes.
+            fill, edge, width = (255, 255, 255), tuple(fill[:3]), max(2, round(getattr(font, "size", 14) / 12))
+        draw.text(xy, text, font=font, fill=fill, stroke_width=width, stroke_fill=edge)
+
+    def _coloured_on_paper(self, fill) -> bool:
+        """Whether `fill` is a colour (not black, white or grey) and the ground is flat light paper: black text on
+        a white balloon and white text on dark ground keep their own outline."""
+        return (self.ground_luma is not None and self.ground_luma >= 127 and isinstance(fill, tuple)
+                and max(fill[:3]) - min(fill[:3]) >= _COLOURED_SPREAD and _MIN_WHITE_FILL_LUMA <= sum(fill[:3]) / 3 < 200)
 
 
 _PLAIN = TypesetStyle()

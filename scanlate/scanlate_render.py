@@ -36,7 +36,7 @@ from scanlate import scanlate_tuning
 from scanlate.scanlate_balloons import balloon_outside_mask, bubble_erase_mask, bubble_shape_mask, dark_balloon_inside, one_tone, paper_balloon_in, with_kind_rule
 from scanlate.scanlate_page_decode import decode_page, page_gray
 from scanlate.scanlate_fonts import _CJK_PUNCTUATION, _PLAIN, TypesetStyle, _find_font, _note_missing_cjk_font
-from scanlate.scanlate_ink import _fade_lettering, _sampled_inks, _text_fill, chosen_color
+from scanlate.scanlate_ink import _fade_lettering, _sampled_inks, _text_fill, chosen_color, sampled_edge_colour
 from scanlate.scanlate_inpaint import (
     InpaintModelUnavailable, inpaint_region, widen_to_dark_strip, is_art_mistaken_for_sign, sign_text_line,
     _lettering_mask,
@@ -390,6 +390,7 @@ def _read_lettering(image_path: str, page, bubbles: list, match_color: bool, era
         balloons = [_sized_from_the_mask(b, gray, text_mask) for b in balloons]
     # The ink is read before the erase removes it.
     inks, fades = _sampled_inks(page, balloons, match_color)
+    balloons = _with_original_edges(page, balloons, match_color)
     angles, lines = _tilts_and_lines(page, balloons)
     lettered = [[b[k] for k in "xywh"] for b in balloons]
     return _Lettering(
@@ -923,7 +924,7 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
         extra: dict[str, Any] = ({"dark": _dark_under(gray, b, shape_mask.shape)}
                                  if shape_mask is not None and gray is not None and _symmetrised(shape_mask) is not None
                                  else {})
-        box_style = style.for_box(b).on_ground(_ground_once(grounds, pil_img, b) if style.stroke else None)
+        box_style = _outline_style(style, b, grounds, pil_img)
         render_text_in_box(target, _lettering_box(gray, b) if shape_mask is None else b, b["translated_text"],
                            font_size=size, font_path=font_path,
                            font_category=b.get("font_category") or "regular",
@@ -991,6 +992,11 @@ def _letter_balloons(pil_img, image_path: str, to_render: list, gray,
             pil_img.paste(faded, region[:2])
 
 
+def _outline_style(style, b: dict, grounds: dict, page):
+    """`style` for box `b`, with its outline following the ground behind it and the original's own edge colour."""
+    return style.for_box(b).on_ground(_ground_once(grounds, page, b) if style.stroke else None, b.get("edge_colour"))
+
+
 def _ground_once(seen: dict, page, b: dict) -> float | None:
     """_flat_ground_luma read once per box, before a halo or rim glow is painted on the page: the glow would make
     art look flat."""
@@ -998,6 +1004,16 @@ def _ground_once(seen: dict, page, b: dict) -> float | None:
     if key not in seen:
         seen[key] = _flat_ground_luma(page, b)
     return seen[key]
+
+
+def _with_original_edges(page, balloons: list, match_color: bool) -> list:
+    """`balloons` with the outline colour the original lettering had (`edge_colour`), where it had one; only when
+    the lettering is matched to the original, as its colour is."""
+    if not match_color:
+        return balloons
+    edges = [sampled_edge_colour(page, b) if (b.get("kind") or "bubble") in SHAPE_FITTED_KINDS else None
+             for b in balloons]
+    return [dict(b, edge_colour=e) if e else b for b, e in zip(balloons, edges)]
 
 
 def _flat_ground_luma(page, b: dict) -> float | None:

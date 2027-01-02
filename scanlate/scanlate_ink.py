@@ -262,3 +262,74 @@ def _text_fill(pil_img, box: dict, sampled=None):
     if roi.size and (background_is_dark(roi) or is_flat_dark_balloon(roi)):
         return (255, 255, 255)
     return (0, 0, 0)
+
+
+# The outline the original put round its lettering, found by looking for white or black letters with a ring of one
+# other colour just outside them. Letters touching the box's edge are the paper or the balloon, not lettering.
+_EDGE_FILLS = ((255, 255, 255), (0, 0, 0))
+_EDGE_CORE_DISTANCE = 45
+_EDGE_MIN_PART_PX = 40
+_EDGE_MAX_CORE_SHARE = 0.35
+_EDGE_RING_NEAR_PX, _EDGE_RING_FAR_PX, _EDGE_GROUND_PX = 1, 4, 15
+_EDGE_MIN_FROM_FILL = 60
+_EDGE_MAX_SPREAD = 35
+_EDGE_MIN_RING_SHARE = 0.3
+_EDGE_MIN_FROM_GROUND = 20
+_EDGE_MIN_CHROMA = 25  # a black, white or grey outline is what the plain rules already give
+_EDGE_PAPER_SHARE = 0.85  # of a box this near its median grey, and light: plain paper, see sampled_edge_colour
+_EDGE_PAPER_SPREAD, _EDGE_PAPER_LIGHT = 40, 127
+
+
+def sampled_edge_colour(page_bgr, box: dict):
+    """The RGB colour of the outline the original lettering was drawn with, or None when it had none: white
+    or black letters ringed by one steady colour that differs from the ground farther out. A plain letter on
+    paper has paper round it, so it finds nothing. Taken from the page before the lettering is erased."""
+    import cv2
+    h, w = page_bgr.shape[:2]
+    x, y = max(0, int(box["x"])), max(0, int(box["y"]))
+    roi = page_bgr[y:min(h, y + int(box["h"])), x:min(w, x + int(box["w"]))]
+    if roi.shape[0] < 16 or roi.shape[1] < 16:
+        return None
+    grey = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY).astype(int)
+    median = float(np.median(grey))
+    # On flat light paper the white "letters" found are the paper's own islands (the counters of plain letters),
+    # and a coloured plain letter looks ringed by its own colour; that case has its own rule (on_ground).
+    if median >= _EDGE_PAPER_LIGHT and float((np.abs(grey - median) <= _EDGE_PAPER_SPREAD).mean()) >= _EDGE_PAPER_SHARE:
+        return None
+    rgb = roi[:, :, ::-1].astype(int)
+    for fill in _EDGE_FILLS:
+        found = _edge_round(cv2, rgb, fill)
+        if found is not None:
+            return found
+    return None
+
+
+def _edge_round(cv2, rgb, fill):
+    near = (np.abs(rgb - np.array(fill)).max(axis=2) <= _EDGE_CORE_DISTANCE).astype(np.uint8)
+    near = cv2.morphologyEx(near, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(near, connectivity=8)
+    rows, cols = near.shape
+    core = np.zeros(near.shape, np.uint8)
+    for i in range(1, count):
+        px, py, pw, ph, area = (int(v) for v in stats[i])
+        if area >= _EDGE_MIN_PART_PX and px > 0 and py > 0 and px + pw < cols and py + ph < rows:
+            core[labels == i] = 1
+    if not core.any() or core.mean() > _EDGE_MAX_CORE_SHARE:
+        return None
+
+    def grown(px):
+        return cv2.dilate(core, np.ones((2 * px + 1, 2 * px + 1), np.uint8)) > 0
+    ring = grown(_EDGE_RING_FAR_PX) & ~grown(_EDGE_RING_NEAR_PX)
+    ring &= np.abs(rgb - np.array(fill)).max(axis=2) > _EDGE_MIN_FROM_FILL
+    ground = ~grown(_EDGE_GROUND_PX)
+    if ring.sum() < _EDGE_MIN_RING_SHARE * core.sum() or not ground.any():
+        return None
+    pixels = rgb[ring]
+    colour = np.median(pixels, axis=0)
+    if float(np.abs(pixels - colour).max(axis=1).mean()) > _EDGE_MAX_SPREAD:
+        return None
+    if float(colour.max() - colour.min()) < _EDGE_MIN_CHROMA:
+        return None
+    if float(np.abs(colour - np.median(rgb[ground], axis=0)).max()) < _EDGE_MIN_FROM_GROUND:
+        return None
+    return tuple(int(v) for v in colour)
