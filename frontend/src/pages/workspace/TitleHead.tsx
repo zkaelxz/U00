@@ -16,6 +16,7 @@ import { safeHref } from '../../safeHref'
 import { SourceLink } from '../../components/ExternalLink'
 import { AddSourceLink } from './AddSourceLink'
 import { JobPill } from './JobPill'
+import { readVerb } from '../../components/libraryView'
 import { TitleMoreMenu } from './TitleMoreMenu'
 import { TitleMainAction, WatchButton, type TitleProgressInput } from './TitleTop'
 import { TitleViewSwitch } from './TitleViewSwitch'
@@ -58,6 +59,8 @@ export function TitleHead({ id, drama, title, progress, facts, phone, onJobFinis
   // button place waits for that answer so Watch never flashes in and out.
   const watchLeads = englishDone && !progress.flowOn && !!progress.audioReady
   const pending = !progress.flowOn && ((progress.lineCount === null && !progress.countFailed) || (englishDone && progress.audioReady === null))
+  const verb = readVerb(drama)
+  const playVerb = drama.original_media && verb !== 'Read' ? verb : null
   const ids = useId()
   const menu = (
     <div className="ws-actions title-menu">
@@ -108,7 +111,11 @@ export function TitleHead({ id, drama, title, progress, facts, phone, onJobFinis
                 {current && <TitleMainAction id={id} progress={progress} onCheck={onCheck} secondary />}
               </>
             ) : (
-              <TitleMainAction id={id} progress={progress} onCheck={onCheck} />
+              <>
+                <TitleMainAction id={id} progress={progress} onCheck={onCheck} />
+                {/* Before English is done the step to do leads, but a title with a video or sound can still be played. */}
+                {playVerb && <ButtonLink variant="secondary" href={routeHref({ name: 'watch', id })} data-testid="watch-original">{playVerb}</ButtonLink>}
+              </>
             )}
             {phone ? (
               <button type="button" className={buttonClass('secondary', 'md', 'title-home-menu')} aria-label="Title actions" onClick={() => setMenuOpen(true)}>

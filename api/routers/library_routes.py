@@ -11,7 +11,7 @@ blocking `sqlite3`, and FastAPI runs a sync handler in its threadpool
 instead of on the event loop.
 """
 
-from typing import Any, List, Optional
+from typing import Any, List, Literal, Optional
 
 from fastapi import APIRouter, File, Form, Path, Query, Request, UploadFile
 
@@ -27,12 +27,19 @@ from services import library_service, novel_files_service, recap_service, voice_
 router = APIRouter(prefix="/api/library", tags=["library"])
 
 _SUMMARY_FIELDS = tuple(f for f in DramaSummary.model_fields
-                        if f not in ("custom_tags", "is_private", "owned_by_me", "made_by_me", "has_cover_art", "line_count", "translated_count", "page_count",
+                        if f not in ("custom_tags", "is_private", "owned_by_me", "made_by_me", "has_cover_art", "original_media", "line_count", "translated_count", "page_count",
                                     "pages_translated", "new_chapters", "followed", "read_percent", "unread_chapters"))
 _DETAIL_FIELDS = tuple(f for f in DramaDetail.model_fields
                        if f not in ("custom_tags", "is_private", "owned_by_me", "made_by_me", "has_audio", "has_novel_reference",
-                                    "has_cover_art", "source_url", "keep_original", "line_count", "translated_count", "page_count",
+                                    "has_cover_art", "original_media", "source_url", "keep_original", "line_count", "translated_count", "page_count",
                                     "pages_translated", "new_chapters", "followed", "read_percent", "unread_chapters"))
+
+
+def _original_media(drama: dict) -> Literal["video", "audio"] | None:
+    # Column checks only (no file stat), so a long Library list stays cheap; the Watch page confirms the file itself.
+    if drama.get("source_video_filename") or drama.get("external_video_id"):
+        return "video"
+    return "audio" if drama.get("audio_filename") else None
 
 
 def _to_summary(drama: dict) -> DramaSummary:
@@ -43,6 +50,7 @@ def _to_summary(drama: dict) -> DramaSummary:
                         owned_by_me=drama.get("sharing_owned"),
                         made_by_me=drama.get("sharing_made"),
                         has_cover_art=bool(drama.get("cover_art_filename")),
+                       original_media=_original_media(drama),
                         line_count=drama.get("line_count") or 0,
                         translated_count=drama.get("translated_count") or 0,
                         page_count=drama.get("page_count") or 0,
@@ -63,6 +71,7 @@ def to_detail(drama: dict) -> DramaDetail:
                        has_audio=bool(drama.get("audio_filename")),
                        has_novel_reference=novel_files_service.has_reference(drama["id"], drama),
                        has_cover_art=bool(drama.get("cover_art_filename")),
+                       original_media=_original_media(drama),
                        keep_original=bool(drama.get("keep_original")))
 
 
