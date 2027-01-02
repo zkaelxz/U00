@@ -478,3 +478,21 @@ def test_an_import_with_no_series_is_as_private_as_the_owners_setting(token, sha
     member = {"user_id": 7, "is_local_owner": False}
     assert ownership_service.can_see_drama(member, drama_id) is share
     assert ownership_service.can_see_drama(OWNER, drama_id) is True
+
+
+@pytest.mark.parametrize("kind, first_url, later_urls", [
+    ("comic", "https://www.twmanga.com/comic/chapter/abc/0_12.html",
+     ["https://www.twmanga.com/comic/chapter/abc/0_13.html", "https://www.twmanga.com/comic/chapter/abc/0_20.html"]),
+    ("novel", "https://www.twnovel.com/book/abc/ch12.html",
+     ["https://www.twnovel.com/book/abc/ch13.html", "https://www.twnovel.com/book/abc/ch20.html"]),
+])
+def test_later_chapters_land_in_the_same_title_with_no_series_made(token, kind, first_url, later_urls):
+    """With no series to tie chapters together, the title is found again by the site plus its original
+    name, from any chapter address. The later addresses are what "Capture and continue" sends when it
+    is started again from a later chapter."""
+    first = _resolve(token, url=first_url, kind=kind, titles=["一人之下 第12话 - 站点", "站点"]).payload
+    assert first["created"] is True and first["series_id"] is None
+    for n, url in zip((13, 20), later_urls):
+        again = _resolve(token, url=url, kind=kind, titles=[f"一人之下 第{n}话 - 站点", "站点"]).payload
+        assert again["matched"] is True and again["drama_id"] == first["drama_id"]
+    assert len(_all_titles()) == 1 and db.list_series() == []
