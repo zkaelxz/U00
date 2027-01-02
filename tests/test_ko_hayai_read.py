@@ -8,7 +8,7 @@ from scanlate import scanlate
 PAGE = np.full((300, 400, 3), 255, np.uint8)
 
 
-def _readers(monkeypatch, rapid, hayai, conf=0.93):
+def _readers(monkeypatch, rapid, hayai, conf=0.93, size=(100, 80)):
     """Fakes the two readers of one Korean box; `hayai` may be an exception to raise."""
     state = {}
 
@@ -22,7 +22,7 @@ def _readers(monkeypatch, rapid, hayai, conf=0.93):
     monkeypatch.setattr(ocr_module, "extract_text_from_images", fake)
     monkeypatch.setattr(scanlate, "take_read_confidence", lambda: state.pop("conf", None))
     monkeypatch.setattr(scanlate, "_read_without_hangul", lambda page, box: None)
-    box = {"x": 100, "y": 100, "w": 100, "h": 80}
+    box = {"x": 100, "y": 100, "w": size[0], "h": size[1]}
     text = scanlate._ocr_scored("", box, "ko", backend=ocr_module.KO_HAYAI_BACKEND, image=PAGE)
     return text, box
 
@@ -51,6 +51,22 @@ def test_a_box_rapidocr_finds_empty_stays_empty_when_hayai_writes_no_hangul(monk
 def test_a_box_rapidocr_finds_empty_takes_hayais_hangul_read(monkeypatch):
     text, _box = _readers(monkeypatch, "", "움찔")
     assert text == "움찔"
+
+
+@pytest.mark.parametrize("lone", ["그", "그."])
+def test_a_lone_syllable_only_hayai_sees_in_a_thin_sliver_is_not_taken_for_text(monkeypatch, lone):
+    text, _box = _readers(monkeypatch, "", lone, size=(38, 94))
+    assert text == ""
+
+
+def test_a_lone_syllable_only_hayai_sees_in_a_roundish_box_is_a_real_balloon(monkeypatch):
+    text, _box = _readers(monkeypatch, "", "네")
+    assert text == "네"
+
+
+def test_a_lone_syllable_both_readers_see_is_kept(monkeypatch):
+    text, _box = _readers(monkeypatch, "응", "응")
+    assert text == "응"
 
 
 def test_a_hayai_that_cannot_load_leaves_the_rapidocr_read(monkeypatch):

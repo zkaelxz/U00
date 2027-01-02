@@ -76,7 +76,8 @@ def _dir() -> str:
 # "30" (DRAW_VERSION only): a balloon cut between two pictures of a request is read once across the seam and lettered whole in both.
 # "31" (DRAW_VERSION only): loose speech with chopped words gets more room, and lettering across two flat grounds leaves no specks.
 # "12" (READ_VERSION only): Korean balloons are read by Hayai OCR beside RapidOCR, and Japanese ones by weights tuned on Korean and Chinese too, so cached reads are wrong to serve.
-READ_VERSION = "12"
+# "13" (READ_VERSION only): a lone syllable only Hayai OCR sees in a box RapidOCR finds empty is no longer kept as a line.
+READ_VERSION = "13"
 DRAW_VERSION = "32"
 # Path prefixes of that code; tools/check_change.py reads this tuple (by AST) to hint at a bump.
 # One tuple: scanlate/ holds both the read and the draw code, so splitting it would only mislead.
