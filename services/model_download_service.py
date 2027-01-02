@@ -431,7 +431,7 @@ CATALOG = {
             [_hayai_repo()], report, cancelled, allow_patterns=_hayai_files()),
     },
     "fusealign": {
-        "label": "FuseAlign (Chinese line timing, about 1.3 GB)",
+        "label": "FuseAlign (Chinese and Japanese line timing, about 1.3 GB)",
         "ready": _fusealign_ready,
         "fetch": _fetch_fusealign,
     },

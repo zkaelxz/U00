@@ -591,8 +591,8 @@ profiles in groups; tap one to choose it.
 - **Hear doubtful lines a second time** (Settings > System > Performance, off by default): after transcribing,
   the up to 30 lines Whisper was least sure of are heard again by Qwen3-ASR (by Whisper on a Qwen3 title) and
   flagged where the two disagree; nothing is rewritten. It adds a model load and GPU time to every run.
-- **Start Chinese lines where the voice starts** (Settings > System > Performance, on by default): after a
-  Chinese transcription, a second model (FuseAlign, a 1.3 GB download the first time, shown in the job's progress, or ahead of time with Download under Diagnostics > Models; a run started away from the PC never downloads it and notes that the starts were not re-timed)
+- **Start Chinese and Japanese lines where the voice starts** (Settings > System > Performance, on by default): after a
+  Chinese or Japanese transcription, a second model (FuseAlign, a 1.3 GB download the first time, shown in the job's progress, or ahead of time with Download under Diagnostics > Models; a run started away from the PC never downloads it and notes that the starts were not re-timed)
   moves each line's start to where the voice starts, so lines stop appearing seconds early. It adds about a quarter of a second
   a line on the graphics card (1 to 1.5 seconds on the processor); ends stay as Whisper wrote them. It needs PyTorch and transformers, which
   Diagnostics > Packages > Install by task > Transcribe speech (Whisper) installs. If they are missing or the model can't load,
