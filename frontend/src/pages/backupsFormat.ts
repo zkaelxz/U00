@@ -146,7 +146,7 @@ export function nextRunText(s: AutoBackupSettings, now: Date = new Date(), opts:
 }
 
 /** Options for the "Copies to keep" setting: value 0 is the standard rule. */
-export const KEEP_OPTIONS: readonly [number, string][] = [[0, 'Standard (up to 11)'], [3, 'Newest 3'], [2, 'Newest 2']]
+export const KEEP_OPTIONS: readonly [number, string][] = [[0, 'Standard'], [3, 'Newest 3'], [2, 'Newest 2']]
 
 export const OFF_TEXT = 'Automatic backup is OFF. No copy is made until you turn it on.'
 
