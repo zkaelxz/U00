@@ -69,7 +69,8 @@ def _classify(row: dict, hidden: set) -> tuple:
     return {"series_id": row["id"], "name": row["name"], "title_id": title["id"],
             "title": (title.get("title_en") or title.get("title_zh") or "").strip(),
             "media_type": title.get("media_type"), "outcome": "keep" if saved else "remove",
-            "glossary_terms": counts.get("glossary_terms", 0), "characters": counts.get("characters", 0)}, None
+            "glossary_terms": counts.get("glossary_terms", 0), "characters": counts.get("characters", 0),
+            "_counts": counts}, None
 
 
 def preview() -> dict:
@@ -81,7 +82,7 @@ def preview() -> dict:
     for row in db.list_series():
         item, why = _classify(row, hidden)
         if item:
-            items.append({**item, "pre_ticked": item["outcome"] == "remove"})
+            items.append({**{k: v for k, v in item.items() if k != "_counts"}, "pre_ticked": item["outcome"] == "remove"})
         elif why:
             left_out[why] = left_out.get(why, 0) + 1
     return {"items": items, "left_out": [{"reason": _LEFT_OUT[k], "count": n} for k, n in left_out.items()]}
@@ -92,8 +93,15 @@ def _save_copy() -> str:
     folder = os.path.join(db.LIBRARY_DIR, *COPY_SUBDIR)
     os.makedirs(folder, exist_ok=True)
     name = f"library-{datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S')}-{secrets.token_hex(2)}.db"
-    with contextlib.closing(db.get_conn()) as src, contextlib.closing(sqlite3.connect(os.path.join(folder, name))) as dst:
-        src.backup(dst)
+    path = os.path.join(folder, name)
+    try:
+        with contextlib.closing(db.get_conn()) as src, contextlib.closing(sqlite3.connect(path)) as dst:
+            src.backup(dst)
+    except BaseException:
+        # A half-written copy would count as one of the kept ones.
+        with contextlib.suppress(OSError):
+            os.remove(path)
+        raise
     old = sorted(n for n in os.listdir(folder) if n.startswith("library-") and n.endswith(".db"))[:-COPIES_KEPT]
     for n in old:
         with contextlib.suppress(OSError):
@@ -126,9 +134,13 @@ def apply(principal, series_ids) -> dict:
     removed, kept = [], []
     for item in todo:
         sid = item["series_id"]
+        # Decided on what was read above; anything saved since (or a setting the counts don't cover) stops it.
+        fresh, _why = _classify(next((r for r in db.list_series() if r["id"] == sid), {"id": sid}), set())
+        if not fresh or fresh["outcome"] != item["outcome"]:
+            skipped.append({"series_id": sid})
+            continue
         if item["outcome"] == "remove":
-            counts = db.series_content_counts(sid)
-            result = db.delete_series(sid, expected=counts)
+            result = db.delete_series(sid, expected=item["_counts"])
             done = bool(result and result["deleted"])
             (removed if done else skipped).append(item if done else {"series_id": sid})
         else:

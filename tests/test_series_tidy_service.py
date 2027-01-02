@@ -143,3 +143,43 @@ def test_removing_an_empty_private_series_keeps_its_title_private_and_tidying_ne
     assert not ownership_service.can_see_drama(member, kept_title)
     assert db.get_series_id_by_name("Private Kept (title %d)" % kept_title) == kept
     assert kept not in {s["id"] for s in db.list_series(visible_to=7)}
+
+
+def test_something_saved_after_the_list_was_read_stops_the_removal(isolated_db, monkeypatch):
+    sid, d = _one_title_series("Empty Work")
+    real_copy = tidy._save_copy
+
+    def copy_then_a_term_is_saved():
+        name = real_copy()
+        db.upsert_glossary_term(sid, "小明", "Xiaoming")
+        return name
+    monkeypatch.setattr(tidy, "_save_copy", copy_then_a_term_is_saved)
+    out = tidy.apply(None, [sid])
+    assert out["removed"] == [] and out["skipped"] == [sid]
+    assert db.get_drama(d)["series_id"] == sid and db.list_glossary_terms(sid)
+
+
+def test_a_setting_saved_after_the_list_was_read_stops_the_removal(isolated_db, monkeypatch):
+    sid, d = _one_title_series("Empty Work")
+    real_copy = tidy._save_copy
+
+    def copy_then_defaults_are_saved():
+        name = real_copy()
+        with db.get_conn() as conn:
+            conn.execute("UPDATE series SET default_settings = '{\"a\": 1}' WHERE id = ?", (sid,))
+        return name
+    monkeypatch.setattr(tidy, "_save_copy", copy_then_defaults_are_saved)
+    assert tidy.apply(None, [sid])["removed"] == []
+    assert db.get_drama(d)["series_id"] == sid
+
+
+def test_a_failed_copy_leaves_no_partial_file(isolated_db, monkeypatch):
+    sid, _d = _one_title_series("Empty Work")
+    def boom(*a, **k):
+        raise sqlite3.OperationalError("disk full")
+    monkeypatch.setattr(tidy.sqlite3, "connect", boom)
+    with pytest.raises(sqlite3.OperationalError):
+        tidy.apply(None, [sid])
+    folder = os.path.join(db.LIBRARY_DIR, *tidy.COPY_SUBDIR)
+    assert not os.listdir(folder)
+    assert sid in {s["id"] for s in db.list_series()}
