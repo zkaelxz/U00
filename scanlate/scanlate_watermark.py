@@ -42,7 +42,7 @@ _SITE_NAMES = ("newtoki", "뉴토끼", "newtojuso", "뉴토주소", "toonkor", "
                "拷贝漫画", "拷貝漫畫", "mangadex", "twmanga", "kuaikan", "快看漫画", "快看漫畫",
                "bilibili", "pixiv", "kakaopage", "naver", "ridibooks", "lofter",
                "weibo", "dmzj", "dongmanmanhua", "manhua", "baozimanhua", "包子漫畫",
-               "奇漫屋", "六漫画", "漫画村", "mangabuddy", "mangakakalot", "manganato")
+               "奇漫屋", "六漫画", "mangabuddy", "mangakakalot", "manganato")
 
 # Reader-site ads read as dialogue once translated. "Fastest webtoon" and
 # "search on Google" are the ad's own phrases, rare in a story. OCR of a small
