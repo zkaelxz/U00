@@ -711,7 +711,7 @@
       .baihe-box.baihe-caps { text-transform: uppercase; }
       .baihe-box.baihe-showing-original { text-transform: none; }
       .baihe-box.baihe-bold { font-weight: 700; }
-      .baihe-box.baihe-showing-original { background: rgba(255,244,214,0.96) !important;
+      .baihe-box.baihe-showing-original { background: rgb(255,244,214) !important;
                                           font-style: italic; }
       .baihe-hidden { display: none !important; }
       .baihe-capture-chip { display: flex; align-items: center; gap: 10px; }
